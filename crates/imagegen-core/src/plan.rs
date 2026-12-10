@@ -78,6 +78,11 @@ pub struct PlanRequest {
     /// packs existed keep their hash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_pack: Option<String>,
+    /// Who makes the asset: the agent or person that calls the generation tool. An approval by a reviewer of the same
+    /// name is refused, so the maker never approves its own picture. Left out when unset, so plans made before the
+    /// field existed keep their hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<String>,
 }
 
 /// How a caller's own style anchors combine with the automatic references.
@@ -580,6 +585,7 @@ mod tests {
                 style_mode: None,
                 subfamily: None,
                 style_pack: None,
+                made_by: None,
             },
             asset_id: "iron.wall".into(),
             profile: ProfileRef { id: "focus".into(), hash: "h".into(), kit_sha256: None, style_pack: None, backdrop: None },

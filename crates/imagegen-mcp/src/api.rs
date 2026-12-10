@@ -119,6 +119,9 @@ macro_rules! group_request {
             /// Style pack to apply (`.hoi4-imagegen/packs/<name>/pack.toml`): its references for this family are sent as style anchors, its look line and form override go into the prompt, and its canvas and processing switches apply. Without it the project's default pack applies; `none` turns that off. A family the pack does not cover uses the normal style tiers.
             #[serde(default)]
             pub style_pack: Option<String>,
+            /// Who makes the asset (an agent's or a person's name, at most 80 characters). hoi4.image_review refuses an approval whose reviewer has the same name, so give the review to another agent or a person.
+            #[serde(default)]
+            pub made_by: Option<String>,
             /// Candidates to produce in one go (1 to 4); each is a separate provider call.
             #[serde(default)]
             pub variants: Option<u8>,
@@ -166,6 +169,7 @@ macro_rules! group_request {
                     style_mode: self.style_mode,
                     subfamily: self.subfamily,
                     style_pack: self.style_pack,
+                    made_by: self.made_by.map(|m| m.trim().to_string()).filter(|m| !m.is_empty()),
                 };
                 (req, follow)
             }
@@ -440,7 +444,8 @@ pub struct ReviewParams {
     /// Verdict. An approval needs a passing validation, a preview of this exact file with the vanilla side-by-side
     /// sheet, a passing measured vanilla-match check (or a recorded override) and every rubric answer true.
     pub verdict: Verdict,
-    /// Who reviewed: a person's name or an agent's name.
+    /// Who reviewed: a person's name or an agent's name. An approval is refused when it is the name the asset was made
+    /// by (`made_by` on the generation call): the maker never approves its own picture.
     pub reviewer: String,
     /// Answers to the rubric questions (`hoi4.image_families` lists them), as `{key: true|false}`.
     #[serde(default)]
@@ -449,7 +454,7 @@ pub struct ReviewParams {
     #[serde(default)]
     pub notes: Option<String>,
     /// Approve although the measured vanilla-match check fails or cannot run (a deliberate mod style, or no
-    /// installed game). Needs `override_reason`. The override and its reason are recorded in the ledger and the review.
+    /// installed game), or the style check found drift (`GFX-STYLE-DRIFT`). Needs `override_reason`. The override and its reason are recorded in the ledger and the review.
     #[serde(default)]
     pub override_vanilla_check: Option<bool>,
     /// Why the art may differ from vanilla (10 to 1000 characters). Required with `override_vanilla_check`.

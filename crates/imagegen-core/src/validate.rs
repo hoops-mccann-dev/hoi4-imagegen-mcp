@@ -989,8 +989,9 @@ pub struct StyleModel {
     pub near_duplicate_bits: Option<u32>,
 }
 
-/// The `style` check: a candidate far from the family's style distribution gets `GFX-STYLE-DRIFT` at warning level
-/// (never an error, so it never blocks an install). Within the distribution it gets the advisory `GFX-STYLE-MATCH`,
+/// The `style` check: a candidate far from the family's style distribution gets `GFX-STYLE-DRIFT` at warning level.
+/// Validation still passes, so the numbers are recorded, but `hoi4.image_review` refuses to approve a drifted file
+/// without an override and its reason. Within the distribution it gets the advisory `GFX-STYLE-MATCH`,
 /// which exists so the recorded validation carries the numbers either way. `None` for an image with no visible pixel.
 pub fn style_check(img: &Rgba, model: &StyleModel) -> Option<Finding> {
     let a = styledesc::analyse(img)?;
@@ -1012,7 +1013,7 @@ pub fn style_check(img: &Rgba, model: &StyleModel) -> Option<Finding> {
             "GFX-STYLE-DRIFT",
             Level::Warning,
             format!(
-                "the image is far from {}: RMS z-score {:.2} against a threshold of {:.2} (furthest: {furthest}). Review it against the references; this never blocks an install",
+                "the image is far from {}: RMS z-score {:.2} against a threshold of {:.2} (furthest: {furthest}). Review it against the references. An approval needs override_vanilla_check with an override_reason saying why the style may differ",
                 model.subject, d.z_rms, d.threshold
             ),
             None,
