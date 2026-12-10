@@ -220,7 +220,13 @@ mod tests {
         sign_in_with(&r, Some((NOW as u64 + 3600) * 1000));
         r.route
             .update(|s| {
-                s.revoked = Some(Revoked { at: rfc3339_utc(NOW - 5), at_epoch: NOW - 5, code: "token_revoked".into(), status: 401, during: "generation".into() });
+                s.revoked = Some(Revoked {
+                    at: rfc3339_utc(NOW - 5),
+                    at_epoch: NOW - 5,
+                    code: "token_revoked".into(),
+                    status: 401,
+                    during: "generation".into(),
+                });
                 s.record_sign_out(NOW - 5, 4);
             })
             .unwrap();

@@ -46,10 +46,11 @@ fn a_rate_limit_is_shown_and_fallback_end_and_its_alias_end_it_without_leaking()
         .unwrap();
     let route = Route::new(CredentialStore::at(&auth).state_dir());
     let now = SystemClock.now_secs();
-    route.update(|s| {
-        s.record_limit(now, 600, "http_429");
-    })
-    .unwrap();
+    route
+        .update(|s| {
+            s.record_limit(now, 600, "http_429");
+        })
+        .unwrap();
     let shown = run(&auth, &["status", "--json"]);
     let v = json(&shown);
     assert_eq!(v["sign_in"]["state"], "signed_in");
@@ -58,10 +59,11 @@ fn a_rate_limit_is_shown_and_fallback_end_and_its_alias_end_it_without_leaking()
     assert!(!raw.contains(token) && !raw.contains("auth.json"), "{raw}");
     let ended = json(&run(&auth, &["fallback", "end", "--json"]));
     assert_eq!(ended["fallback"]["active"], false);
-    route.update(|s| {
-        s.record_limit(now, 600, "http_429");
-    })
-    .unwrap();
+    route
+        .update(|s| {
+            s.record_limit(now, 600, "http_429");
+        })
+        .unwrap();
     assert_eq!(json(&run(&auth, &["status", "--json"]))["fallback"]["active"], true);
     assert!(run(&auth, &["end-rate-limit"]).status.success());
     assert_eq!(json(&run(&auth, &["status", "--json"]))["fallback"]["active"], false);
