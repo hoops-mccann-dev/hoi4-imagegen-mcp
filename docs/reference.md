@@ -15,6 +15,7 @@ The full reference for `hoi4-imagegen-mcp`. The [README](../README.md) is the sh
 * [Validation and install](#validation-and-install)
 * [Review and the vanilla-match check](#review-and-the-vanilla-match-check)
 * [Providers](#providers)
+* [Status for other programs](#status-for-other-programs)
 * [Install](#install)
 * [Rules the tools enforce](#rules-the-tools-enforce)
 * [Rules and rights](#rules-and-rights)
@@ -498,6 +499,64 @@ What to know before you use it:
 * Spend is recorded as unknown, because there is no per-image price and no usage report.
 
 Details, the sign-in steps and the recorded evidence are in [docs/chatgpt-login.md](chatgpt-login.md).
+
+## Status for other programs
+
+A program such as HOI4 Agentic Setup can read the state of the ChatGPT-login route with two commands. Both run in the project root, read recorded state only, make no network call, ask no question and exit 0 even when you are signed out. Sign-in itself stays `hoi4-imagegen login`.
+
+```
+hoi4-imagegen status --json
+hoi4-imagegen fallback end --json
+```
+
+Without `--json` they print a short summary. With it they print exactly one JSON object, schema 1:
+
+```json
+{
+  "schema": 1,
+  "version": "0.4.9",
+  "sign_in": {"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null},
+  "pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
+  "fallback": {"active": false, "kind": null, "since": null, "ends_at": null, "reason": null}
+}
+```
+
+* `sign_in.state` is one of `signed_in`, `expired`, `none`, `revoked` or `waiting`. `expired` means tokens are stored but their recorded expiry has passed. `none` means no tokens. `revoked` means the server signed you out and no request is made until you sign in again. `waiting` means the tool opened the sign-in page itself after a sign-out and waits for you up to an hour, until `waiting_until`.
+* `sign_in.method` is `chatgpt_login` for `signed_in` and `expired`, else `null`. `checked_at` is when the object was built.
+* `pacing.limit` is the number of requests allowed at once right now, after the learned limit, a climb back or a one-at-a-time fall back. `configured` is the number you set (11 by default). `learned_limit` is the number a server sign-out lowered it to, or `null`. `reason` is plain text that says why `limit` is below `configured`, or `null`.
+* `fallback.active` is true while a rate limit or a used-up plan window holds the route. `kind` is `rate_limit` or `plan_limit`. `since` is when it started and can be `null`. `ends_at` is when the hold ends, and is `null` for a rate limit whose wait is over and whose climb back is still running. `reason` is plain text.
+* A rate-limit hold can be ended with `fallback end`. A plan-limit hold cannot, because the server refuses requests until the window resets, so `fallback end` leaves it as it is and the object shows `ends_at` as the reset time. Ending a hold when nothing holds is not an error.
+* The object holds no token, no account name or email and no file path. Fields may be added later under schema 1. A reader ignores fields it does not know.
+
+`hoi4-imagegen end-rate-limit` is the older command for the same job. It also ends a plan-limit hold early, which `fallback end` does not.
+
+One example for each sign-in state, showing only `sign_in`:
+
+```json
+{"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "expired", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "none", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "revoked", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "waiting", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": "2026-12-10T12:58:00Z"}
+```
+
+A rate-limit hold, with its pacing and fallback:
+
+```json
+{
+  "pacing": {"limit": 1, "configured": 11, "learned_limit": null, "reason": "the ChatGPT-login route is climbing back after a rate limit (http_429) at 2026-12-10T11:59:00Z: 1 request(s) at once now, doubling after each clean batch"},
+  "fallback": {"active": true, "kind": "rate_limit", "since": "2026-12-10T11:59:00Z", "ends_at": "2026-12-10T12:01:00Z", "reason": "ChatGPT rate limit (http_429). Requests wait until 2026-12-10T12:01:00Z, then climbs back from 1 at once. It can be ended early"}
+}
+```
+
+A plan-limit hold, which `fallback end` cannot end:
+
+```json
+{
+  "pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
+  "fallback": {"active": true, "kind": "plan_limit", "since": "2026-12-10T11:30:00Z", "ends_at": "2026-12-10T16:42:00Z", "reason": "ChatGPT plan limit reached (5-hour window): resets at 2026-12-10T16:42:00Z (UTC), in 4 h 42 min. It cannot be ended early"}
+}
+```
 
 ## Install
 
