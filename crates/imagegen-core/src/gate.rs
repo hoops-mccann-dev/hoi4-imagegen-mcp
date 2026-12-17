@@ -297,6 +297,7 @@ mod tests {
             approval_id: approval.map(str::to_string),
             vanilla_check: None,
             vanilla_override: None,
+            independent: None,
         }
     }
 

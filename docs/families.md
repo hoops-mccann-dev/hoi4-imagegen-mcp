@@ -1277,7 +1277,7 @@ The gallery used ChatGPT plan quota and no money. It was made on 2026-11-02 with
 | `card_corners` | transparent card corners (`GFX-CARD-CORNERS`) |
 | `frames` | the width divides into the frames (`GFX-FRAME-WIDTH`) |
 | `animation` | an animated strip moves, and only as intended (`GFX-ANIM-STATIC`, `GFX-ANIM-ALIGN`, `GFX-ANIM-SILHOUETTE`, `GFX-ANIM-PALETTE`, `GFX-ANIM-SEAM`, `GFX-ANIM-JUMP`) |
-| `style` | distance from the family's style references, a warning only (`GFX-STYLE-DRIFT`, `GFX-STYLE-MATCH`) |
+| `style` | distance from the family's style references, a warning in validation that blocks an approval without an override (`GFX-STYLE-DRIFT`, `GFX-STYLE-MATCH`) |
 | `dds` | DDS header and layout (`GFX-DDS-HEADER`, `GFX-TRUNCATED`, `GFX-LFS-POINTER`) |
 | `tga` | TGA format and bottom-left origin (`GFX-TGA-FORMAT`, `GFX-FLAG-ORIGIN`) |
 

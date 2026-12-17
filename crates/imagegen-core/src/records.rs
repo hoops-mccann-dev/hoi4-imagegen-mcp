@@ -292,6 +292,10 @@ pub struct ReviewedRecord {
     /// The reviewer's override of the vanilla-match check, with its reason, when one was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vanilla_override: Option<Value>,
+    /// Whether the reviewer is someone other than the maker: `true` when the plan named a maker of another name,
+    /// absent when the maker is unknown (imported art, or a plan made without `made_by`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub independent: Option<bool>,
 }
 
 /// One installed file.
