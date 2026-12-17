@@ -66,6 +66,8 @@ impl Engine {
             }
         };
 
+        let made_by = self.artifact_plan(&artifact).and_then(|plan| plan.request.made_by);
+        let independent = made_by.as_ref().map(|m| !same_name(m, &reviewer));
         let mut approval_id = None;
         if p.verdict == Verdict::Approved {
             let entries = self.ledger.entries()?;
@@ -74,7 +76,7 @@ impl Engine {
                 .filter(|e| e.kind == kind::VALIDATED && e.artifact_id.as_deref() == Some(artifact.id.as_str()))
                 .filter_map(|e| serde_json::from_value::<ValidatedRecord>(e.data.clone()).ok())
                 .next_back();
-            match latest_validation {
+            match &latest_validation {
                 Some(v) if v.family != artifact.family || v.check_set_hash != self.gate_expect(profile).check_set_hash => {
                     return Err(EngineError::refused(
                         "review_needs_validation",
@@ -119,6 +121,32 @@ impl Engine {
                     RetryClass::RefreshPreconditions,
                 )
                 .with_details(json!({"backdrop": backdrop})));
+            }
+            // the maker never approves its own picture
+            if let Some(maker) = &made_by {
+                if same_name(maker, &reviewer) {
+                    return Err(EngineError::refused(
+                        "review_not_independent",
+                        format!(
+                            "{reviewer} made this asset, so {reviewer} cannot approve it. Give the review to another agent with a fresh context, or to a person, and have them call hoi4.image_review under their own name"
+                        ),
+                        RetryClass::Terminal,
+                    ));
+                }
+            }
+            // a picture far from its family's style needs a reason, like a vanilla mismatch. A failed vanilla check says
+            // more, so it is left to that refusal below
+            let drift = latest_validation.as_ref().and_then(|v| v.findings.iter().find(|f| f.code == "GFX-STYLE-DRIFT"));
+            if let (Some(d), false, false) = (drift, override_on, vanilla_status == "fail") {
+                return Err(EngineError::refused(
+                    "review_style_drift",
+                    format!(
+                        "the validation found the file far from its family's style, so it cannot be approved: {} Regenerate it closer to the references, or approve a deliberate style with override_vanilla_check and an override_reason",
+                        d.message
+                    ),
+                    RetryClass::RefreshPreconditions,
+                )
+                .with_details(json!({"style": d.evidence})));
             }
             let previews: Vec<&Value> = entries
                 .iter()
@@ -214,8 +242,9 @@ impl Engine {
             approval_id: approval_id.clone(),
             vanilla_check: Some(vanilla_check.clone()),
             vanilla_override: vanilla_override.clone(),
+            independent,
         };
-        self.ledger.append(kind::REVIEWED, Some(&artifact.asset_id), Some(&artifact.id), &record)?;
+        self.record(kind::REVIEWED, Some(&artifact.asset_id), Some(&artifact.id), &record)?;
         Ok(json!({
             "target": artifact.id,
             "family": artifact.family,
@@ -227,6 +256,8 @@ impl Engine {
             "subject": subject,
             "vanilla_check": vanilla_check,
             "vanilla_override": vanilla_override,
+            "made_by": made_by,
+            "independent": independent,
             "note": if approval_id.is_some() {
                 "Install with this approval_id. Changing the file, validating it into a failure or recording a later rejection withdraws the approval."
             } else {
@@ -234,4 +265,9 @@ impl Engine {
             }
         }))
     }
+}
+
+/// Two names are the same reviewer when they match ignoring case and surrounding space.
+fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }

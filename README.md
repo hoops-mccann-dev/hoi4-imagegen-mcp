@@ -103,7 +103,7 @@ The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn.
 
 ## Tools
 
-There are 22 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
+There are 26 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
 
 | Tool | What it does |
 |---|---|
@@ -121,6 +121,7 @@ There are 22 tools. Seven plan families by group, and each takes a required `fam
 | `hoi4.image_login` | Opens the ChatGPT sign-in in the browser, for an agent or a setup tool |
 | `hoi4.image_audit` | A read-only audit of the whole mod: sprite reuse across families, missing textures, undefined sprites, wrong canvas sizes |
 | `hoi4.image_set` | Every icon of one focus tree file as one set: one shared style, one asset per distinct sprite, briefs from the focus names |
+| `hoi4.image_reskin` | The game's window skin as one set: window tiles, tooltips, buttons, tabs and scrollbars at vanilla's size and frames, installed over vanilla's textures, with a 9-slice and palette check of the set |
 
 Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. The [reference](docs/reference.md#tools) has the full table.
 
@@ -128,7 +129,7 @@ Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. Th
 
 | Provider | Needs |
 |---|---|
-| **ChatGPT login (the default)** | `hoi4-imagegen login` once. Uses your own ChatGPT plan, no API key |
+| **ChatGPT login (the default)** | `hoi4-imagegen login` once. Uses your own ChatGPT plan, no API key. OpenAI says Codex sign-in is [included across ChatGPT plans, Free and Go too](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), and image generation counts toward the plan's usage allowance. Prices are on [chatgpt.com/pricing](https://chatgpt.com/pricing) |
 | OpenAI API | `OPENAI_API_KEY` |
 | Google Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | fal | `FAL_KEY` |

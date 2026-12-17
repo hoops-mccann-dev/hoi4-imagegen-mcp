@@ -39,6 +39,8 @@ impl Engine {
             .for_family(req.family)
             .ok_or_else(|| EngineError::new("not_found", format!("no profile for {}", req.family), RetryClass::Terminal))?
             .clone();
+        // an interface skin piece takes its canvas, frames and folder from the piece its asset name is
+        let base_profile = imagegen_core::reskin::piece_profile(base_profile, &req.asset)?;
         // the style pack: the named one, else the project default. Its entry for the family (narrowed to the texture
         // kind) sets the canvas, the processing switches, the references, the look line and the form override; a
         // family it does not cover keeps the normal tiers
@@ -249,8 +251,15 @@ impl Engine {
         let quality = req.quality.clone().or_else(|| self.config.provider(&provider_id).quality);
         let transparent = req.transparent.unwrap_or(profile.source_transparent());
         // what the model is asked for: the canvas, or a different shape when the recipe needs one (a tall portrait for the advisor card)
-        // a canvas wider than the models' 3:1 limit (the 285x56 technology picture) is drawn at 3:1 and fitted by the chain
-        let too_wide = (canvas[0] > 3 * canvas[1]).then_some([3 * canvas[1], canvas[1]]);
+        // a canvas wider or taller than the models' 3:1 limit (the 285x56 technology picture, the 18x156 scrollbar) is drawn
+        // at 3:1 and fitted by the chain
+        let too_wide = if canvas[0] > 3 * canvas[1] {
+            Some([3 * canvas[1], canvas[1]])
+        } else if canvas[1] > 3 * canvas[0] {
+            Some([canvas[0], 3 * canvas[0]])
+        } else {
+            None
+        };
         let source_canvas = profile.imagegen.source_canvas.or(too_wide).filter(|c| *c != canvas);
         let ask = source_canvas.unwrap_or(canvas);
         // finishing that needs the mod's templates is refused now, before anything is spent
@@ -448,7 +457,7 @@ impl Engine {
             warnings.push(
                 "portraits of real people: providers may refuse or treat images of real people differently, and the Steam warranty covers personal rights. Prefer stylised portraits and never edit photographs of identifiable living people (docs/rules-and-terms.md)".into(),
             );
-            if !self.face_model_available() {
+            if imagegen_core::chain::recipe_of(&profile) == imagegen_core::chain::Recipe::Portrait && !self.face_model_available() {
                 warnings.push(
                     "the YuNet face model was not found in the project (.claude/skills/*/tools/models/), so processing needs portrait_crop to choose the crop by hand".into(),
                 );
@@ -594,8 +603,14 @@ impl Engine {
                 RetryClass::Terminal,
             ));
         }
+        if let Some(b) = follow.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         let plan = self.plan(req)?;
         let plan_json = serde_json::to_value(&plan).map_err(|e| EngineError::new("internal", e.to_string(), RetryClass::Terminal))?;
+        if let Some(b) = follow.batch.as_deref() {
+            self.batch_join(b, &plan)?;
+        }
         if !follow.approve {
             return Ok(json!({
                 "generated": false,
@@ -609,8 +624,12 @@ impl Engine {
             .clone()
             .filter(|k| !k.trim().is_empty())
             .ok_or_else(|| EngineError::invalid("approve = true needs an idempotency_key"))?;
-        let generation =
-            self.generate(GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: key, approve_cost: Some(follow.approve_cost) })?;
+        let generation = self.generate(GenerateParams {
+            plan_id: plan.plan_id.clone(),
+            idempotency_key: key,
+            approve_cost: Some(follow.approve_cost),
+            batch: follow.batch.clone(),
+        })?;
         Ok(json!({"generated": true, "plan_id": plan.plan_id, "plan": plan_json, "generation": generation}))
     }
 

@@ -30,6 +30,9 @@ fn slug_of(file: &str) -> String {
 impl Engine {
     /// Plan, and with `generate` make, the icons of one focus tree file.
     pub fn set(&self, p: SetParams) -> EResult<Value> {
+        if let Some(b) = p.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         let tree: FocusTreeSet = set::focus_tree_set(self.fs.root(), self.game_dir().as_deref(), &p.focus_tree)?;
         let feature_slug = p.feature_slug.clone().unwrap_or_else(|| slug_of(&tree.file));
         imagegen_core::naming::validate_snake("feature slug", &feature_slug)?;
@@ -111,11 +114,18 @@ impl Engine {
                 }
             };
             total_usd += plan.estimate.usd;
+            if let Some(b) = p.batch.as_deref() {
+                self.batch_join(b, &plan)?;
+            }
             row["plan_id"] = json!(plan.plan_id);
             row["estimate_usd"] = json!(plan.estimate.usd);
             if generate {
-                let g =
-                    GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: format!("{key}-{}", icon.asset), approve_cost: p.approve_cost };
+                let g = GenerateParams {
+                    plan_id: plan.plan_id.clone(),
+                    idempotency_key: format!("{key}-{}", icon.asset),
+                    approve_cost: p.approve_cost,
+                    batch: p.batch.clone(),
+                };
                 match self.generate(g) {
                     Ok(v) => {
                         made += 1;

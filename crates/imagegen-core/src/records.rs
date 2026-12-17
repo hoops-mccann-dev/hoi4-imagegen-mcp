@@ -40,6 +40,14 @@ pub mod kind {
     pub const STYLE: &str = "style_saved";
     /// A style pack was saved or imported.
     pub const PACK: &str = "pack_saved";
+    /// An asset joined a named batch.
+    pub const BATCH_ITEM: &str = "batch_item";
+    /// A candidate was picked for its asset in a batch (not an approval).
+    pub const PICKED: &str = "picked";
+    /// A candidate was made again from its plan with a correction.
+    pub const REGENERATED: &str = "regenerated";
+    /// An identical generation request was refused because the same one was still running.
+    pub const REQUEST_REFUSED: &str = "request_refused";
 }
 
 /// Which profile and file a record was made against.
@@ -292,6 +300,10 @@ pub struct ReviewedRecord {
     /// The reviewer's override of the vanilla-match check, with its reason, when one was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vanilla_override: Option<Value>,
+    /// Whether the reviewer is someone other than the maker: `true` when the plan named a maker of another name,
+    /// absent when the maker is unknown (imported art, or a plan made without `made_by`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub independent: Option<bool>,
 }
 
 /// One installed file.
@@ -332,6 +344,29 @@ pub struct InstalledRecord {
     /// What the mod's script writes so the game finds the art, with the names filled in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
+    /// Set when the install assembled a medal frame strip: the strip's name and the artifact of every frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripRecord>,
+}
+
+/// A medal frame strip an install assembled.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StripRecord {
+    /// Strip name: `GFX_medal_icon_<name>` is the sprite, `frame = k` picks a member.
+    pub name: String,
+    /// Members in frame order.
+    pub frames: Vec<StripFrameRecord>,
+}
+
+/// One frame of an installed strip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StripFrameRecord {
+    /// Frame number the unit medal script uses (`frame = k`), counted from 1.
+    pub frame: u32,
+    /// Processed artifact of this frame.
+    pub target: String,
+    /// Approval the frame was installed under.
+    pub approval_id: String,
 }
 
 /// A file that an approved replace overwrote.

@@ -31,6 +31,8 @@ pub struct GroupFollowUp {
     pub idempotency_key: Option<String>,
     /// Confirm a call above the per-call limit.
     pub approve_cost: bool,
+    /// Batch to file the asset under.
+    pub batch: Option<String>,
 }
 
 /// Schema functions of the `family` field: a string whose enum lists exactly the families of one group.
@@ -119,6 +121,9 @@ macro_rules! group_request {
             /// Style pack to apply (`.hoi4-imagegen/packs/<name>/pack.toml`): its references for this family are sent as style anchors, its look line and form override go into the prompt, and its canvas and processing switches apply. Without it the project's default pack applies; `none` turns that off. A family the pack does not cover uses the normal style tiers.
             #[serde(default)]
             pub style_pack: Option<String>,
+            /// Who makes the asset (an agent's or a person's name, at most 80 characters). hoi4.image_review refuses an approval whose reviewer has the same name, so give the review to another agent or a person.
+            #[serde(default)]
+            pub made_by: Option<String>,
             /// Candidates to produce in one go (1 to 4); each is a separate provider call.
             #[serde(default)]
             pub variants: Option<u8>,
@@ -134,6 +139,10 @@ macro_rules! group_request {
             /// Confirm that a call costing more than the project's per-call limit is intended.
             #[serde(default)]
             pub approve_cost: Option<bool>,
+            /// Name of a batch to file the asset under (letters, digits, `_`, `-`, `.`; at most 64). The tool keeps
+            /// `.hoi4-imagegen/batches/<batch>.json` up to date for a review page. Read it with hoi4.image_batch.
+            #[serde(default)]
+            pub batch: Option<String>,
         }
 
         impl $name {
@@ -146,6 +155,7 @@ macro_rules! group_request {
                     approve: self.approve.unwrap_or(false),
                     idempotency_key: self.idempotency_key,
                     approve_cost: self.approve_cost.unwrap_or(false),
+                    batch: self.batch,
                 };
                 let req = PlanRequest {
                     family: self.family,
@@ -166,6 +176,7 @@ macro_rules! group_request {
                     style_mode: self.style_mode,
                     subfamily: self.subfamily,
                     style_pack: self.style_pack,
+                    made_by: self.made_by.map(|m| m.trim().to_string()).filter(|m| !m.is_empty()),
                 };
                 (req, follow)
             }
@@ -294,6 +305,9 @@ pub struct GenerateParams {
     /// Confirm that a call costing more than the project's per-call limit is intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// File the asset under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
 }
 
 /// `hoi4.image_edit`
@@ -322,6 +336,61 @@ pub struct EditParams {
     #[serde(default)]
     pub quality: Option<String>,
     /// Confirm a call above the per-call limit.
+    #[serde(default)]
+    pub approve_cost: Option<bool>,
+    /// File the asset under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
+}
+
+/// `hoi4.image_batch`
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchParams {
+    /// Batch name. Omit to list every batch.
+    #[serde(default)]
+    pub batch: Option<String>,
+    /// Apply the picks file the review page wrote (`.hoi4-imagegen/batches/<batch>.picks.json`) once: each entry becomes a
+    /// pick or a regeneration, a stale entry (its candidate is no longer in the manifest) refuses the whole file, and the
+    /// file is renamed to `<batch>.picks.applied-<timestamp>.json`. Needs `batch`.
+    #[serde(default)]
+    pub apply_picks: Option<bool>,
+    /// With `apply_picks`: confirm calls above the per-call cost limit for the regenerations.
+    #[serde(default)]
+    pub approve_cost: Option<bool>,
+}
+
+/// `hoi4.image_pick`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PickParams {
+    /// Batch name.
+    pub batch: String,
+    /// `feature.asset` in the batch.
+    pub asset_id: String,
+    /// The candidate (or its processed artifact) to pick.
+    pub candidate_id: String,
+    /// Who picked: a person's name or an agent's name. A review of the pick passes the same name as `reviewer`.
+    pub picker: String,
+    /// Why, in a few words.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// `hoi4.image_regenerate`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegenerateParams {
+    /// The candidate (or its processed artifact) to replace. Its plan is made again.
+    pub candidate_id: String,
+    /// What was wrong and what to do differently (3 to 1000 characters). Added to the brief as a correction.
+    pub reason: String,
+    /// Your own key for this request. Repeating it returns the stored candidate instead of paying again.
+    pub idempotency_key: String,
+    /// Who or what asked for the new candidate (a name), recorded in the ledger.
+    #[serde(default)]
+    pub made_by: Option<String>,
+    /// Confirm that a call costing more than the project's per-call limit is intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
 }
@@ -440,7 +509,8 @@ pub struct ReviewParams {
     /// Verdict. An approval needs a passing validation, a preview of this exact file with the vanilla side-by-side
     /// sheet, a passing measured vanilla-match check (or a recorded override) and every rubric answer true.
     pub verdict: Verdict,
-    /// Who reviewed: a person's name or an agent's name.
+    /// Who reviewed: a person's name or an agent's name. An approval is refused when it is the name the asset was made
+    /// by (`made_by` on the generation call): the maker never approves its own picture.
     pub reviewer: String,
     /// Answers to the rubric questions (`hoi4.image_families` lists them), as `{key: true|false}`.
     #[serde(default)]
@@ -449,7 +519,7 @@ pub struct ReviewParams {
     #[serde(default)]
     pub notes: Option<String>,
     /// Approve although the measured vanilla-match check fails or cannot run (a deliberate mod style, or no
-    /// installed game). Needs `override_reason`. The override and its reason are recorded in the ledger and the review.
+    /// installed game), or the style check found drift (`GFX-STYLE-DRIFT`). Needs `override_reason`. The override and its reason are recorded in the ledger and the review.
     #[serde(default)]
     pub override_vanilla_check: Option<bool>,
     /// Why the art may differ from vanilla (10 to 1000 characters). Required with `override_vanilla_check`.
@@ -492,6 +562,29 @@ pub struct InstallParams {
     #[serde(default)]
     pub on_exists: OnExists,
     /// Approval id returned by an approving `hoi4.image_review` of this exact file.
+    pub approval_id: String,
+    /// Medal family only: assemble a frame strip. `target` and `approval_id` are frame 1 and `members` follow in order.
+    #[serde(default)]
+    pub strip: Option<StripParams>,
+}
+
+/// The frame strip of a medal install: `common/unit_medals` entries pick a frame of one sprite with `frame = N`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StripParams {
+    /// Strip name (lowercase snake_case). The sprites are `GFX_medal_icon_<name>` (28x42 frames) and `GFX_medal_icon_<name>_large` (56x84 frames).
+    pub name: String,
+    /// Frames 2 and up, in order. The whole strip has 2 to 12 frames, the range of vanilla's strips, so 1 to 11 members.
+    pub members: Vec<StripMember>,
+}
+
+/// One further frame of a medal strip. It passes the same gate as a single install.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StripMember {
+    /// Processed medal artifact of this frame.
+    pub target: String,
+    /// Approval id of an approving `hoi4.image_review` of this exact file.
     pub approval_id: String,
 }
 
@@ -572,6 +665,54 @@ pub struct SetParams {
     /// Confirm that calls above the project's per-call cost limit are intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// File every icon of the set under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
+}
+
+/// `hoi4.image_reskin`
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReskinParams {
+    /// The shared style of the whole skin, one or two sentences (materials, palette, line weight), for example "dark walnut plates with a thin brass line and small brass rivets". Every piece's brief starts with it. Needed to plan.
+    #[serde(default)]
+    pub style_brief: Option<String>,
+    /// Piece ids to plan (default: every piece). `hoi4.image_reskin` without a style_brief lists them.
+    #[serde(default)]
+    pub pieces: Option<Vec<String>>,
+    /// Feature folder that groups the set in the ledger (default `reskin`). The files install at vanilla's own paths.
+    #[serde(default)]
+    pub feature_slug: Option<String>,
+    /// The style anchor every piece sends (for example the set's first approved window tile), for one shared look.
+    #[serde(default)]
+    pub references: Option<Vec<ReferenceInput>>,
+    /// Style pack every piece uses.
+    #[serde(default)]
+    pub style_pack: Option<String>,
+    /// Provider for every piece.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// Model for every piece.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Quality for every piece.
+    #[serde(default)]
+    pub quality: Option<String>,
+    /// Generate every planned piece (one paid call each). Needs `idempotency_key`.
+    #[serde(default)]
+    pub generate: Option<bool>,
+    /// Key prefix: each piece is generated under `<idempotency_key>-<piece>`, so a rerun repeats nothing that finished.
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
+    /// Confirm that calls above the project's per-call cost limit are intended.
+    #[serde(default)]
+    pub approve_cost: Option<bool>,
+    /// File every piece of the set under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
+    /// Check a made set instead of planning: processed `interface_skin` artifact ids. Each is checked as a 9-slice piece where vanilla draws it so, and against the set's palette (the anchor's, from `references`, or the set's median).
+    #[serde(default)]
+    pub check: Option<Vec<String>>,
 }
 
 /// `hoi4.image_audit`

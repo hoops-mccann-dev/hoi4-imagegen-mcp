@@ -405,6 +405,12 @@ pub fn shelf_folder(f: Family) -> Option<&'static str> {
         CommanderTrait => "icons/commander_traits",
         PersonalTrait => "icons/personal_traits",
         Doctrine => "icons/doctrines",
+        GameRuleIcon => "icons/game_rules",
+        IdeologyIcon => "icons/ideologies",
+        Texticon => "icons/texticons",
+        LoadingScreen => "event_art/loading_screens",
+        EquipmentArchetype => "icons/equipment_archetypes",
+        AcePortrait => "portraits/aces",
         ReportEvent => "event_art/report",
         NewsEvent => "event_art/news",
         DecisionCategoryPicture => "icons/decision_categories/pictures",
@@ -424,7 +430,7 @@ pub fn shelf_folder(f: Family) -> Option<&'static str> {
         FactionLogo => "icons/factions",
         ModifierStatIcon => "icons/modifiers",
         SuperEvent => "event_art/super_event",
-        GuiTexture | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => return None,
+        GuiTexture | InterfaceSkin | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => return None,
     })
 }
 
@@ -471,6 +477,13 @@ fn texture_dirs(f: Family, gui_kind: Option<GuiTextureKind>) -> Vec<Dir> {
         }
         PersonalTrait => vec![dir("gfx/interface/traits/personal", true)],
         Doctrine => vec![dir("gfx/interface/doctrines", true).pre(&["doctrine_"])],
+        GameRuleIcon => vec![dir("gfx/game_rules", true)],
+        IdeologyIcon => vec![dir("gfx/interface/ideologies", true)],
+        // the single-frame text icons: the 60x12 strips are the on-map counters' text icons (counter_small)
+        Texticon => vec![dir("gfx/texticons", true).end(&["_texticon"])],
+        LoadingScreen => vec![dir("gfx/loadingscreens", false).pre(&["load_"]).not_end(&["_small"])],
+        EquipmentArchetype => vec![dir("gfx/interface/archetypes", true)],
+        AcePortrait => vec![dir("gfx/aces", true)],
         ReportEvent => vec![dir("gfx/event_pictures", true).pre(&["report_event"])],
         NewsEvent => vec![dir("gfx/event_pictures", true).pre(&["news_event"])],
         DecisionCategoryPicture => vec![dir("gfx/interface/decisions", true).pre(&["decision_cat_"])],
@@ -497,7 +510,7 @@ fn texture_dirs(f: Family, gui_kind: Option<GuiTextureKind>) -> Vec<Dir> {
         Building => vec![dir("gfx/interface/buildings", true)],
         FactionLogo => vec![dir("gfx/interface/factions/faction_logos", true).not_end(&["_miniature"])],
         ModifierStatIcon => vec![dir("gfx/interface/modifiers", true).pre(&["modifier_"])],
-        SuperEvent | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => vec![],
+        InterfaceSkin | SuperEvent | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => vec![],
     }
 }
 
@@ -1362,7 +1375,8 @@ spriteTypes = {
         for f in Family::ALL {
             // animated strips have no reference shelf: their style is the interface element they sit on. A model
             // reference is not game art and takes only the caller's anchors
-            let none = matches!(f, Family::GuiTexture | Family::ModelReference) || f.group() == crate::family::Group::Animation;
+            let none =
+                matches!(f, Family::GuiTexture | Family::InterfaceSkin | Family::ModelReference) || f.group() == crate::family::Group::Animation;
             assert_eq!(shelf_folder(*f).is_none(), none, "{f}");
         }
         assert_eq!(shelf_folder(Family::Focus), Some("icons/national_focus"));

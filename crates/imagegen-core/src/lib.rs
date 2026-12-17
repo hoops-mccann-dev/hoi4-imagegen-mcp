@@ -39,6 +39,7 @@ pub mod records;
 pub mod refs;
 pub mod refselect;
 pub mod resize;
+pub mod reskin;
 pub mod reuse;
 pub mod rubric;
 pub mod set;

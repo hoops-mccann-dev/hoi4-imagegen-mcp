@@ -11,7 +11,8 @@ This is the short practical guide. The [reference](reference.md) has the full de
 * [3. Make a first image](#3-make-a-first-image)
 * [4. Fix problems](#4-fix-problems)
 * [5. Make a style pack for a mod with its own look](#5-make-a-style-pack-for-a-mod-with-its-own-look)
-* [6. Before you publish a mod](#6-before-you-publish-a-mod)
+* [6. Review a batch of pictures on a page](#6-review-a-batch-of-pictures-on-a-page)
+* [7. Before you publish a mod](#7-before-you-publish-a-mod)
 
 ## 1. Sign in (ChatGPT login)
 
@@ -141,7 +142,7 @@ The family's rules already describe vanilla's form, so the brief only names the 
 | Template missing for an advisor card, achievement or portrait | These chains need the mod's copy of the asset skill inside the project. The message lists the paths searched. Copy the skill's `assets/` and `tools/models/` folders into `.claude/skills/<skill>/`, or point `[templates] dir` and `face_model` in `.hoi4-imagegen/config.toml` at them |
 | The canvas is not what you expected | Run `hoi4.image_families { "family": "..." }`. The size is the vanilla default unless the mod's `.tools/gfx/profiles.json` or `[profiles.<family>]` overrides it. Fix the override or the file. `hoi4-imagegen calibrate` compares the table with the game |
 | `chain_steps_empty` or `chain_step_not_allowed` | Only four pre-steps are accepted, and an empty list is refused. Leave `pre_steps` out for none |
-| `GFX-STYLE-DRIFT` | A warning only. The art is far from the family's style. Look at the preview next to the references |
+| `GFX-STYLE-DRIFT` | A warning in validation, and the review refuses to approve while it stands (`review_style_drift`). The art is far from the family's style. Look at the preview next to the references and regenerate, or approve a deliberate style with `override_vanilla_check` and an `override_reason` |
 | `GFX-NEAR-DUPLICATE` | A warning only. The frame and composition nearly repeat an earlier output of the family, which the message names. Plan again with a different brief or `subfamily`, or edit the frame |
 | `GFX-VARIANTS-UNIFORM` | A warning only, and a prompt to review rather than a verdict on one flag (D-118). A country with a base flag `TAG` and two or more variants `TAG_suffix` is flagged when every variant keeps at least 70% of the base flag's edge structure at 82x52, mirrored or not: the same design with colours or marks added for every variant. A single close variant, such as an emblem added to a kept national flag, is not flagged. A variant is designed for how the country would really present itself under that government or path, often as a complete reimagining and sometimes as a small fitting change. |
 | Install refuses | The gate names the reason: validation missing or stale, no approving review of this exact file, or a hash that changed. Validate and review again |
@@ -291,7 +292,19 @@ Use this when the mod keeps its art in folders the command does not read, or whe
 
 4. **Check and use it** as in steps 5 and 6 of the quick way. Counters processed with 0.3.5 have recipe `kept_unit_art` v1: process their source candidate again to get the palette and the glow, since validation asks for v2.
 
-## 6. Before you publish a mod
+## 6. Review a batch of pictures on a page
+
+Give every call of one round the same `batch` name, for example `"batch": "gate_set"` on `hoi4.image_icon` (CLI: `hoi4-imagegen plan --batch gate_set ...` and `hoi4-imagegen generate --batch gate_set ...`). The tool keeps `.hoi4-imagegen/batches/gate_set.json` up to date after every step, with each candidate, its status and the vanilla references.
+
+1. Make two or three candidates per asset (call the group tool or `hoi4.image_generate` again with a new `idempotency_key`).
+2. Process, validate and preview the candidates as usual. Each step shows in the manifest.
+3. A review page shows each candidate beside its vanilla references and writes `gate_set.picks.json` with the picks and the regenerations. Apply it with `hoi4-imagegen batch gate_set --apply-picks`.
+4. A pick returns the next steps and approves nothing. Run the review for the picked candidate yourself, with a verdict of its own, then install it.
+5. For a candidate that is not right, `hoi4.image_regenerate` with a reason (`hoi4-imagegen call hoi4.image_regenerate '{"candidate_id": "...", "reason": "the banner is too pale", "idempotency_key": "..."}'`). The reason goes into the brief as a correction, and the manifest keeps it.
+
+`hoi4-imagegen batch` lists the batches, and `hoi4-imagegen batch gate_set` shows one. If a call is refused with `duplicate_in_flight`, the same request is still running: wait for it instead of paying twice.
+
+## 7. Before you publish a mod
 
 * Disclose that AI-generated art was used. The ledger has provider, model, date and prompt for every asset.
 * Do not make likenesses of real people without thinking about personal rights. Prefer stylised or fictional portraits. Portrait and advisor prompts ask for an invented person who resembles no real historical figure, because the ChatGPT backend refuses a brief it reads as a likeness, such as a nation's president in the 1930s.

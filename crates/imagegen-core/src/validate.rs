@@ -145,6 +145,7 @@ pub const ALL_CHECKS: &[&str] = &[
     "backdrop",
     "plain_backdrop",
     "alpha_border",
+    "nine_slice",
     "style",
     "dds",
     "tga",
@@ -349,6 +350,8 @@ pub fn small_detail_limit(family: crate::family::Family) -> Option<f64> {
         CommanderTrait => Some(COMMANDER_TRAIT_LIMIT),
         PersonalTrait => Some(PERSONAL_TRAIT_LIMIT),
         DecisionCategoryIcon => Some(DECISION_CATEGORY_ICON_LIMIT),
+        GameRuleIcon => Some(GAME_RULE_ICON_LIMIT),
+        Texticon => Some(TEXTICON_LIMIT),
         _ => None,
     }
 }
@@ -358,6 +361,8 @@ const DECISION_LIMIT: f64 = 0.342;
 const COMMANDER_TRAIT_LIMIT: f64 = 0.347;
 const PERSONAL_TRAIT_LIMIT: f64 = 0.448;
 const DECISION_CATEGORY_ICON_LIMIT: f64 = 0.112;
+const GAME_RULE_ICON_LIMIT: f64 = 0.4;
+const TEXTICON_LIMIT: f64 = 0.4;
 
 /// The narrowest a technology picture's subject may be, width over height of its visible box, before the side view
 /// is doubted: vanilla's 10th percentile (HOI4 1.19.5.0: 2.30 over 269 pictures at 146x54, 1.81 over 55 at 131x52;
@@ -989,8 +994,9 @@ pub struct StyleModel {
     pub near_duplicate_bits: Option<u32>,
 }
 
-/// The `style` check: a candidate far from the family's style distribution gets `GFX-STYLE-DRIFT` at warning level
-/// (never an error, so it never blocks an install). Within the distribution it gets the advisory `GFX-STYLE-MATCH`,
+/// The `style` check: a candidate far from the family's style distribution gets `GFX-STYLE-DRIFT` at warning level.
+/// Validation still passes, so the numbers are recorded, but `hoi4.image_review` refuses to approve a drifted file
+/// without an override and its reason. Within the distribution it gets the advisory `GFX-STYLE-MATCH`,
 /// which exists so the recorded validation carries the numbers either way. `None` for an image with no visible pixel.
 pub fn style_check(img: &Rgba, model: &StyleModel) -> Option<Finding> {
     let a = styledesc::analyse(img)?;
@@ -1012,7 +1018,7 @@ pub fn style_check(img: &Rgba, model: &StyleModel) -> Option<Finding> {
             "GFX-STYLE-DRIFT",
             Level::Warning,
             format!(
-                "the image is far from {}: RMS z-score {:.2} against a threshold of {:.2} (furthest: {furthest}). Review it against the references; this never blocks an install",
+                "the image is far from {}: RMS z-score {:.2} against a threshold of {:.2} (furthest: {furthest}). Review it against the references. An approval needs override_vanilla_check with an override_reason saying why the style may differ",
                 model.subject, d.z_rms, d.threshold
             ),
             None,

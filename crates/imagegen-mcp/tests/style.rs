@@ -404,13 +404,13 @@ fn style_drift_warns_for_an_off_style_candidate_and_never_blocks() {
     assert_eq!(f["evidence"]["tier"], 3);
     assert!(!f["evidence"]["furthest_dimensions"].as_array().unwrap().is_empty());
     assert!(v["results"][0]["warnings"].as_u64().unwrap() >= 1);
-    // the recorded validation carries the finding, the gate still opens, and the install goes through
+    // the recorded validation carries the finding; an approval needs the override with a reason (approve() gives one), then the install goes through
     let entries = off.engine.ledger.entries().unwrap();
     let rec = entries.iter().rev().find(|e| e.kind == "validated").unwrap();
     assert!(rec.data["findings"].as_array().unwrap().iter().any(|f| f["code"] == "GFX-STYLE-DRIFT"));
     off.preview(&id);
     let approval = off.approve(&id, "icon_v3")["approval_id"].as_str().unwrap().to_string();
-    off.install(&id, &approval, json!({})).expect("a style warning must never block an install");
+    off.install(&id, &approval, json!({})).expect("an approved drifted file installs");
     assert!(off.exists("gfx/interface/goals/f/focus_steel_gate.dds") || off.exists("gfx/interface/goals/iron_pact/focus_steel_gate.dds"));
 }
 

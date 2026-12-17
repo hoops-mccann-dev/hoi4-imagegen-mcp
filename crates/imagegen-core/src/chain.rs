@@ -38,6 +38,7 @@
 //! | `kept_unit_art` v2 | counters and the division emblem with a style pack's `keep_colours` | `fit_in_box` (or `area_fit`) into vanilla's glyph box in the art's own colours, `palette_snap` to the pack's measured palette (`snap_palette`), `nato_outline` for a counter, `edge_glow` (the pack's measured glow, `edge_glow`), or `conform` for imported finished art |
 //! | `filled_icon` v1 | transparent icon families with a style pack's `fill_canvas` | `cover_resize` (or `area_cover`) to the whole canvas, or `conform` |
 //! | `cutout` v1 | `model_reference` with `backdrop: "transparent"` | `solid_alpha` (alpha 240 and above to 255, 8 and below to 0), then `cover_resize` when the subject already has a 5 percent margin, else `fit_subject` with that margin, or `conform` for an import |
+//! | `skin_piece` v1 | interface skin piece | `resize` (a source with alpha, trimmed to its plate and stretched to the frame), `cover_resize` (an opaque source) or `area_cover` (crisp), or `conform` for imported finished art; a multi-frame piece adds `state_frames` (the further states at vanilla's measured brightness) |
 //!
 //! A style pack's `crisp` switch keeps the recipe and swaps every Lanczos3 fit for its area-filter twin (`area_fit`,
 //! `area_cover`) and drops the defringe erosion (see `pack::ProcessingSwitches`).
@@ -162,6 +163,8 @@ pub enum Recipe {
     BopSide,
     /// A model reference on real alpha (`backdrop: "transparent"`): solid subject, clear surroundings, nothing moved.
     Cutout,
+    /// An interface skin piece: the plate stretched to vanilla's frame, then any further states at vanilla's brightness.
+    SkinPiece,
 }
 
 impl Recipe {
@@ -194,6 +197,7 @@ impl Recipe {
             Recipe::FilledIcon => "filled_icon",
             Recipe::BopSide => "bop_side",
             Recipe::Cutout => "cutout",
+            Recipe::SkinPiece => "skin_piece",
         }
     }
 
@@ -253,6 +257,7 @@ pub fn recipe_of(profile: &Profile) -> Recipe {
         Family::AnimSpin => Recipe::AnimSpin,
         Family::BopSide => Recipe::BopSide,
         Family::ModelReference if profile.imagegen.background == Background::Transparent => Recipe::Cutout,
+        Family::InterfaceSkin => Recipe::SkinPiece,
         _ if sw.fill_canvas => Recipe::FilledIcon,
         _ if profile.imagegen.background == Background::Opaque => Recipe::Picture,
         _ => Recipe::Icon,
@@ -798,6 +803,30 @@ pub fn plan_finishing_with(
                 notes.push(format!("the subject came within the {margin} px margin of the edge, so it was fitted again with that margin"));
             }
         }
+        Recipe::SkinPiece => {
+            let asset = opts.asset.as_deref().unwrap_or("");
+            let piece = crate::reskin::piece(asset)
+                .ok_or_else(|| Error::Invalid(format!("'{asset}' is not an interface skin piece ({})", crate::reskin::piece_ids().join(", "))))?;
+            let strip = piece.strip();
+            if imported && (size == strip || (frames == 1 && accepted_single(size))) {
+                // finished art: the whole strip, or one frame of a single-frame piece
+                ops.push(Op::Conform { width: size[0], height: size[1] });
+            } else {
+                // a plate on transparency keeps its own outline: trimmed to it and stretched to the frame, so no edge of
+                // the frame band is cropped away. An opaque picture is cropped to the frame's aspect from the middle
+                if img.has_transparency() && img.alpha_bbox(16).is_some() {
+                    ops.push(Op::TrimToSubject { min_alpha: 16 });
+                    ops.push(Op::Resize { width: canvas[0], height: canvas[1] });
+                } else if crisp {
+                    ops.push(Op::AreaCover { width: canvas[0], height: canvas[1] });
+                } else {
+                    ops.push(Op::CoverResize { width: canvas[0], height: canvas[1] });
+                }
+                if frames > 1 {
+                    ops.push(Op::StateFrames { levels: piece.states.to_vec() });
+                }
+            }
+        }
     }
     if recipe == Recipe::BopSide {
         finishers.push(Finisher::BopStages);
@@ -830,6 +859,8 @@ pub fn required_stages(profile: &Profile) -> Vec<Vec<&'static str>> {
         Recipe::KeptUnitArt => vec![vec!["fit_in_box", "area_fit", "conform"]],
         Recipe::FilledIcon => vec![vec!["cover_resize", "area_cover", "conform"]],
         Recipe::Cutout => vec![vec!["solid_alpha"], vec!["cover_resize", "fit_subject", "conform"]],
+        Recipe::SkinPiece if profile.frames > 1 => vec![vec!["resize", "cover_resize", "area_cover", "conform"], vec!["state_frames", "conform"]],
+        Recipe::SkinPiece => vec![vec!["resize", "cover_resize", "area_cover", "conform"]],
         Recipe::Picture => vec![vec!["flatten_on"], vec!["cover_resize", "conform"]],
         Recipe::ReportCard => vec![vec!["report_card", "conform"]],
         Recipe::PhaseCard => vec![vec!["phase_card", "conform"]],
@@ -944,7 +975,11 @@ mod tests {
 
     #[test]
     fn only_preparing_steps_are_allowed_and_an_empty_list_is_refused() {
-        assert!(check_pre_steps(&[Op::ChromaKey { key: [255, 0, 255], tolerance: 10 }, Op::TrimToSubject { min_alpha: 16 }]).is_ok());
+        assert!(check_pre_steps(&[
+            Op::ChromaKey { key: [255, 0, 255], tolerance: 10, enclosed_min_area: None },
+            Op::TrimToSubject { min_alpha: 16 }
+        ])
+        .is_ok());
         assert!(check_pre_steps(&[Op::CropToAspect { width: 1, height: 1 }, Op::Defringe { erosion: 1 }]).is_ok());
         assert_eq!(check_pre_steps(&[]).unwrap_err().code(), "chain_steps_empty");
         for bad in [
@@ -1421,6 +1456,7 @@ mod tests {
                 output_sha256: out.clone(),
                 output_size: [1, 1],
                 engine: "t".into(),
+                keyed_enclosed_regions: None,
             });
             prev = out;
         }

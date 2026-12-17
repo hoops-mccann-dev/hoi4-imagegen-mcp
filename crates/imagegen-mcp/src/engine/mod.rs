@@ -19,6 +19,7 @@ use serde_json::Value;
 
 pub mod audit;
 pub mod autostyle;
+pub mod batch;
 pub mod derive;
 pub mod diversity;
 pub mod finish;
@@ -29,6 +30,7 @@ pub mod pack;
 pub mod plan;
 pub mod preview;
 pub mod process;
+pub mod reskin;
 pub mod review;
 pub mod set;
 pub mod validate;
@@ -210,6 +212,8 @@ pub struct Engine {
     pub plugin: crate::plugin::PluginReport,
     /// Measured vanilla art per family and game folder, for the review's vanilla-match check and the preview.
     pub(crate) vanilla_cache: vanilla::Cache,
+    /// Held from the duplicate check to the intent entry of a paid call, so two identical requests cannot both pass it.
+    pub(crate) start_gate: Mutex<()>,
 }
 
 impl Engine {
@@ -235,6 +239,7 @@ impl Engine {
             sleeper: Arc::new(imagegen_providers::types::RealSleeper),
             plugin,
             vanilla_cache: vanilla::Cache::default(),
+            start_gate: Mutex::new(()),
         })
     }
 
@@ -246,7 +251,7 @@ impl Engine {
     /// The profile of an artifact: always its own family's, never a caller's choice, with the style pack it was
     /// planned with applied again (its canvas, processing switches and checks).
     pub(crate) fn profile_of(&self, a: &Artifact) -> EResult<Profile> {
-        Ok(self.profile_with_pack(a.family, a.profile.style_pack.as_deref())?.with_backdrop_opt(a.profile.backdrop)?)
+        Ok(self.profile_with_pack(a.family, &a.asset, a.profile.style_pack.as_deref())?.with_backdrop_opt(a.profile.backdrop)?)
     }
 
     /// What the install gate expects of the records of an artifact with this effective profile.

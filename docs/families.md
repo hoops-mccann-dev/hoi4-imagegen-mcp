@@ -17,12 +17,12 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 
 ## Contents
 
-* [Icons](#icons) (`hoi4.image_icon`): [`agency_upgrade`](#agency_upgrade), [`bop_side`](#bop_side), [`commander_trait`](#commander_trait), [`decision`](#decision), [`decision_category_icon`](#decision_category_icon), [`doctrine`](#doctrine), [`focus`](#focus), [`idea_concern`](#idea_concern), [`idea_spirit`](#idea_spirit), [`medal`](#medal), [`mio_department`](#mio_department), [`mio_policy`](#mio_policy), [`mio_trait`](#mio_trait), [`officer_corps_spirit`](#officer_corps_spirit), [`operation_icon`](#operation_icon), [`personal_trait`](#personal_trait), [`raid`](#raid), [`special_project_icon`](#special_project_icon), [`state_modifier`](#state_modifier)
-* [Pictures](#pictures) (`hoi4.image_picture`): [`achievement`](#achievement), [`decision_category_picture`](#decision_category_picture), [`news_event`](#news_event), [`operation_picture`](#operation_picture), [`report_event`](#report_event), [`technology`](#technology)
-* [Portraits](#portraits) (`hoi4.image_portrait`): [`advisor_card`](#advisor_card), [`commander_portrait`](#commander_portrait), [`leader_portrait`](#leader_portrait), [`operative_portrait`](#operative_portrait), [`scientist_portrait`](#scientist_portrait)
+* [Icons](#icons) (`hoi4.image_icon`): [`agency_upgrade`](#agency_upgrade), [`bop_side`](#bop_side), [`commander_trait`](#commander_trait), [`decision`](#decision), [`decision_category_icon`](#decision_category_icon), [`doctrine`](#doctrine), [`focus`](#focus), [`game_rule_icon`](#game_rule_icon), [`idea_concern`](#idea_concern), [`idea_spirit`](#idea_spirit), [`ideology_icon`](#ideology_icon), [`medal`](#medal), [`mio_department`](#mio_department), [`mio_policy`](#mio_policy), [`mio_trait`](#mio_trait), [`officer_corps_spirit`](#officer_corps_spirit), [`operation_icon`](#operation_icon), [`personal_trait`](#personal_trait), [`raid`](#raid), [`special_project_icon`](#special_project_icon), [`state_modifier`](#state_modifier), [`texticon`](#texticon)
+* [Pictures](#pictures) (`hoi4.image_picture`): [`achievement`](#achievement), [`decision_category_picture`](#decision_category_picture), [`equipment_archetype`](#equipment_archetype), [`loading_screen`](#loading_screen), [`news_event`](#news_event), [`operation_picture`](#operation_picture), [`report_event`](#report_event), [`technology`](#technology)
+* [Portraits](#portraits) (`hoi4.image_portrait`): [`ace_portrait`](#ace_portrait), [`advisor_card`](#advisor_card), [`commander_portrait`](#commander_portrait), [`leader_portrait`](#leader_portrait), [`operative_portrait`](#operative_portrait), [`scientist_portrait`](#scientist_portrait)
 * [Flags](#flags) (`hoi4.image_flag`): [`flag`](#flag)
 * [Units, logos and buildings](#units-logos-and-buildings) (`hoi4.image_unit`): [`agency_logo`](#agency_logo), [`building`](#building), [`counter_large`](#counter_large), [`counter_small`](#counter_small), [`division_emblem`](#division_emblem), [`faction_logo`](#faction_logo)
-* [Interface](#interface) (`hoi4.image_interface`): [`gui_texture`](#gui_texture), [`modifier_stat_icon`](#modifier_stat_icon), [`super_event`](#super_event)
+* [Interface](#interface) (`hoi4.image_interface`): [`gui_texture`](#gui_texture), [`interface_skin`](#interface_skin), [`modifier_stat_icon`](#modifier_stat_icon), [`super_event`](#super_event)
 * [Animated sprites](#animated-sprites) (`hoi4.image_animation`): [`anim_blend_glow`](#anim_blend_glow), [`anim_blend_keyframes`](#anim_blend_keyframes), [`anim_scroll`](#anim_scroll), [`anim_spin`](#anim_spin)
 
 ## Icons
@@ -221,6 +221,32 @@ common/national_focus/*.txt: all 3,007 icon values are full GFX_ names (interfac
 
 </details>
 
+### game_rule_icon
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on the 17 files of `gfx/game_rules` on HOI4 1.20.1.0: 16 are 29x30 and one is 32x32, transparent around a round dark olive disc that carries one grey metal object.
+
+| | |
+|---|---|
+| Group and tool | icon, `hoi4.image_icon` |
+| Canvas and frames | 29x30, 1 frame; DDS |
+| Names the game looks up | the script names the sprite in full, so the name is free. The example installs `GFX_game_rule_open_borders`. |
+| Script | game rule option: icon = GFX_game_rule_open_borders |
+| Installed files (example) | `gfx/game_rules/gallery/game_rule_open_borders.dds` |
+| Processing | recipe `icon` v1: trim, fit to the canvas with the profile margin. The finishing is `defringe` (erosion 1), `trim_to_subject` and `fit_subject`. |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `small_detail`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_icon '{"family": "game_rule_icon", "feature_slug": "gallery", "asset": "open_borders", "brief": "A raised border barrier in grey metal on a dark olive disc", "approve": true, "idempotency_key": "gallery-game_rule_icon-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+common/game_rules/00_game_rules.txt:305 icon = "GFX_coups" -> interface/game_rules.gfx:12 GFX_coups (29x30); the 17 sprites of interface/game_rules.gfx are named in full by option icons
+
+</details>
+
 ### idea_concern
 
 <img src="gallery/idea_concern.webp" alt="Example idea_concern asset made by hoi4-imagegen" width="192">
@@ -294,9 +320,37 @@ common/ideas/CSA.txt:8 picture = generic_air_manufacturer_2 -> interface/ideas.g
 hoi4-imagegen call hoi4.image_icon '{"family": "medal", "feature_slug": "gallery", "asset": "star_of_valor", "brief": "A bronze star medal hanging from a red and white ribbon, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-medal-1"}'
 ```
 
+**Frame strips.** The game picks a medal by `icon = GFX_medal_icon_<name>` and `frame = N`, and each frame of a strip is a different medal. Install 2 to 12 approved medals as one strip with the `strip` field of `hoi4.image_install` (frame 1 is the call's `target`, the members follow in order). The install writes `medal_icon_<name>_strip.dds` (28x42 frames) and `medal_icon_<name>_strip_large.dds` (56x84 frames) and the sprites `GFX_medal_icon_<name>` and `GFX_medal_icon_<name>_large` with `noOfFrames` set, so the mod only adds the `unit_medals` entries, each with `frame = k`. Every frame passes the single-install gate, and a medal whose art touches its frame's left or right edge is refused with `GFX-STRIP-BLEED`. See the install section of the [reference](reference.md).
+
 <details><summary>Vanilla evidence for the name</summary>
 
 common/unit_medals/00_default.txt:41 icon = "GFX_medal_icon_nor" with frame = 1; interface/medals.gfx:247 GFX_medal_icon_eng and :253 GFX_medal_icon_eng_large: each of the 21 GFX_medal_icon_* sprites has a _large twin, and no .gui names one
+
+</details>
+
+### ideology_icon
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on the 6 files of `gfx/interface/ideologies` on HOI4 1.20.1.0: 4 are 66x68, one is 66x66 and one is 68x64. Each is an ornate gold, bronze and enamel emblem with a wreath or rays on a transparent surround.
+
+| | |
+|---|---|
+| Group and tool | icon, `hoi4.image_icon` |
+| Canvas and frames | 66x68, 1 frame; DDS |
+| Names the game looks up | the game builds `GFX_ideology_<ideology group>_group` from the ideology group key, so the asset name is that key. The example installs `GFX_ideology_iron_pact_group`. |
+| Script | name the ideology group iron_pact in common/ideologies (its icon is GFX_ideology_<ideology group>_group, and GFX_ideology_unknown when there is none) |
+| Installed files (example) | `gfx/interface/ideologies/gallery/iron_pact.dds` |
+| Processing | recipe `icon` v1: trim, fit to the canvas with the profile margin. The finishing is `defringe` (erosion 1), `trim_to_subject` and `fit_subject`. |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_icon '{"family": "ideology_icon", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A gold and enamel star with a laurel wreath around a torch", "approve": true, "idempotency_key": "gallery-ideology_icon-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/countrypoliticsview.gfx:503 GFX_ideology_communism_group, :498 GFX_ideology_neutrality_group, :508 GFX_ideology_fascism_group and :513 GFX_ideology_democratic_group for the four groups of common/ideologies/00_ideologies.txt; hoi4.exe holds the strings GFX_ideology_ and _group and GFX_ideology_unknown
 
 </details>
 
@@ -547,6 +601,33 @@ common/dynamic_modifiers/*.txt: 375 of 377 icon values are full GFX_ names (inte
 
 </details>
 
+### texticon
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Sizes.** Measured on the single-frame sprites of `interface/texticons.gfx` on HOI4 1.20.1.0 (173 textures): 20x20 is the most common size (38), then 18x18 (27), 25x12 (21) and 30x12 (14). Pass `canvas` only through the mod's profile. The 60x12 two-frame strips are the on-map counters' text icons, which `counter_small` makes.
+
+| | |
+|---|---|
+| Group and tool | icon, `hoi4.image_icon` |
+| Canvas and frames | 20x20, 1 frame; DDS |
+| Also accepted | 25x12, 18x18, 30x12 |
+| Names the game looks up | text writes the icon as a pound sign, the sprite name without `GFX_` and a second pound sign. The example installs `GFX_supply_hub_texticon`, written `£supply_hub_texticon£`. The sprite carries `legacy_lazy_load = no`, as all 455 vanilla text icon sprites do. |
+| Script | text: £supply_hub_texticon£ (the pound sign, the sprite name without GFX_, and the pound sign again) wherever the text should show the icon |
+| Installed files (example) | `gfx/texticons/gallery/supply_hub.dds` |
+| Processing | recipe `icon` v1: trim, fit to the canvas with the profile margin. The finishing is `defringe` (erosion 1), `trim_to_subject` and `fit_subject`. |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `small_detail`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_icon '{"family": "texticon", "feature_slug": "gallery", "asset": "supply_hub", "brief": "A small wooden crate with a green arrow", "approve": true, "idempotency_key": "gallery-texticon-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+localisation/english: SUPPLYMODE_TOOLTIP_CAPITAL_NODE_SUPPLY_CAP uses £supply_texticon£ -> interface/texticons.gfx GFX_supply_texticon; all 455 sprites of that file carry legacy_lazy_load = no
+
+</details>
+
 ## Pictures
 
 Planned with `hoi4.image_picture`.
@@ -600,6 +681,58 @@ hoi4-imagegen call hoi4.image_picture '{"family": "decision_category_picture", "
 <details><summary>Vanilla evidence for the name</summary>
 
 common/decisions/categories/CHI_decision_categories.txt:166 picture = generic_border_conflicts -> interface/decisions.gfx:352 GFX_decision_cat_picture_generic_border_conflicts; hoi4.exe has GFX_decision_cat_picture_
+
+</details>
+
+### equipment_archetype
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Picture size.** The size follows the equipment. Pass `canvas` with one of vanilla's 21 sizes, measured on the 22 files of `gfx/interface/archetypes` on HOI4 1.20.1.0: 47x32 (the default, 2 files), 49x44, 57x30, 58x40, 60x29, 60x49, 62x29, 70x33, 70x40, 71x29, 71x33, 72x40, 73x29, 74x36, 81x23, 82x28, 89x34, 90x40, 106x29, 122x45 and 144x29. Each is a flat copper-brown side silhouette on a transparent surround.
+
+| | |
+|---|---|
+| Group and tool | picture, `hoi4.image_picture` |
+| Canvas and frames | 47x32, 1 frame; DDS |
+| Names the game looks up | the game builds `GFX_archetype_<archetype key>_medium` from the archetype key, so the asset name is that key. The example installs `GFX_archetype_armored_car_equipment_medium`. |
+| Script | name the equipment archetype armored_car_equipment (its picture is GFX_archetype_<archetype key>_medium) |
+| Installed files (example) | `gfx/interface/archetypes/gallery/archetype_armored_car_equipment.dds` |
+| Processing | recipe `icon` v1: trim, fit to the canvas with the profile margin. The finishing is `defringe` (erosion 1), `trim_to_subject` and `fit_subject`. |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_picture '{"family": "equipment_archetype", "feature_slug": "gallery", "asset": "armored_car_equipment", "brief": "An armoured car in a flat side view", "approve": true, "idempotency_key": "gallery-equipment_archetype-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/Technologies.gfx:76 GFX_archetype_armored_car_equipment_medium -> gfx/interface/archetypes/archetype_armored_car_equipment.dds (47x32); 23 sprites named GFX_archetype_<key>_medium
+
+</details>
+
+### loading_screen
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form and size.** Measured on the 23 `load_*` textures of `gfx/loadingscreens` on HOI4 1.20.1.0: all are opaque 1920x1440 paintings, and their 192x144 twins are the 23 small pictures. Providers return at most about 1536 px on the long side, so the full size is reached by a 4:3 crop of the provider's picture and a Lanczos enlargement of at most 1.5 times, which adds no detail. A source below 1280x960 is refused with `GFX-UPSCALE-LIMIT` rather than stretched. A 1536x1024 source crops to 1365x1024 and is enlarged about 1.4 times. The install also registers the large file as `GFX_load_<name>`, which the game does not need.
+
+| | |
+|---|---|
+| Group and tool | picture, `hoi4.image_picture` |
+| Canvas and frames | 1920x1440, 1 frame; DDS |
+| Names the game looks up | the game loads the picture by file name through the background list, and the small twin is the sprite `GFX_load_<name>_small`. The example installs `GFX_load_iron_pact_small`. |
+| Script | add "load_iron_pact = {}" to a file in common/frontend/backgrounds (the game loads gfx/loadingscreens/load_iron_pact.dds by file name, and the small picture is GFX_load_iron_pact_small) |
+| Installed files (example) | `gfx/loadingscreens/load_iron_pact.dds`<br>`gfx/loadingscreens/load_iron_pact_small.dds` |
+| Processing | recipe `picture` v1: cover-crop to the canvas ratio, then resize with Lanczos. The finishing step also derives the 192x144 small twin with Lanczos (the whole picture at a tenth of its size). |
+| Checks | `size`, `checker`, `opaque`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_picture '{"family": "loading_screen", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A column of tanks crossing a frozen plain under a stormy sky", "approve": true, "idempotency_key": "gallery-loading_screen-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+common/frontend/backgrounds/base_backgrounds.txt:83 load_1 = {} and its header: the dds file lives in gfx/loadingscreens and a sprite named GFX_<key>_small is needed for the small icon; interface/small_background.gfx:3 GFX_load_1_small (192x144)
 
 </details>
 
@@ -719,6 +852,32 @@ interface/Technologies.gfx:183 GFX_infantry_weapons_medium for technology infant
 ## Portraits
 
 Planned with `hoi4.image_portrait`.
+
+### ace_portrait
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on the 83 textures of `interface/aces.gfx` on HOI4 1.20.1.0: 80 are 42x46, 2 are 43x46 and 1 is 40x44, all with a transparent surround. Each is a small head-and-shoulders painting of one pilot in a flying helmet, goggles or a cap. The brief must describe an invented person.
+
+| | |
+|---|---|
+| Group and tool | portrait, `hoi4.image_portrait` |
+| Canvas and frames | 42x46, 1 frame; DDS |
+| Names the game looks up | the game picks the sprite by the ace's name, so the asset name is the sprite name without `GFX_` and keeps its capitals. The example installs `GFX_GER_ace_Karl_Varga`. |
+| Script | no script: the game picks GFX_GER_ace_Karl_Varga for the ace it names (GFX_<TAG>_ace_<Name_Surname> for a named ace, GFX_<TAG>_ace_m_<n> or _f_<n> for random ones of a country, GFX_ace_m_<n> or _f_<n> for any country) |
+| Installed files (example) | `gfx/aces/gallery/GER_ace_Karl_Varga.dds` |
+| Processing | recipe `icon` v1: trim, fit to the canvas with the profile margin. The finishing is `defringe` (erosion 1), `trim_to_subject` and `fit_subject`. |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_portrait '{"family": "ace_portrait", "feature_slug": "gallery", "asset": "GER_ace_Karl_Varga", "brief": "A fictional fighter pilot in a leather flying helmet and goggles, a calm look, 1940", "approve": true, "idempotency_key": "gallery-ace_portrait-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/aces.gfx:1-10 (the file's own rules: a sprite that matches the ace's name and surname wins, else a random one from 0 up, _m_ and _f_ for the sexes) and :368 GFX_AUS_ace_Walter_Nowotny; hoi4.exe holds GFX_ace_ and GFX_ace_none
+
+</details>
 
 ### advisor_card
 
@@ -1157,6 +1316,61 @@ no vanilla super events; a mod's .gui names the sprite in full
 
 </details>
 
+### interface_skin
+
+No example image yet: the family is new in this release and its tests use drawn images.
+
+**Vanilla form (new).** One piece of the game's window skin. A reskin restyles the skin as one set with [`hoi4.image_reskin`](reference.md#reskin-mode), and each piece can also be made alone through `hoi4.image_interface`. The asset name is the piece id, which is the vanilla file's stem, and it alone fixes the canvas, frames, folder and file name. A piece installs over vanilla's own texture path, so every vanilla sprite that draws the texture shows the mod's art and no `.gfx` file is written. Measured on HOI4 1.20.1.0: the sprite blocks of `interface/core.gfx`, `interface/general_stuff.gfx`, `interface/countrytechtreeview.gfx`, `interface/countrydiplomacyview.gfx` and `interface/menubar.gfx`, the `ToolTip` text box in `interface/core.gui`, and the DDS header of every texture. Some textures differ from the `size` their sprite declares (`tiled_window2_1b_border` is 190x190 for a 192x192 sprite), and the piece takes the file's size. The pieces are the skin textures the `.gui` files name most often.
+
+| Piece | Vanilla file | Frame and frames | borderSize | Vanilla sprites that draw it |
+|---|---|---|---|---|
+| `tiled_window` | `gfx/interface/tiles/tiled_window.dds` | 192x192, 1 | 64x64 | `GFX_tiled_window` |
+| `tiled_window2_1b_border` | `gfx/interface/tiles/tiled_window2_1b_border.dds` | 190x190, 1 | 64x64 | `GFX_tiled_window2_1b_border` |
+| `tiled_window_1b_border` | `gfx/interface/tiles/tiled_window_1b_border.dds` | 190x190, 1 | 64x64 | `GFX_tiled_window_1b_border` |
+| `tiled_window_1b_thin_border` | `gfx/interface/tiles/tiled_window_1b_thin_border.dds` | 190x190, 1 | 64x64 | `GFX_tiled_window_1b_thin_border` |
+| `tiled_plain_bg` | `gfx/interface/tiles/tiled_plain_bg.dds` | 190x190, 1 | 64x64 | `GFX_tiled_plain_bg` |
+| `tiled_bg` | `gfx/interface/tiles/tiled_bg.dds` | 192x192, 1 | 64x64 | `GFX_tiled_bg` |
+| `tiled_window_small` | `gfx/interface/tiles/tiled_window_small.dds` | 95x95, 1 | 32x32 | `GFX_tiled_window_small`, `GFX_intel_ledger_tabbed_panel_bg` |
+| `tiles_dialog` | `gfx/interface/tiles/tiles_dialog.dds` | 96x96, 1 | 18x18 (the `ToolTip` box, the smallest user) | `ToolTip`, `GFX_focus_tooltip` and three more |
+| `tiled_mini_dialog` | `gfx/interface/tiles/tiled_mini_dialog.dds` | 26x26, 1 | 12x12 | `GFX_mini_tooltip`, `GFX_mini_bg` |
+| `button_123x34` | `gfx/interface/button_123x34.dds` | 123x36, 1 | none | `GFX_button_123x34` |
+| `button_148x34` | `gfx/interface/button_148x34.dds` | 148x36, 1 | none | `GFX_button_148x34` |
+| `button_221x34` | `gfx/interface/button_221x34.dds` | 221x36, 1 | none | `GFX_button_221x34` and two more |
+| `closebutton` | `gfx/interface/closebutton.dds` | 32x33, 1 | none | `GFX_closebutton`, `option_closebutton` |
+| `icon_button_45x32` | `gfx/interface/buttons/icon_button_45x32.dds` | 45x32, 2 (normal, selected) | none | `GFX_icon_button_45x32` |
+| `tab_large` | `gfx/interface/tab_large.dds` | 258x42, 2 (active, inactive) | none | `GFX_tab_large` |
+| `tab_small_110` | `gfx/interface/tab_small_110.dds` | 105x37, 2 (active, inactive) | none | `GFX_settings_ingame_tab` |
+| `scroll_up`, `scroll_down`, `scroll_left`, `scroll_right` | `gfx/interface/scroll_<way>.dds` | 16x16, 1 | none | `GFX_scroll_<way>` |
+| `scroll_drager` | `gfx/interface/scroll_drager.dds` | 16x16, 1 | none | `GFX_scroll_drager` |
+| `scroll_track`, `scroll_track_horisontal` | `gfx/interface/scroll_track*.dds` | 12x12, 1 | 4x4 | `GFX_scroll_track`, `GFX_scroll_track_horisontal` |
+| `scrollbar_vertical_bg` | `gfx/interface/scrollbar_vertical_bg.dds` | 18x156, 1 | 0x52 | `GFX_scrollbar_vertical_bg` |
+| `scrollbar_horisontal_bg` | `gfx/interface/scrollbar_horisontal_bg.dds` | 156x18, 1 | 52x0 | `GFX_scrollbar_horisontal_bg` |
+
+A text button has one frame: the game darkens or lights the whole plate for hover and press. A two-frame piece is drawn once and the tool makes its second state at vanilla's measured brightness: a tab's inactive state is 0.54 of the active one (`tab_small_110` 0.535), and the icon button's selected state 1.40 of the normal one.
+
+**The 9-slice check.** The game draws a piece with a border as a 9-slice: the corners as they are, the edges repeated along the window and the middle tiled. The `nine_slice` check measures how far the frame band reaches in from each edge (where the averaged colour leaves the middle's by more than 10 levels, or four times the middle's grain) and refuses a piece whose band passes vanilla's border (`GFX-NINE-SLICE-BORDER`). It also refuses a middle or edge band whose two ends differ by more than 6 levels, or 2.5 times the grain, because the repeat would show a seam (`GFX-NINE-SLICE-SEAM`). Vanilla's 14 bordered textures all pass: their bands reach 7 to 29 px inside a 64 px border and their ends differ by 1.7 levels at most. An axis with a border of 0 (the scrollbar backgrounds across) is drawn whole and is not measured.
+
+**Not covered.** The top bar (`gfx/interface/topbar/background.dds`, one 2346x87 picture whose cut-outs the topbar `.gui` lays about forty elements on) is not made: an image model cannot draw that layout at 27:1, so a reskin repaints or recolours vanilla's file by hand. `tiled_window_transparent` is left out because it has no look to restyle. A window's own art of another size is a `gui_texture`.
+
+| | |
+|---|---|
+| Group and tool | interface, `hoi4.image_interface` (and the set tool `hoi4.image_reskin`) |
+| Canvas and frames | the piece's vanilla frame and frame count (see the table); DDS, A8R8G8B8, no mipmaps, as vanilla |
+| Names the game looks up | vanilla's own sprites, which already point at the file the piece replaces. The install result's `overrides` lists them |
+| Installed files (example) | `gfx/interface/tiles/tiled_window.dds` for the piece `tiled_window` |
+| Processing | recipe `skin_piece` v1: a plate on transparency is trimmed to its outline and stretched to the frame (`trim_to_subject` → `resize`), an opaque picture is cropped from the middle (`cover_resize`, or `area_cover` with `crisp`), imported finished art at the frame or strip size is kept (`conform`). A two-frame piece adds `state_frames` |
+| Checks | `size`, `frames`, `checker`, `nine_slice`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_interface '{"family": "interface_skin", "feature_slug": "house_skin", "asset": "tiled_window", "brief": "Dark walnut plates with a thin brass line and small brass rivets", "approve": true, "idempotency_key": "house-skin-window-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/countrytechtreeview.gfx GFX_tiled_window (corneredTileSpriteType, borderSize 64x64, textureFile gfx/interface/tiles/tiled_window.dds); interface/core.gui textBoxType ToolTip (textureFile gfx/interface/tiles/tiles_dialog.tga, which loads the .dds, borderSize 18x18); interface/general_stuff.gfx GFX_scrollbar_vertical_bg (borderSize 0x52)
+
+</details>
+
 ### model_reference
 
 Not game art: the input picture of an image-to-3D tool such as Tripo or Meshy, for the kit's `hoi4-3d-model-pipeline`.
@@ -1277,7 +1491,7 @@ The gallery used ChatGPT plan quota and no money. It was made on 2026-11-02 with
 | `card_corners` | transparent card corners (`GFX-CARD-CORNERS`) |
 | `frames` | the width divides into the frames (`GFX-FRAME-WIDTH`) |
 | `animation` | an animated strip moves, and only as intended (`GFX-ANIM-STATIC`, `GFX-ANIM-ALIGN`, `GFX-ANIM-SILHOUETTE`, `GFX-ANIM-PALETTE`, `GFX-ANIM-SEAM`, `GFX-ANIM-JUMP`) |
-| `style` | distance from the family's style references, a warning only (`GFX-STYLE-DRIFT`, `GFX-STYLE-MATCH`) |
+| `style` | distance from the family's style references, a warning in validation that blocks an approval without an override (`GFX-STYLE-DRIFT`, `GFX-STYLE-MATCH`) |
 | `dds` | DDS header and layout (`GFX-DDS-HEADER`, `GFX-TRUNCATED`, `GFX-LFS-POINTER`) |
 | `tga` | TGA format and bottom-left origin (`GFX-TGA-FORMAT`, `GFX-FLAG-ORIGIN`) |
 

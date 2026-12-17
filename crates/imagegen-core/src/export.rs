@@ -3,11 +3,11 @@
 use crate::error::{Error, Result};
 use crate::family::Family;
 use crate::lookup::{derived_companions, lookup_of};
-use crate::naming::{expand, validate_flag_name, validate_snake};
+use crate::naming::{expand, validate_ace_name, validate_flag_name, validate_snake};
 use crate::pixels::Rgba;
 use crate::profile::{Container, Profile};
 use crate::resize::resize_lanczos3;
-use crate::sprite::{animated_sprite, framed_sprite, framed_sprite_eager, plain_sprite, shine_sprite, SpriteEntry};
+use crate::sprite::{animated_sprite, eager_sprite, framed_sprite, framed_sprite_eager, plain_sprite, shine_sprite, SpriteEntry};
 use crate::{dds, tga};
 
 /// Name ending of a balance of power side and of every stage of it.
@@ -37,6 +37,8 @@ pub struct FinalFile {
 pub fn validate_asset_name(category: Family, asset: &str) -> Result<()> {
     if category == Family::Flag {
         validate_flag_name(asset)
+    } else if category == Family::AcePortrait {
+        validate_ace_name(asset)
     } else {
         validate_snake("asset", asset)
     }
@@ -112,6 +114,67 @@ pub fn final_files(profile: &Profile, canvas: [u32; 2], feature_slug: &str, asse
     Ok(files)
 }
 
+/// Fewest and most frames of a medal strip: the range of vanilla's `GFX_medal_icon_*` strips.
+pub const MEDAL_STRIP_FRAMES: std::ops::RangeInclusive<u32> = 2..=12;
+
+/// The two files of a medal frame strip: the large strip (56x84 frames, variant `None`) and the small strip
+/// (28x42 frames, variant `small`), in the medal family's folder under `<prefix><name>_strip_large` and
+/// `<prefix><name>_strip`.
+pub fn medal_strip_files(profile: &Profile, feature_slug: &str, name: &str, frames: u32) -> Result<Vec<FinalFile>> {
+    if profile.family != Family::Medal {
+        return Err(Error::Invalid(format!("frame strips are made for the medal family, not {}", profile.family)));
+    }
+    if !MEDAL_STRIP_FRAMES.contains(&frames) {
+        return Err(Error::Invalid(format!("a medal strip has {}-{} frames, not {frames}", MEDAL_STRIP_FRAMES.start(), MEDAL_STRIP_FRAMES.end())));
+    }
+    validate_snake("feature slug", feature_slug)?;
+    validate_asset_name(profile.family, name)?;
+    let prefix = resolved_prefix(profile, feature_slug, name)?;
+    let folder = expand(&profile.imagegen.folder, feature_slug, name, &prefix)?;
+    let folder = folder.trim_end_matches('/');
+    let ext = profile.imagegen.container.ext();
+    let large = profile.canvas;
+    let small = derived_companions(profile.family, large).first().map(|d| d.frame).unwrap_or([large[0] / 2, large[1] / 2]);
+    Ok(vec![
+        FinalFile {
+            rel: format!("{folder}/{prefix}{name}_strip_large.{ext}"),
+            variant: None,
+            canvas: [large[0] * frames, large[1]],
+            container: profile.imagegen.container,
+        },
+        FinalFile {
+            rel: format!("{folder}/{prefix}{name}_strip.{ext}"),
+            variant: Some("small".into()),
+            canvas: [small[0] * frames, small[1]],
+            container: profile.imagegen.container,
+        },
+    ])
+}
+
+/// The suggested `.gfx` file and the two sprites of a medal strip, `GFX_medal_icon_<name>_large` and
+/// `GFX_medal_icon_<name>`, each with `noOfFrames`. `files` is [`medal_strip_files`].
+pub fn medal_strip_sprites(
+    profile: &Profile,
+    feature_slug: &str,
+    name: &str,
+    files: &[FinalFile],
+    frames: u32,
+) -> Result<(String, Vec<SpriteEntry>)> {
+    let spec = profile.imagegen.sprite.as_ref().ok_or_else(|| Error::Config("the medal family has no sprite".into()))?;
+    let prefix = resolved_prefix(profile, feature_slug, name)?;
+    let gfx_file = expand(&spec.gfx_file, feature_slug, name, &prefix)?;
+    let large_name = main_sprite_name(profile, profile.canvas, feature_slug, name, None)?.unwrap_or_default();
+    let small = derived_companions(profile.family, profile.canvas)
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Invalid("the medal family has no small companion".into()))?;
+    let small_name = expand(small.sprite, feature_slug, name, &prefix)?;
+    let large_file = files.iter().find(|f| f.variant.is_none()).ok_or_else(|| Error::Invalid("the large strip file is missing".into()))?;
+    let small_file =
+        files.iter().find(|f| f.variant.as_deref() == Some("small")).ok_or_else(|| Error::Invalid("the small strip file is missing".into()))?;
+    Ok((gfx_file, vec![framed_sprite(&large_name, &large_file.rel, frames), framed_sprite(&small_name, &small_file.rel, frames)]))
+}
+
 /// Replace `{n}` (the division template symbol number) in a pattern.
 fn with_number(pattern: &str, number: Option<u32>) -> Result<String> {
     if !pattern.contains("{n}") {
@@ -168,6 +231,7 @@ pub fn sprite_entries(
     let mut entries = vec![match &profile.imagegen.animation {
         Some(anim) => animated_sprite(&name, &main.rel, frames, anim)?,
         None if profile.frames > 1 => framed_sprite(&name, &main.rel, profile.frames),
+        None if profile.family == Family::Texticon => eager_sprite(&name, &main.rel),
         None => plain_sprite(&name, &main.rel),
     }];
     for companion in &spec.companions {
@@ -439,6 +503,23 @@ mod tests {
             ),
             CommanderTrait => ("stubborn", None, one("GFX_trait_stubborn", "gfx/interface/traits/iron_pact/trait_stubborn.dds")),
             PersonalTrait => ("gambler", None, one("GFX_trait_gambler", "gfx/interface/traits/iron_pact/personal/trait_gambler.dds")),
+            AcePortrait => ("GER_ace_Karl_Varga", None, one("GFX_GER_ace_Karl_Varga", "gfx/aces/iron_pact/GER_ace_Karl_Varga.dds")),
+            GameRuleIcon => ("open_borders", None, one("GFX_game_rule_open_borders", "gfx/game_rules/iron_pact/game_rule_open_borders.dds")),
+            IdeologyIcon => ("iron_pact", None, one("GFX_ideology_iron_pact_group", "gfx/interface/ideologies/iron_pact/iron_pact.dds")),
+            Texticon => ("supply_hub", None, one("GFX_supply_hub_texticon", "gfx/texticons/iron_pact/supply_hub.dds")),
+            EquipmentArchetype => (
+                "armored_car_equipment",
+                None,
+                one("GFX_archetype_armored_car_equipment_medium", "gfx/interface/archetypes/iron_pact/archetype_armored_car_equipment.dds"),
+            ),
+            LoadingScreen => (
+                "iron_pact",
+                None,
+                vec![
+                    ("GFX_load_iron_pact", "gfx/loadingscreens/load_iron_pact.dds", 1),
+                    ("GFX_load_iron_pact_small", "gfx/loadingscreens/load_iron_pact_small.dds", 1),
+                ],
+            ),
             Doctrine => ("deep_battle", None, one("GFX_doctrine_deep_battle", "gfx/interface/doctrines/iron_pact/doctrine_deep_battle.dds")),
             ReportEvent => ("border_clash", None, one("GFX_report_event_border_clash", "gfx/event_pictures/iron_pact/report_event_border_clash.dds")),
             NewsEvent => ("border_clash", None, one("GFX_news_event_border_clash", "gfx/event_pictures/iron_pact/news_event_border_clash.dds")),
@@ -508,6 +589,8 @@ mod tests {
             }
             ModifierStatIcon => ("army_speed", None, one("GFX_MODIFIER_ARMY_SPEED", "gfx/interface/modifiers/iron_pact/modifier_army_speed.dds")),
             GuiTexture => ("panel", None, one("GFX_gui_panel", "gfx/interface/iron_pact/gui_panel.dds")),
+            // written over vanilla's texture, which vanilla's own sprite already draws: no sprite is registered
+            InterfaceSkin => ("tiled_window", None, one("", "gfx/interface/tiles/tiled_window.dds")),
             SuperEvent => ("victory", None, one("GFX_super_event_victory", "gfx/super_events/iron_pact/super_event_victory.dds")),
             // not game art: no sprite, and install refuses it (the file list is what a final file would be named)
             ModelReference => ("knight", None, one("", "docs/assets/iron_pact/model_reference/model_reference_knight.dds")),
@@ -521,7 +604,7 @@ mod tests {
     #[test]
     fn every_family_registers_the_vanilla_name_frames_and_path() {
         for f in Family::ALL.iter().copied() {
-            let prof = p(f);
+            let prof = crate::reskin::piece_profile(p(f), expected(f).0).unwrap();
             let canvas = if prof.needs_mod_canvas() { [64, 64] } else { prof.canvas };
             let (asset, number, want) = expected(f);
             let files = final_files(&prof, canvas, "iron_pact", asset).unwrap();
@@ -568,14 +651,15 @@ mod tests {
     #[test]
     fn legacy_lazy_load_is_written_where_vanilla_uses_it_and_nowhere_else() {
         for f in Family::ALL.iter().copied() {
-            let prof = p(f);
+            let prof = crate::reskin::piece_profile(p(f), expected(f).0).unwrap();
             let canvas = if prof.needs_mod_canvas() { [64, 64] } else { prof.canvas };
             let (asset, number, _) = expected(f);
             let files = final_files(&prof, canvas, "iron_pact", asset).unwrap();
             let Some((_, entries)) = sprite_entries(&prof, "iron_pact", asset, &files, number).unwrap() else { continue };
             for e in &entries {
-                // vanilla: 201 of 201 text icons and 2,930 of 2,930 focus shines have the line, no other kind reaches 2%
-                let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_") || e.name.ends_with("_shine");
+                // vanilla: 201 of 201 unit text icons, 455 of 456 sprites in gfx/texticons and 2,930 of 2,930 focus shines
+                // have the line, no other kind reaches 2%
+                let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_") || e.name.ends_with("_shine") || f == Family::Texticon;
                 assert_eq!(
                     e.text.contains("legacy_lazy_load = no"),
                     want,
@@ -655,5 +739,31 @@ mod tests {
             assert!(final_files(&prof, prof.canvas, "f", bad).is_err(), "{bad}");
         }
         assert!(final_files(&prof, prof.canvas, "Bad Slug", "a").is_err());
+    }
+}
+
+#[cfg(test)]
+mod medal_strip_tests {
+    use super::*;
+    use crate::profile::ProfileSet;
+
+    #[test]
+    fn a_medal_strip_has_two_files_and_two_framed_sprites() {
+        let set = ProfileSet::builtin();
+        let prof = set.get("medal").unwrap().clone();
+        let files = medal_strip_files(&prof, "iron_pact", "valour", 5).unwrap();
+        assert_eq!(files[0].rel, "gfx/interface/medals/iron_pact/medal_icon_valour_strip_large.dds");
+        assert_eq!(files[0].canvas, [280, 84]);
+        assert_eq!(files[1].rel, "gfx/interface/medals/iron_pact/medal_icon_valour_strip.dds");
+        assert_eq!(files[1].canvas, [140, 42]);
+        let (gfx, sprites) = medal_strip_sprites(&prof, "iron_pact", "valour", &files, 5).unwrap();
+        assert_eq!(gfx, "interface/iron_pact_medals.gfx");
+        let names: Vec<&str> = sprites.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["GFX_medal_icon_valour_large", "GFX_medal_icon_valour"]);
+        assert!(sprites.iter().all(|s| s.text.contains("noOfFrames = 5")));
+        assert!(sprites[1].text.contains("medal_icon_valour_strip.dds"));
+        assert!(medal_strip_files(&prof, "iron_pact", "valour", 13).is_err());
+        assert!(medal_strip_files(&prof, "iron_pact", "valour", 1).is_err());
+        assert!(medal_strip_files(set.get("focus").unwrap(), "iron_pact", "valour", 3).is_err());
     }
 }
