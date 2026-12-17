@@ -129,7 +129,7 @@ Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. Th
 
 | Provider | Needs |
 |---|---|
-| **ChatGPT login (the default)** | `hoi4-imagegen login` once. Uses your own ChatGPT plan, no API key |
+| **ChatGPT login (the default)** | `hoi4-imagegen login` once. Uses your own ChatGPT plan, no API key. OpenAI says Codex sign-in is [included across ChatGPT plans, Free and Go too](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), and image generation counts toward the plan's usage allowance. Prices are on [chatgpt.com/pricing](https://chatgpt.com/pricing) |
 | OpenAI API | `OPENAI_API_KEY` |
 | Google Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | fal | `FAL_KEY` |

@@ -66,7 +66,7 @@ const INTERFACE_CHECKS: &[&str] = &["size", "alpha", "style", "dds"];
 const SUPER_CHECKS: &[&str] = &["size", "checker", "opaque", "style", "dds"];
 /// Interface skin pieces: many are opaque plates (a window tile), so no alpha requirement; the 9-slice check runs on
 /// pieces with a border (see `reskin::nine_slice_findings`).
-const SKIN_CHECKS: &[&str] = &["size", "frames", "checker", "nine_slice", "dds"];
+const SKIN_CHECKS: &[&str] = &["size", "frames", "checker", "nine_slice", "style", "dds"];
 /// Model references are opaque PNG input for a 3D tool: a plain backdrop and a whole subject, and no DDS.
 const MODEL_CHECKS: &[&str] = &["size", "checker", "opaque", "plain_backdrop", "style"];
 const ANIM_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "margin", "frames", "animation", "checker", "style", "dds"];
@@ -668,7 +668,7 @@ const ACE_PORTRAIT_NEGATIVE: &[&str] = &[
 /// Loading screens. Measured on the vanilla `gfx/loadingscreens/load_*.dds` files (HOI4 1.20.1.0): opaque 1920x1440
 /// paintings of the war, with a 192x144 `_small` twin that the main menu's background list shows.
 const LOADING_SCREEN_RULES: &[&str] = &[
-    "The Hearts of Iron IV loading screen form: one wide, atmospheric painting of the war that fills the whole frame, composed for a {w}x{h} (4:3) picture, in the rich, slightly aged painterly style of the game's concept art, with a clear light and a clear subject.",
+    "The Hearts of Iron IV loading screen form: one wide, atmospheric painting of the period that fills the whole frame, composed for a {w}x{h} (4:3) picture, in the rich, slightly aged painterly style of the game's concept art, with a clear light and a clear subject.",
     "It is enlarged slightly after it is made, so paint soft, large forms and smooth tones: no hairlines, no fine mesh, no sharp text-like detail that would turn to mush.",
     "Edge to edge: no letterbox bars, no border, no frame, no logo and no interface.",
 ];
@@ -1782,7 +1782,16 @@ mod tests {
         let small: Vec<Family> = set.values().filter(|p| super::is_small_icon(p.family, p.canvas)).map(|p| p.family).collect();
         assert_eq!(
             small,
-            vec![Family::Decision, Family::DecisionCategoryIcon, Family::StateModifier, Family::Raid, Family::CommanderTrait, Family::PersonalTrait]
+            vec![
+                Family::Decision,
+                Family::DecisionCategoryIcon,
+                Family::StateModifier,
+                Family::Raid,
+                Family::CommanderTrait,
+                Family::PersonalTrait,
+                Family::GameRuleIcon,
+                Family::Texticon
+            ]
         );
         for (f, p) in &set {
             let rules = p.imagegen.prompt.rules.join(" ");

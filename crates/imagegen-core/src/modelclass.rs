@@ -108,6 +108,6 @@ mod tests {
     fn every_builtin_family_has_a_class() {
         let quality: Vec<_> =
             profiles().into_iter().filter(|p| ModelClass::of(p.family, p.canvas) == ModelClass::Quality).map(|p| p.family).collect();
-        assert_eq!(quality.len(), 14, "{quality:?}");
+        assert_eq!(quality.len(), 16, "{quality:?}");
     }
 }
