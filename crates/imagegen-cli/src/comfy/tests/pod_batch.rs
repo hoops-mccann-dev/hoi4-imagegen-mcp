@@ -3,7 +3,7 @@
 //! `docs/samples/comfy/batch-*.json` are made by these tests.
 
 use super::*;
-use batch::{BatchCommand, CheckArgs, RunArgs};
+use batch::{CheckArgs, RunArgs};
 use imagegen_core::dds;
 use imagegen_providers::pod;
 
