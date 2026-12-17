@@ -15,6 +15,7 @@ The full reference for `hoi4-imagegen-mcp`. The [README](../README.md) is the sh
 * [Validation and install](#validation-and-install)
 * [Review and the vanilla-match check](#review-and-the-vanilla-match-check)
 * [Providers](#providers)
+* [Status for other programs](#status-for-other-programs)
 * [Install](#install)
 * [Rules the tools enforce](#rules-the-tools-enforce)
 * [Rules and rights](#rules-and-rights)
@@ -49,14 +50,75 @@ status -> families -> icon | picture | portrait | flag | unit | interface   (fre
 | `hoi4.image_validate` | The family's full check set, with stable finding codes |
 | `hoi4.image_preview` | A contact sheet: native size and enlarged, on dark, light and checker backgrounds, beside the references. For an artifact also the vanilla side-by-side sheet and the measured vanilla-match result. An animated strip also gets a frame sheet and a looping GIF |
 | `hoi4.image_review` | The visual review against the family's rubric, asked against the vanilla references. The review runs the measured vanilla-match check itself. An approval returns the `approval_id` that install needs |
-| `hoi4.image_install` | Writes the DDS or TGA files and the sprite. Refuses unless the gate is open |
+| `hoi4.image_install` | Writes the DDS or TGA files and the sprite. Refuses unless the gate is open. For the `medal` family `strip` assembles 2 to 12 approved medals into a frame strip and its `_large` twin |
 | `hoi4.image_ledger` | Which references, settings and outputs belong together, lineage, and the chain check |
 | `hoi4.image_cancel` | Cancels a running job, reconciles one that a crashed run left behind, or retires an uncertain idempotency key (`abandon: true`) |
 | `hoi4.image_login` | Opens the ChatGPT sign-in page in the user's browser and returns at once. The sign-in finishes in the background, and `hoi4.image_status` reports it. Signing in accepts the risk note, which the result includes. Local only |
 | `hoi4.image_audit` | Audits the whole mod on the shared engine (hoi4-agent-tools): which families use each sprite and texture, cross-family reuse (`GFX-FAMILY-REUSE`, a warning, with a per-mod allowlist), missing textures, undefined sprites, missing focus shine (an error: the game then draws a `?`), wrong canvas sizes and report cards without transparent corners. Read only |
 | `hoi4.image_set` | Set mode: plans (and with `generate` makes) every icon of one focus tree file as one set. See [set mode](#set-mode) |
+| `hoi4.image_reskin` | Reskin mode: plans (and with `generate` makes) the game's window skin as one set of `interface_skin` pieces, and checks a made set (`check`). See [reskin mode](#reskin-mode) |
+| `hoi4.image_batch` | Lists the batches, reads one batch's manifest, or applies the review page's picks file once. See [batches](#batches) |
+| `hoi4.image_pick` | Records the pick of one candidate for an asset in a batch, by a named picker. It approves nothing |
+| `hoi4.image_regenerate` | Makes a candidate again from its plan, with a required reason added to the brief as a correction |
 
-That is 22 tools.
+That is 26 tools.
+
+### Batches
+
+Every generation call (the seven group tools, `hoi4.image_generate`, `hoi4.image_edit` and `hoi4.image_set`) takes an optional `batch` name: letters, digits, `_`, `-` and `.`, at most 64, not starting with a dot. The assets made under that name are filed in a manifest, `.hoi4-imagegen/batches/<batch>.json`, which a review page can show beside the vanilla references. The ledger stays the source of truth. The manifest is rebuilt from it, under the ledger lock and replaced atomically, after every event of an asset in the batch (generated, edited, processed, validated, previewed, reviewed, installed, picked, regenerated). Deleting it loses nothing. `hoi4.image_batch {batch}` (CLI: `hoi4-imagegen batch <batch> --json`) writes it again and returns it. Without a name it lists the batches.
+
+```json
+{
+  "schema": 1,
+  "batch": "gate_set",
+  "updated": "2026-12-10T12:00:00Z",
+  "items": [
+    {
+      "asset_id": "iron_pact.steel_gate",
+      "family": "focus",
+      "canvas": [100, 88],
+      "brief": "a riveted steel gate under a red banner",
+      "candidates": [
+        {
+          "candidate_id": "iron_pact.steel_gate-v1",
+          "processed_id": "iron_pact.steel_gate-v1-p1",
+          "png": "docs/assets/iron_pact/processed_png/steel_gate-v1-p1.png",
+          "status": "validated",
+          "findings": [],
+          "made_at": "2026-12-10T11:58:02Z"
+        }
+      ],
+      "vanilla_references": ["docs/assets/iron_pact/contact_sheets/vanilla-sheet.png"],
+      "picked": null,
+      "regenerations": [{"replaced": "iron_pact.steel_gate-v1", "reason": "the banner is too pale", "at": "2026-12-10T12:00:00Z"}]
+    }
+  ]
+}
+```
+
+* `png` is the processed PNG when there is one, else the raw one, relative to the project root.
+* `status` is one of `generated`, `processed`, `validated`, `failed_validation`, `approved`, `rejected` or `installed`. It is the state of the processed artifact when there is one, else of the raw candidate. A review with `changes_requested` shows as `rejected`. A later failing validation withdraws `approved`, and `installed` stays.
+* `findings` holds the codes of the latest validation.
+* `vanilla_references` lists the vanilla images the plan sent, then the preview's vanilla side-by-side sheet when a preview made one. That sheet is written outside the mod, so its path can be absolute.
+* `picked` is a candidate id or `null`. A regeneration of the picked candidate clears it.
+* `brief` is the brief of the plan that put the asset in the batch. A regeneration's correction is not added to it.
+
+`hoi4.image_pick {batch, asset_id, candidate_id, picker, note?}` records the pick and marks the other candidates of the asset as not picked. It returns the next steps for the picked candidate (process, validate, preview, review). A pick approves nothing: the review needs its own verdict, and the install gate is unchanged. A pick is a decision by the person or agent named in `picker`. A candidate that is not in the manifest is refused with `stale_pick`.
+
+`hoi4.image_regenerate {candidate_id, reason, idempotency_key, made_by?, approve_cost?}` plans again from the candidate's own plan with the reason added to the brief as a correction (`Correction after <candidate>: <reason>`), makes one new candidate, and records `regenerated` in the ledger with `replaces`, `reason` and `made_by`. A reason of 3 to 1000 characters is required (`regenerate_needs_reason`). An imported candidate has no plan and is refused. The same key returns the first result.
+
+**The picks file.** A review page may write `.hoi4-imagegen/batches/<batch>.picks.json`:
+
+```json
+[
+  {"asset_id": "iron_pact.steel_gate", "candidate_id": "iron_pact.steel_gate-v2", "action": "pick", "picker": "Sam"},
+  {"asset_id": "iron_pact.red_banner", "candidate_id": null, "action": "regenerate", "reason": "fold the cloth", "picker": "Sam"}
+]
+```
+
+`action` is `pick` or `regenerate`. A pick needs a `candidate_id`. A regeneration needs a `reason`, and a `null` candidate means the newest candidate of the asset. `hoi4.image_batch {batch, apply_picks: true}` checks every entry first. If one is stale (its asset or candidate is no longer in the manifest) or incomplete, the whole file is refused with `stale_pick`, which lists the entries, and nothing is applied. Otherwise each entry runs as `hoi4.image_pick` or `hoi4.image_regenerate`, the file is renamed to `<batch>.picks.applied-<timestamp>.json` so it cannot be applied twice, and the reply lists `applied`, `failed` and `retry_entries` (an entry whose regeneration failed, for a new picks file). Pass `approve_cost: true` to confirm regenerations above the per-call cost limit.
+
+**Identical requests.** A generation or edit is refused with `duplicate_in_flight` while an identical one is still running: the same plan hash, or the same family, asset, prompt hash and references, with a `job_intent` and no `job_ended`. The error names the running job. Wait for it, then read its candidate. An intent from a process that died stops counting after 15 minutes. The refusal is recorded as `request_refused` in the ledger.
 
 ### Set mode
 
@@ -68,18 +130,36 @@ The reply lists every icon: the sprite the tree names, the asset, its focuses an
 
 **Colour and variety (since 0.4.0, focus look restored in 0.4.1).** A tree about one country used to come out in that country's colours and symbols on every icon, with no contrast between icons. Now the colour follows what each icon shows: every set icon's brief names a colour planned from its subject words (the focus name first, its description only when the name has none): navy and sea blue for fleets, steel grey and khaki for armies, brass and amber for industry, pale blue and white for science, dark red for unrest, and so on. The icon is mainly that colour, as its subject calls for. No colour goes to more than a quarter of the set, green is the main colour of at most a sixth of it (at least one icon) and only for farming and forests, and two neighbouring icons never both take a dark palette. The frame and the finish are the model's to choose, so the icons differ from one another the way vanilla's do: round or shaped plaques with wreaths, shields, diamonds, free-standing subjects, with a large subject that may overlap its frame and lively colour. (0.4.0 planned a frame for every icon, gave the key focuses a standout frame and asked for a muted enamel field with a grey subject; the icons came out dull and alike, so 0.4.1 does not send those. The code stays, unused by sets.) Each icon still picks its own vanilla anchors (or uses yours), and the measured sub-family form note is sent for focus icons again. National iconography goes only to directly national focuses, and only when the set knows the tree's country: the tag most focus ids start with (`IRE` in `IRE_neutrality`) and its adjective from the `<TAG>_ADJ` localisation of the mod or the game (the reply's `nation`). Without one, no icon gets a national element, because a brief that said only "the country's flag colours" got another country's. A focus is directly national when its name has a word such as flag, identity, independence, republic, army, neutrality, politics or culture; at most a third of the set (rounded up), as exactly one element that is part of the scene and never a logo stuck onto an object. Each national icon gets a different kind, in this order: the country's flag in the scene, its emblem worked into the subject, its traditional cross or knotwork, and last its colours as a ribbon or sash (so a set shows its flag colours once). Each icon row says its `national_element`, and `national_repeats` lists any kind used twice. Every other icon is told to carry no national symbols or emblems and no national colours as trim (naming the symbols made the model draw them). Neighbouring icons never share a colour family (navy next to air, industry next to peat). A few subjects models get wrong carry a hint (peat cutting, a spy, neutrality, trade, unrest), and hands (a handshake, clasped, open or cupped hands) go to one icon at most, the first whose focus names an alliance, union, pact or the like (`may_show_hands`); every other icon's brief says to show no hands; the hints never ask for a simpler picture. The focus, idea spirit and general icon rules say the same, so single icons follow it too. With `generate: true` the reply has `variety`: each generated candidate's dominant hue, the share of the largest bucket, the green icons and a verdict. Every HOI4 icon sits in a frame of brass, bronze or wood, so that warm metal and every grey or dark pixel are left out and the bucket is the colour of the enamel, cloth and scene (12 buckets of 30 degrees, or `metal` for an icon with no colour beyond metal). `too_alike` means over 45 percent of the icons share one coloured bucket, over 70 percent have no colour beyond metal, or the set spans fewer than three. `too_green` means more green icons (hue 90 to 180 degrees) than a sixth of the set. Both list the icons so the offenders can be made again. `too_few` means fewer than five icons to judge. The check measures colour only: whether an icon carries a flag or a harp is for the review, because no pixel measure can tell; the plan says which icons may. Each icon row carries `planned_colour` and, once generated, `dominant_hue`.
 
+### Reskin mode
+
+`hoi4.image_reskin` restyles the game's window skin as one coherent set. Called with no arguments it lists the 25 pieces (window frame tiles, tooltip tiles, the standard text buttons, the close button, the icon button, two tab buttons and the standard scrollbar) with their vanilla file, frame size, frame count, `borderSize` and the vanilla sprites that draw them, and what the set does not cover. The [`interface_skin`](families.md#interface_skin) entry has the table and how each number was measured.
+
+With a `style_brief` (one or two sentences on materials, palette and line weight) it plans one `interface_skin` asset per piece, or only the `pieces` you name. Each piece's brief starts with the shared style brief, and its prompt carries the piece's own form at vanilla's size: for a window tile, that the frame band lies within the border and the middle is one even surface with no light falloff. Every piece gets the same style anchors (`references`), `style_pack`, `provider`, `model` and `quality`. The surest way to one look is to make `tiled_window` first, approve it, and pass it as a `style_anchor` for the rest. Plans are free. With `generate: true` and an `idempotency_key`, each piece is generated under `<idempotency_key>-<piece>`. `feature_slug` (default `reskin`) groups the set in the ledger only.
+
+```sh
+hoi4-imagegen call hoi4.image_reskin '{"style_brief": "Dark walnut plates with a thin brass line and small brass rivets", "pieces": ["tiled_window", "tab_large", "button_123x34"]}'
+```
+
+Each row of the reply has the piece, `installs_at` (vanilla's own texture path), `strip`, `frame`, `frames`, `states`, `border`, `overrides_sprites`, the plan id and the cost estimate. Process, validate, preview, review and install each piece as usual. Install writes the DDS over vanilla's path in the mod, so vanilla's sprites draw it and no `.gfx` is written. The install result's `overrides` names the texture, the sprites, the frames and the border.
+
+`check: [processed artifact ids]` checks a made set instead of planning:
+
+* Each piece with a border gets the `nine_slice` measure (`band`: how far the frame reaches in from each side, the seams of the middle and the edges). A piece whose band passes vanilla's border or whose repeat shows a seam is listed in `not_ready` with its finding. The same check runs in `hoi4.image_validate`, so such a piece cannot be installed.
+* Every piece's palette signature (the CIELAB colour of its visible pixels) is compared with the set's: the first `style_anchor` in `references`, or the median of the pieces. Lightness counts a third, so a lighter knob beside a dark window is fine while another hue is not. A piece more than 18 away is listed in `far_from_palette`. The 25 vanilla pieces lie within 10.4 of their median.
+* `verdict` is `coherent` when both lists are empty. Line weight and material are not measured: judge them by eye in the review with the set side by side.
+
 ## Families
 
-There are 45 families in seven groups. The group names the tool that plans them.
+There are 52 families in seven groups. The group names the tool that plans them.
 
 | Tool | Families |
 |---|---|
-| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, equipment_module_icon |
-| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, tank_blueprint, ship_hull_topview |
-| `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card |
+| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, game_rule_icon, ideology_icon, texticon |
+| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, loading_screen, equipment_archetype |
+| `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card, ace_portrait |
 | `hoi4.image_flag` | flag |
 | `hoi4.image_unit` | counter_large, counter_small, division_emblem, building, faction_logo, agency_logo |
-| `hoi4.image_interface` | modifier_stat_icon, gui_texture, super_event, model_reference (the input picture of an image-to-3D tool, not game art: install refuses it) |
+| `hoi4.image_interface` | modifier_stat_icon, gui_texture, interface_skin, super_event, model_reference (the input picture of an image-to-3D tool, not game art: install refuses it) |
 | `hoi4.image_animation` | anim_blend_glow, anim_blend_keyframes, anim_scroll, anim_spin |
 
 ### Measured from the game
@@ -110,11 +190,13 @@ A family never changes after the plan. `process`, `validate`, `review` and `inst
 * An image whose size belongs to another family is refused: `GFX-FAMILY-MISMATCH`.
 * An image whose pixels are already installed for another family is refused: `GFX-FAMILY-REUSE`.
 * Each group tool refuses a family of another group, in its schema and at run time.
-* Icons are never enlarged by more than 1.25 times.
+* Icons are never enlarged by more than 1.25 times, and a loading screen by no more than 1.5 times.
 
 ## Processing chains
 
 A chain is the caller's optional pre-steps followed by the family's mandatory finishing. The caller may add only `chroma_key`, `crop_to_aspect`, `defringe` and `trim_to_subject`, through `pre_steps` on `hoi4.image_process`. Any other step, or an empty list, is refused. The finishing is appended by the tool, recorded with a recipe id and version, and read back by validation and the install gate.
+
+`chroma_key` takes `key` (R, G, B) and `tolerance` (per channel, default 24) and floods the key colour from the image border. A hollow frame drawn on the key colour keeps its centre that way, because the centre does not touch the border. Add `enclosed_min_area` (pixels) to also key every enclosed region of the key colour of at least that size, for example `{"op": "chroma_key", "key": [255, 0, 255], "tolerance": 24, "enclosed_min_area": 64}`. Smaller specks of the key colour inside the art stay opaque. The step record then carries `keyed_enclosed_regions`, the number of regions it keyed. Without the option the output is exactly the border flood.
 
 | Recipe | Families | Finishing (always runs) | Writes |
 |---|---|---|---|
@@ -123,9 +205,6 @@ A chain is the caller's optional pre-steps followed by the family's mandatory fi
 | `doctrine` | `doctrine` | trim, fit 3 px inside the 1 px checked margin (the reach of the dark shadow around an accent, so the glow keeps the margin; 73 of 105 vanilla icons keep 1 px or less), then `doctrine_look`: the units filled black with vanilla's pale outline and glow, warm orange and yellow accents kept with a dark shadow | one DDS |
 | `vignette` | `agency_upgrade` | trim, then `round_vignette`: the subject cut to the disc inscribed in its centred square (clear pixels laid over vanilla's median disc colour), its mean saturation lowered to vanilla's median 0.249, its mean value moved to vanilla's median 0.423 to 75th percentile 0.466, gold and bronze tones held to vanilla's 75th percentile 0.218, and the edge darkened to vanilla's profile (0.47 of the inner value at the rim, back to 0.99 nine pixels in), then fit with the 8 px margin. An opaque picture works as a source too | one DDS |
 | `line_art` | `special_project_icon` | `line_art`: any image redrawn as vanilla's thin, pale white lines with nothing filled, then grayscale | one DDS |
-| `blueprint` | `tank_blueprint` | `blueprint`: the vehicle redrawn as vanilla's pure white lines about 3 px wide, its density brought to vanilla's for a tank or a plane. A name with `chassis` or `tank` is moved so its lowest line is row 210, vanilla's ground line. Any other one is centred like an airframe | one DDS |
-| `module_icon` | `equipment_module_icon` | trim, fit, then `steel_tint`: the luminance stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel set to vanilla's steel-blue colour for its luminance | one DDS |
-| `hull_topview` | `ship_hull_topview` | trim, fit into vanilla's box (0.90 by 0.30 of the canvas, centred), then `hull_shadow`: a black drop shadow 3 px right and 7 px down at alpha 135 | one DDS |
 | `picture` | decision pictures, news, super_event | flatten on black, cover-resize, grayscale for news | one DDS |
 | `report_card` v2 | `report_event` | flatten, then the report card: sepia, grain, tilt and a soft shadow fitted to vanilla, 210x176 with transparent corners | one DDS |
 | `phase_card` | `operation_picture` | flatten, then the report card on vanilla's phase picture mask: tilted clockwise and 4 px lower | one DDS |
@@ -140,6 +219,7 @@ A chain is the caller's optional pre-steps followed by the family's mandatory fi
 | `filled_icon` | transparent icon families with a style pack's `fill_canvas` | the art cover-resized to the whole canvas, opaque allowed | one DDS |
 | `unit_counter` | `counter_large`, `counter_small` | `unit_glyph`: the silhouette in vanilla's green (or the on-map grey) material, then `nato_frame`: the NATO box as frame 2. The on-map counter also gets its text icon | one DDS, or two |
 | `division_symbol` | `division_emblem` | `unit_glyph` in vanilla's green material, and the 30x12 small symbol | two DDS |
+| `skin_piece` | `interface_skin` | a plate on transparency trimmed to its outline and stretched to the piece's vanilla frame (`trim_to_subject`, `resize`), an opaque picture cropped from the middle (`cover_resize`), and for a two-frame piece `state_frames`: the second state at vanilla's measured brightness | one DDS over vanilla's own texture path |
 
 A style pack's `crisp` switch keeps the recipe and swaps each Lanczos3 fit for an area-filter fit (`area_fit`, `area_cover`), with no defringe.
 
@@ -255,7 +335,7 @@ With automatic references (tiers 2 to 4) the prompt adds a line: they show the s
 * The vanilla-match check compares with the sub-family's own spread when it has at least 20 measured vanilla files, else with the whole family, and records which in `compared_with`.
 * The plan (`subfamily`) and the candidate record, and so the ledger, keep it. `hoi4.image_families` lists each family's sub-families with counts, examples and form notes.
 
-`style` is part of every family's check set. It warns with `GFX-STYLE-DRIFT` when a candidate is far from the family's style distribution. It is a warning, never an error, and never blocks an install.
+`style` is part of every family's check set. It warns with `GFX-STYLE-DRIFT` when a candidate is far from the family's style distribution. Validation still passes with it, so the numbers are recorded, but the review refuses an approval while it stands unless `override_vanilla_check` and an `override_reason` say why the style may differ.
 
 **Near-duplicates (since 0.3.4).** Processing and validation compare an output with the project's earlier outputs of the same family: the latest processed artifact of each other asset, up to 200, or the latest raw candidate for a raw one. The measure is a 128-bit dHash of the image over mid grey at its own size, which sees the frame and the placement of the large shapes. The threshold is the family's own: the 1st percentile of the distances between distinct images of the used reference set, at least 6 bits (16 when there is no set). On 1.19.5.0 it is 28 bits for focus, 31 for national spirits, 27 for decisions, 15 for decision categories, 41 for report events, 22 for unit leader traits and 24 for technologies. An output that close to an earlier one gets the warning `GFX-NEAR-DUPLICATE`, naming it and the reference images both used. It is a warning, never an error. The candidate record lists the references each image was made with, and the recorded validation keeps the finding.
 
@@ -413,7 +493,7 @@ Install is the last step and the strictest.
 
 1. `hoi4.image_validate` runs the family's full check set, never fewer, with stable finding codes (size, alpha, margins, fill, ghosting, chroma fringe, fake checkerboard, frames, DDS or TGA layout, style, and on icons with a side of 40 px or less the `small_detail` warning). The record carries a hash of the check set.
 2. The gate compares that hash and audits the processing chain against the family's recipe. A record with a missing step is refused.
-3. `hoi4.image_preview` makes the contact sheet and the vanilla side-by-side sheet. `hoi4.image_review` answers the family's rubric and runs the vanilla-match check (next section). Agents may approve. The reviewer's name is recorded with the review.
+3. `hoi4.image_preview` makes the contact sheet and the vanilla side-by-side sheet. `hoi4.image_review` answers the family's rubric and runs the vanilla-match check (next section). Agents may approve, but never their own picture. A generation call may name its maker with `made_by`, and the review refuses an approval whose `reviewer` has that name (`review_not_independent`, case and surrounding spaces ignored). Give the review to another agent with a fresh context, or to a person. The reviewer's name, the maker and `independent` (true, or absent when the maker is unknown) are recorded with the review. The tool cannot check who calls it, so this rests on honest names. A file whose validation found style drift (`GFX-STYLE-DRIFT`) is not approved without `override_vanilla_check` and an `override_reason` (`review_style_drift`).
 4. `hoi4.image_install` needs the `approval_id` of an approval of this exact file, and refuses if any hash changed since.
 5. The write is atomic: every file of an asset (companions, `.gfx` text or the handoff note) is written together and all are undone if one fails.
 
@@ -432,6 +512,8 @@ Install is the last step and the strictest.
 | `[285, 56]` | 204x72 | enables equipment, naval, artillery and electronics folders | 39 of 64 (64x64: 5, 249x54: 4, 306x56: 2, 286x54: 2) |
 
 Measured on 1.19.5.0 with all DLC: 549 technologies, 428 with a `GFX_<tech>_medium` sprite whose DDS header was read. Overall the equipment pictures are 173 (285x56: 39, 146x54: 26, 173x77: 12, 64x64: 10, 131x52: 5, 249x54: 4). The install note (`script`) says which item the art is sized for and that the game picks the item from the technology. A finished picture at one of the three sizes is kept at that size on import.
+
+**Medal frame strips.** The game never shows one medal per sprite. A `common/unit_medals` entry picks a sprite with `icon = GFX_medal_icon_<name>` and a frame with `frame = N`, and each frame is a different medal. Vanilla's strips have 2 to 12 frames of 28x42, and each has a `_large` twin with 56x84 frames. `hoi4.image_install` takes an optional `strip` for the `medal` family only: `strip: {"name": "iron_pact", "members": [{"target": ..., "approval_id": ...}, ...]}`. The call's own `target` and `approval_id` are frame 1 and the members follow in the order given, so the whole strip has 2 to 12 frames. Every frame passes the same gate as a single install (validation, an approving review of the exact file, every hash), is refused with `strip_family_not_medal` if it is another family, and is refused with `GFX-STRIP-BLEED` if its art touches the left or right edge of its frame (alpha above 4 in the outer column, below the 16 that the margin check counts as art of the 56x84 art or of its 28x42 companion), because it would spill into the next frame. The install writes `medal_icon_<name>_strip.dds` (28N x 42) and `medal_icon_<name>_strip_large.dds` (56N x 84) in the medal folder and the two sprites `GFX_medal_icon_<name>` and `GFX_medal_icon_<name>_large` with `noOfFrames = N`. All files are written or none, an existing file this tool did not install is never replaced, and the ledger's `installed` entry names every member and its frame number. The mod then adds only the `unit_medals` entries: `icon = GFX_medal_icon_<name>` with `frame = k` for the medal of member k.
 
 `mode: handoff` (default) writes the sprite snippet into `docs/assets/<feature>/gfx_handoff.md` for the main agent to wire. `mode: register` inserts the entries into the suggested `.gfx` file as text, keeping comments and layout. Families without a sprite (achievements and flags) are loaded by the game from the file name, so both modes install the files alone. A final file is replaced only if this tool installed it and it is unchanged (`on_exists: replace`).
 
@@ -495,12 +577,70 @@ What to know before you use it:
 * Every image runs on `gpt-6-luna`. The route asks for the highest reasoning effort the backend accepts and, when the backend refuses the named efforts, sends the request with no effort so the backend uses its default. The ledger records the effort asked for and the one the backend reported for every image. A response that reports another model, or an effort other than the one asked for, is refused and the image is not used. There is no other model and no override.
 * **The route cannot force image quality.** The pixels come from the backend's own image tool, which is ChatGPT's current image model, the latest one. The backend replaces the tool settings we send with `quality = auto` and `size = auto`, and chooses quality and size itself. One recorded probe returned a medium-quality 1337x1176 image. The ledger records what the backend reported for each image, so check the pixels in the preview.
 * A refusal by the provider's safety system is reported as a moderation block, with advice to change the brief or the references.
-* **Up to ten requests at once.** The route sends at most ten requests at a time on your machine by default, across every process. Set `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` to change it (1 means one at a time, and there is no upper limit), or `concurrency` under `[providers.chatgpt_login]` in the project config. The variable wins. A number above 10 takes effect only after you confirm it with `concurrency_confirmed = true` beside `concurrency`, or `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`; without that the route uses 10 and `hoi4.image_status` says why. Each slot waits at least 20 seconds between its own requests.
-* After a 429 or the backend's usage-limit message the route drops to one request at a time on the whole machine for six hours. A sign-out by the server does not: after you sign in again the route carries on, and every sign-out lowers the number in use by one, down to one (the learned limit), for every process until you run `hoi4-imagegen reset-concurrency`. Generations, `doctor`, `login-status` and `hoi4.image_status` show the fall back, the learned limit and the reason. Since 0.4.8 the MCP server also opens the sign-in page once per sign-out and waits up to an hour for you (`chatgpt_login.route.sign_in` in `hoi4.image_status`); it never types or stores credentials.
+* **Up to eleven requests at once.** The route sends at most eleven requests at a time on your machine by default, across every process. Set `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` to change it (1 means one at a time, and there is no upper limit), or `concurrency` under `[providers.chatgpt_login]` in the project config. The variable wins. A number above 11 takes effect only after you confirm it with `concurrency_confirmed = true` beside `concurrency`, or `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`. Without that the route uses 11 and `hoi4.image_status` says why. Each slot waits at least 20 seconds between its own requests.
+* After a 429 no process sends until the server's retry time has passed (60 seconds when none is named, 5 minutes at most), then the route climbs back from one request at a time: 1, 2, 4, 8, then the configured number, one step per clean batch. A new 429 during the climb drops one step. When the answer says a plan window (5-hour or weekly) is used up, every call waits for that window's reset instead, and then the route goes straight back to its full number. `hoi4-imagegen end-rate-limit` ends the hold and the climb at once. A sign-out by the server is a different event: the route stops until you sign in again, then carries on, and every sign-out lowers the number in use by one, down to one (the learned limit), for every process until you run `hoi4-imagegen reset-concurrency`. Generations, `doctor`, `login-status` and `hoi4.image_status` show the climb, the learned limit and the reason. Since 0.4.8 the MCP server also opens the sign-in page once per sign-out and waits up to an hour for you (`chatgpt_login.route.sign_in` in `hoi4.image_status`). It never types or stores credentials.
 * **"Unable to verify model access".** When the backend answers this (seen three times in three minutes on 2026-11-05, with successes in between), the failed request returns a retryable error and its slot waits 60 seconds before its next request. A second answer within 15 minutes, from any slot or process, drops the route to one request at a time for one hour after that answer, with the reason `model_access_unverified` and the same warning. Two answers more than 15 minutes apart do not. `doctor`, `login-status` and `hoi4.image_status` (`chatgpt_login.route.model_access_unverified`) show the count, the last time and the slots still paused.
 * Spend is recorded as unknown, because there is no per-image price and no usage report.
 
 Details, the sign-in steps and the recorded evidence are in [docs/chatgpt-login.md](chatgpt-login.md).
+
+## Status for other programs
+
+A program such as HOI4 Agentic Setup can read the state of the ChatGPT-login route with two commands. Both run in the project root, read recorded state only, make no network call, ask no question and exit 0 even when you are signed out. Sign-in itself stays `hoi4-imagegen login`.
+
+```
+hoi4-imagegen status --json
+hoi4-imagegen fallback end --json
+```
+
+Without `--json` they print a short summary. With it they print exactly one JSON object, schema 1:
+
+```json
+{
+  "schema": 1,
+  "version": "0.4.9",
+  "sign_in": {"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null},
+  "pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
+  "fallback": {"active": false, "kind": null, "since": null, "ends_at": null, "reason": null}
+}
+```
+
+* `sign_in.state` is one of `signed_in`, `expired`, `none`, `revoked` or `waiting`. `expired` means tokens are stored but their recorded expiry has passed. `none` means no tokens. `revoked` means the server signed you out and no request is made until you sign in again. `waiting` means the tool opened the sign-in page itself after a sign-out and waits for you up to an hour, until `waiting_until`.
+* `sign_in.method` is `chatgpt_login` for `signed_in` and `expired`, else `null`. `checked_at` is when the object was built.
+* `pacing.limit` is the number of requests allowed at once right now, after the learned limit, a climb back or a one-at-a-time fall back. `configured` is the number you set (11 by default). `learned_limit` is the number a server sign-out lowered it to, or `null`. `reason` is plain text that says why `limit` is below `configured`, or `null`.
+* `fallback.active` is true while a rate limit or a used-up plan window holds the route. `kind` is `rate_limit` or `plan_limit`. `since` is when it started and can be `null`. `ends_at` is when the hold ends, and is `null` for a rate limit whose wait is over and whose climb back is still running. `reason` is plain text.
+* A rate-limit hold can be ended with `fallback end`. A plan-limit hold cannot, because the server refuses requests until the window resets, so `fallback end` leaves it as it is and the object shows `ends_at` as the reset time. Ending a hold when nothing holds is not an error.
+* The object holds no token, no account name or email and no file path. Fields may be added later under schema 1. A reader ignores fields it does not know.
+
+`hoi4-imagegen end-rate-limit` is the older command for the same job. It also ends a plan-limit hold early, which `fallback end` does not.
+
+One example for each sign-in state, showing only `sign_in`:
+
+```json
+{"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "expired", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "none", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "revoked", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}
+{"state": "waiting", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": "2026-12-10T12:58:00Z"}
+```
+
+A rate-limit hold, with its pacing and fallback:
+
+```json
+{
+  "pacing": {"limit": 1, "configured": 11, "learned_limit": null, "reason": "the ChatGPT-login route is climbing back after a rate limit (http_429) at 2026-12-10T11:59:00Z: 1 request(s) at once now, doubling after each clean batch"},
+  "fallback": {"active": true, "kind": "rate_limit", "since": "2026-12-10T11:59:00Z", "ends_at": "2026-12-10T12:01:00Z", "reason": "ChatGPT rate limit (http_429). Requests wait until 2026-12-10T12:01:00Z, then climbs back from 1 at once. It can be ended early"}
+}
+```
+
+A plan-limit hold, which `fallback end` cannot end:
+
+```json
+{
+  "pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
+  "fallback": {"active": true, "kind": "plan_limit", "since": "2026-12-10T11:30:00Z", "ends_at": "2026-12-10T16:42:00Z", "reason": "ChatGPT plan limit reached (5-hour window): resets at 2026-12-10T16:42:00Z (UTC), in 4 h 42 min. It cannot be ended early"}
+}
+```
 
 ## Install
 
@@ -599,8 +739,8 @@ max_usd_per_call = 1.0
 quality = "low"                      # the cheapest tier; raise it when review says so
 
 [providers.chatgpt_login]
-concurrency = 10                     # requests at once on the machine, at least 1, default 10 (HOI4_IMAGEGEN_CHATGPT_CONCURRENCY wins)
-concurrency_confirmed = false        # true confirms a concurrency above 10 (HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1 does too)
+concurrency = 11                     # requests at once on the machine, at least 1, default 11 (HOI4_IMAGEGEN_CHATGPT_CONCURRENCY wins)
+concurrency_confirmed = false        # true confirms a concurrency above 11 (HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1 does too)
 
 [providers.comfyui]
 endpoint = "http://127.0.0.1:8188"

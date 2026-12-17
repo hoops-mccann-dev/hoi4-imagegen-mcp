@@ -20,6 +20,9 @@ use imagegen_core::ledger::Entry;
 
 use super::{ActiveJob, EResult, Engine, EngineError};
 
+/// How long an intent without an end entry counts as still running when no process of ours holds the job.
+const IN_FLIGHT_WINDOW_SECS: i64 = 15 * 60;
+
 /// Everything that identifies one paid call before it is made.
 struct CallSpec {
     template: CandidateRecord,
@@ -55,8 +58,16 @@ impl Engine {
     /// Run a stored plan: one provider call per variant.
     pub fn generate(&self, p: GenerateParams) -> EResult<Value> {
         validate_key(&p.idempotency_key)?;
+        if let Some(b) = p.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         let plan = self.load_plan(&p.plan_id)?;
-        let profile = self.profile_with_pack(plan.request.family, plan.profile.style_pack.as_deref())?.with_backdrop_opt(plan.profile.backdrop)?;
+        if let Some(b) = p.batch.as_deref() {
+            self.batch_join(b, &plan)?;
+        }
+        let profile = self
+            .profile_with_pack(plan.request.family, &plan.request.asset, plan.profile.style_pack.as_deref())?
+            .with_backdrop_opt(plan.profile.backdrop)?;
         if plan.profile.id != plan.request.family.as_str() {
             return Err(EngineError::refused("GFX-FAMILY-MISMATCH", "the plan's profile is not its family's profile", RetryClass::Terminal));
         }
@@ -168,6 +179,9 @@ impl Engine {
     /// Refine a candidate with a provider edit.
     pub fn edit(&self, p: EditParams) -> EResult<Value> {
         validate_key(&p.idempotency_key)?;
+        if let Some(b) = p.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         let instruction = p.instruction.trim().to_string();
         if instruction.is_empty() || instruction.chars().count() > 4000 {
             return Err(EngineError::invalid("instruction must be 1 to 4000 characters"));
@@ -249,6 +263,9 @@ impl Engine {
         let est = provider.estimate(&request)?;
         // lineage: the edit keeps the original plan, so the install gate still checks it
         let root_plan = self.root_plan(&artifact.root_id)?;
+        if let Some(b) = p.batch.as_deref() {
+            self.batch_join_artifact(b, &artifact, root_plan.0.as_deref())?;
+        }
         let mut references: Vec<RefSummary> = vec![RefSummary {
             path: artifact.path.clone(),
             role: RefRole::EditTarget,
@@ -309,7 +326,7 @@ impl Engine {
     }
 
     /// Plan id and hash of the root candidate's plan, if it came from one.
-    fn root_plan(&self, root_id: &str) -> EResult<(Option<String>, Option<String>)> {
+    pub(crate) fn root_plan(&self, root_id: &str) -> EResult<(Option<String>, Option<String>)> {
         let entries = self.ledger.entries()?;
         let rec = entries
             .iter()
@@ -379,6 +396,9 @@ impl Engine {
             ));
         }
 
+        // one gate from the duplicate check to the intent entry: two identical requests cannot both pass it
+        let gate = self.start_gate.lock().unwrap_or_else(|e| e.into_inner());
+        self.refuse_duplicate_in_flight(&template, &request_hash, editing, &idempotency_key)?;
         let job_id = job_id_for(&idempotency_key, &template.asset_id);
         let cancel = imagegen_providers::CancelToken::new();
         self.jobs.insert(
@@ -395,6 +415,7 @@ impl Engine {
             self.jobs.remove(&job_id);
             return Err(e.into());
         }
+        drop(gate);
 
         let ctx = CallContext {
             cancel,
@@ -497,8 +518,60 @@ impl Engine {
         );
         let _ = self.fs.write_new(&format!("{prompts_dir}/{}-v{}.md", rec.asset, rec.version), prompt_file.as_bytes());
         let ledger_kind = if editing { kind::EDITED } else { kind::GENERATED };
-        self.ledger.append(ledger_kind, Some(&rec.asset_id), Some(&rec.candidate_id), &rec)?;
+        self.record(ledger_kind, Some(&rec.asset_id), Some(&rec.candidate_id), &rec)?;
         Ok(rec)
+    }
+
+    /// Refuse a request identical to one that is still running: an intent with the same plan hash, or the same
+    /// family, asset, prompt hash and references, and no end entry yet. An intent from a process that died stops
+    /// counting after [`IN_FLIGHT_WINDOW_SECS`], so a crash cannot block the same request for good.
+    fn refuse_duplicate_in_flight(&self, template: &CandidateRecord, request_hash: &str, editing: bool, key: &str) -> EResult<()> {
+        let entries = self.ledger.entries()?;
+        let now = self.clock.now_secs();
+        let same = |other: &Value| -> bool {
+            let get = |k: &str| other.get(k).cloned().unwrap_or(Value::Null);
+            let parent_same = get("parent") == json!(template.parent);
+            if !parent_same || get("asset_id") != json!(template.asset_id) {
+                return false;
+            }
+            if !editing && template.plan_hash.is_some() && get("plan_hash") == json!(template.plan_hash) {
+                return true;
+            }
+            get("family") == json!(template.family)
+                && get("prompt_sha256") == json!(template.prompt_sha256)
+                && get("references") == json!(template.references)
+        };
+        for (i, e) in entries.iter().enumerate().filter(|(_, e)| e.kind == kind::JOB_INTENT) {
+            let Some(job_id) = e.data.get("job_id").and_then(Value::as_str) else { continue };
+            if job_ended_after(&entries, i, job_id) {
+                continue;
+            }
+            let running_here = self.jobs.find(Some(job_id), None).is_some();
+            let recent = imagegen_core::hashing::parse_rfc3339_utc(&e.ts).is_none_or(|t| now - t <= IN_FLIGHT_WINDOW_SECS);
+            if !running_here && !recent {
+                continue;
+            }
+            let same_request = e.data.get("request_hash").and_then(Value::as_str) == Some(request_hash);
+            let same_editing = e.data.get("editing").and_then(Value::as_bool).unwrap_or(false) == editing;
+            if same_request || (same_editing && e.data.get("template").is_some_and(&same)) {
+                let _ = self.ledger.append(
+                    kind::REQUEST_REFUSED,
+                    Some(&template.asset_id),
+                    None,
+                    json!({"code": "duplicate_in_flight", "running_job_id": job_id, "idempotency_key": key, "request_hash": request_hash}),
+                );
+                return Err(EngineError::refused(
+                    "duplicate_in_flight",
+                    format!(
+                        "an identical request for {} is already running (job {job_id}). Wait for it to finish and read its candidate instead of paying for the same picture twice: check hoi4.image_ledger for the asset, or hoi4.image_cancel {{job_id}} to stop it. Change the brief, the references or the plan to ask for something different",
+                        template.asset_id
+                    ),
+                    RetryClass::SafeSameInputs,
+                )
+                .with_details(json!({"running_job_id": job_id, "asset_id": template.asset_id})));
+            }
+        }
+        Ok(())
     }
 
     /// An intent for this key with no matching end entry.

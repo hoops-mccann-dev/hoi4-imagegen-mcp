@@ -25,7 +25,7 @@ fn generate(h: &Harness, family: &str, asset: &str, png: &[u8], key: &str, canva
         req["canvas"] = json!(c);
     }
     let req: PlanRequest = serde_json::from_value(req).unwrap();
-    let follow = GroupFollowUp { approve: true, idempotency_key: Some(key.into()), approve_cost: false };
+    let follow = GroupFollowUp { approve: true, idempotency_key: Some(key.into()), approve_cost: false, batch: None };
     let out = h.engine.group_request(fam.group(), req, follow).unwrap();
     let cand = out["generation"]["candidates"][0]["candidate_id"].as_str().unwrap().to_string();
     (out, cand)

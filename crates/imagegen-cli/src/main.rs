@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser;
-use imagegen_cli::{account, account_action, execute, is_ledger_command, ledger_command, Cli};
+use imagegen_cli::{account, account_action, execute, is_ledger_command, ledger_command, status_action, status_command, Cli};
 use imagegen_core::config::ProcessEnv;
 use imagegen_core::hashing::SystemClock;
 use imagegen_mcp::{Engine, RunMode};
@@ -24,6 +24,11 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         };
+    }
+    // the status commands read recorded state only and never fail: a signed-out machine exits 0
+    if let Some(end) = status_action(&cli.command) {
+        println!("{}", status_command(&cli, end, &ProcessEnv, &SystemClock));
+        return ExitCode::SUCCESS;
     }
     // the ledger commands need no engine, and a broken ledger must not stop them from running
     if is_ledger_command(&cli.command) {

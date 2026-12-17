@@ -486,7 +486,29 @@ FAMILIES = [
       sprite=dict(file=r'equipmentdesignerview\.gfx$', name=r'^GFX_SD_tv_', tex=r'equipmentdesigner/naval/topviews/'),
       dirs=['gfx/interface/equipmentdesigner/naval/topviews::^topview_'], shelf=[],
       notes=['a .gui window equipment_designer_<hull archetype> names the sprite in its iconType equipment_image (interface/equipmentdesigner/ships/ship_hull_light.gui)']),
-    F('model_materials', 'Unit 3D model diffuse textures (gfx/models/units)', dirs=['gfx/models/units::diffuse|_spec|_normal'], shelf=['units/models_3d/air_materials', 'units/models_3d/land_materials', 'units/models_3d/naval_materials'], kind='file'),
+    F('ace_portrait', 'Air ace portrait (42x46; GFX_<TAG>_ace_<Name_Surname>, GFX_<TAG>_ace_m_<n>, GFX_ace_m_<n>)',
+      sprite=dict(file=r'(^|/)aces\.gfx$', name=r'^GFX_', tex=r'gfx/aces/'),
+      dirs=['gfx/aces'], shelf=[], kind='portrait'),
+    F('loading_screen', 'Loading screen (gfx/loadingscreens/load_*.dds, whole picture; the _small companions are loading_screen_small)',
+      sprite={}, dirs=['gfx/loadingscreens::^load_(?!.*_small)'], shelf=[], kind='file',
+      script=[dict(dir='common/frontend/backgrounds', pat=r'^(load_\w+)\s*=\s*\{', prefixes=[''], note='each background is a key named after the dds file under gfx/loadingscreens; the small picture is GFX_<key>_small')]),
+    F('loading_screen_small', 'Loading screen small picture (GFX_<key>_small, 192x144)',
+      sprite=dict(file=r'small_background\.gfx$', name=r'^GFX_load_', tex=r'loadingscreens/load_'),
+      dirs=['gfx/loadingscreens::^load_.*_small'], shelf=[]),
+    F('game_rule_icon', 'Game rule option icon (gfx/game_rules)',
+      sprite=dict(file=r'game_rules\.gfx$', name=r'.', tex=r'gfx/game_rules/'),
+      dirs=['gfx/game_rules'], shelf=[],
+      script=[dict(dir='common/game_rules', pat=ICON_PAT, prefixes=['GFX_'], note='game rule options `icon = GFX_*`')]),
+    F('ideology_icon', 'Ideology group icon (gfx/interface/ideologies; GFX_ideology_<ideology group>_group)',
+      sprite=dict(file=r'countrypoliticsview\.gfx$', name=r'^GFX_ideology_', tex=r'interface/ideologies/'),
+      dirs=['gfx/interface/ideologies'], shelf=[]),
+    F('texticon', 'Text icon, single frame (gfx/texticons, drawn in text from a sprite name)',
+      sprite=dict(file=r'texticons\.gfx$', name=r'^GFX_', tex=r'gfx/texticons/', single=True),
+      dirs=['gfx/texticons'], shelf=[]),
+    F('equipment_archetype', 'Equipment archetype picture (gfx/interface/archetypes, GFX_archetype_<key>_medium)',
+      sprite=dict(file=r'.', name=r'^GFX_archetype_', tex=r'interface/archetypes/'),
+      dirs=['gfx/interface/archetypes'], shelf=[]),
+    F('model_materials','Unit 3D model diffuse textures (gfx/models/units)', dirs=['gfx/models/units::diffuse|_spec|_normal'], shelf=['units/models_3d/air_materials', 'units/models_3d/land_materials', 'units/models_3d/naval_materials'], kind='file'),
 ]
 
 # ----------------------------------------------------------------------------
@@ -546,6 +568,8 @@ def measure_family(fam, S, name_index, tex_users, sample):
         tre = re.compile(sp.get('tex', '.'), re.I)
         for s in S:
             if fre.search(s['file']) and nre.search(s['name']) and tre.search(norm(s['tex'])) and not (xre and xre.search(s['name'])):
+                if sp.get('single') and s['frames'] and s['frames'].isdigit() and int(s['frames']) > 1:
+                    continue
                 sel.append(s)
     # texture set
     tex_files = {}
@@ -732,7 +756,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.dirname(os.path.abspath(__file__)))
     ap.add_argument('--sample', type=int, default=48)
-    ap.add_argument('--only', default='', help='comma-separated family ids: measure only these and write only them (with the game version) to only.json')
+    ap.add_argument('--only', default='', help='comma-separated family ids: measure only these')
+    ap.add_argument('--merge', default='', help='with --only: a families.json to update: only the measured entries are replaced or appended, every other field (the run inputs too) is left as it was; each merged entry records the game version it was measured on')
     a = ap.parse_args()
     S = index_sprites()
     name_index = collections.defaultdict(list)
@@ -767,14 +792,22 @@ def main():
         r['notes'] = fam['notes']
         out.append(r)
         print('%-34s tex=%-5s dom=%s' % (fam['id'], r['measured_texture_count'], r['canvas_dominant']), file=sys.stderr)
-    if only:
-        # entries measured on their own run carry the game version they were measured on
-        ver = game_version_text()
+    if a.merge:
+        # update only the measured entries of an existing file; the run's inputs, the idea tables and every other
+        # entry stay as the full run wrote them (a full re-measure is a separate step)
+        with open(a.merge, encoding='utf-8') as f:
+            doc = json.load(f)
+        version = game_version_text()
         for r in out:
-            r['game_version'] = ver
-        with open(os.path.join(a.out, 'only.json'), 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(out, f, indent=1)
-        print('wrote', os.path.join(a.out, 'only.json'), file=sys.stderr)
+            r['measured_on_game_version'] = version
+            ids = [e['id'] for e in doc['families']]
+            if r['id'] in ids:
+                doc['families'][ids.index(r['id'])] = r
+            else:
+                doc['families'].append(r)
+        with open(os.path.join(a.out, 'families.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(doc, f, indent=1)
+        print('merged', [r['id'] for r in out], 'into a copy of', a.merge, file=sys.stderr)
         return
     ic = idea_categories(names_lc, name_to_sprite)
     chk = {}

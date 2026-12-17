@@ -15,6 +15,8 @@ use clap::{Args, Parser, Subcommand};
 use imagegen_mcp::{Engine, EngineError};
 use serde_json::{json, Value};
 
+pub mod status;
+
 /// Command line.
 #[derive(Parser, Debug)]
 #[command(name = "hoi4-imagegen", version, about = "Plan, generate, validate and install Hearts of Iron IV graphical assets")]
@@ -47,6 +49,17 @@ pub enum Command {
     Plan(PlanArgs),
     /// Execute a plan (paid, one call per variant).
     Generate(GenerateArgs),
+    /// List the batches, show one batch's manifest, or apply its picks file (`.hoi4-imagegen/batches/<batch>.picks.json`) once.
+    Batch {
+        /// Batch name. Omit to list the batches.
+        name: Option<String>,
+        /// Apply the picks file the review page wrote, once.
+        #[arg(long)]
+        apply_picks: bool,
+        /// With --apply-picks: confirm regenerations above the per-call cost limit.
+        #[arg(long)]
+        approve_cost: bool,
+    },
     /// Run the deterministic checks on artifacts, files or folders.
     Validate(ValidateArgs),
     /// Install an approved artifact.
@@ -75,11 +88,20 @@ pub enum Command {
         #[arg(long)]
         check: bool,
     },
+    /// The ChatGPT-login route for other programs: sign-in, pacing and any fallback, as one JSON object with `--json`
+    /// (schema 1). Reads recorded state only: no network call and no prompt, and it exits 0 when signed out.
+    Status,
+    /// The fall back after a ChatGPT-login limit.
+    #[command(subcommand)]
+    Fallback(FallbackCommand),
     /// Print the risk note that `login` shows.
     LoginRiskNote,
     /// Clear the learned limit that sign-outs by the server lowered the number of ChatGPT-login requests at once to, so
     /// the configured number is used again. No project needed.
     ResetConcurrency,
+    /// End the hold and the climb back after a ChatGPT-login rate limit now, so the configured number of requests at
+    /// once is used again. A sign-out and its learned limit stay. No project needed.
+    EndRateLimit,
     /// Sign out of ChatGPT and remove the stored tokens. No project needed.
     Logout,
     /// Check or repair the provenance ledger (`.hoi4-imagegen/ledger.jsonl`). Opens no providers and makes no request.
@@ -91,6 +113,14 @@ pub enum Command {
         /// login, status or logout
         action: String,
     },
+}
+
+/// `fallback` subcommands.
+#[derive(Subcommand, Debug)]
+pub enum FallbackCommand {
+    /// End a rate-limit hold and its climb back now, then print the status. Does nothing (exit 0) when nothing holds.
+    /// A used-up plan window cannot be ended: the status shows when it resets.
+    End,
 }
 
 /// `ledger` subcommands.
@@ -216,6 +246,9 @@ pub struct PlanArgs {
     /// Style pack to apply (`none` turns the project default off).
     #[arg(long)]
     pub style_pack: Option<String>,
+    /// File the asset under this batch (see `batch`).
+    #[arg(long)]
+    pub batch: Option<String>,
 }
 
 /// `generate` arguments.
@@ -230,6 +263,9 @@ pub struct GenerateArgs {
     /// Confirm a call above the per-call limit.
     #[arg(long)]
     pub approve_cost: bool,
+    /// File the asset under this batch (see `batch`).
+    #[arg(long)]
+    pub batch: Option<String>,
 }
 
 /// `validate` arguments.
@@ -283,10 +319,25 @@ pub fn account_action(command: &Command) -> Option<(&str, bool)> {
         Command::LoginStatus { check } => Some((if *check { "status-check" } else { "status" }, false)),
         Command::LoginRiskNote => Some(("risk-note", false)),
         Command::ResetConcurrency => Some(("reset-concurrency", false)),
+        Command::EndRateLimit => Some(("end-rate-limit", false)),
         Command::Logout => Some(("logout", false)),
         Command::ChatgptLogin { action } => Some((action.as_str(), false)),
         _ => None,
     }
+}
+
+/// `Some(end)` for the status commands, which need no project and open no engine: `end` is true for `fallback end`.
+pub fn status_action(command: &Command) -> Option<bool> {
+    match command {
+        Command::Status => Some(false),
+        Command::Fallback(FallbackCommand::End) => Some(true),
+        _ => None,
+    }
+}
+
+/// Run a status command and return the text to print.
+pub fn status_command(cli: &Cli, end: bool, env: &dyn imagegen_core::config::EnvSource, clock: &dyn imagegen_core::hashing::Clock) -> String {
+    status::render(end, cli.json, &cli.project_root, env, clock)
 }
 
 /// True for the ledger commands, which open no engine: they read and write only the project's ledger.
@@ -376,8 +427,12 @@ pub fn dispatch(engine: &Engine, tool: &str, params: Value) -> Result<Value, Eng
         "hoi4.image_install" => engine.install(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_audit" => engine.audit(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_set" => engine.set(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_reskin" => engine.reskin(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_ledger" => engine.ledger_query(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_cancel" => engine.cancel(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_batch" => engine.batch(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_pick" => engine.pick(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_regenerate" => engine.regenerate(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_login" => engine.login(),
         other => Err(EngineError::invalid(format!("unknown tool '{other}'; the tools are {}", imagegen_mcp::server::TOOL_NAMES.join(", ")))),
     }
@@ -439,6 +494,7 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
                 "canvas": a.canvas.as_deref().map(parse_canvas).transpose()?,
                 "texture_kind": a.texture_kind,
                 "style_pack": a.style_pack,
+                "batch": a.batch,
             });
             let fam: imagegen_core::Family = a.family.parse().map_err(EngineError::from)?;
             let v = dispatch(engine, fam.group().tool_name(), params)?;
@@ -476,7 +532,11 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
             }
         },
         Command::Generate(a) => Ok((
-            dispatch(engine, "hoi4.image_generate", json!({"plan_id": a.plan_id, "idempotency_key": a.key, "approve_cost": a.approve_cost}))?,
+            dispatch(
+                engine,
+                "hoi4.image_generate",
+                json!({"plan_id": a.plan_id, "idempotency_key": a.key, "approve_cost": a.approve_cost, "batch": a.batch}),
+            )?,
             0,
             None,
         )),
@@ -489,6 +549,15 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
             let code = i32::from(v["status"] == json!("fail"));
             let text = validate_text(&v);
             Ok((v, code, Some(text)))
+        }
+        Command::Batch { name, apply_picks, approve_cost } => {
+            let v = dispatch(
+                engine,
+                "hoi4.image_batch",
+                json!({"batch": name, "apply_picks": apply_picks.then_some(true), "approve_cost": approve_cost.then_some(true)}),
+            )?;
+            let text = batch_text(&v);
+            Ok((v, 0, Some(text)))
         }
         Command::Install(a) => Ok((
             dispatch(engine, "hoi4.image_install", json!({"target": a.target, "approval_id": a.approval, "mode": a.mode, "on_exists": a.on_exists}))?,
@@ -521,9 +590,14 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
         | Command::LoginStatus { .. }
         | Command::LoginRiskNote
         | Command::ResetConcurrency
+        | Command::EndRateLimit
         | Command::Logout
         | Command::ChatgptLogin { .. } => {
             let text = account(&cli.command, &*engine.env, &*engine.clock).map_err(EngineError::invalid)?;
+            Ok((json!({"result": text}), 0, Some(text)))
+        }
+        Command::Status | Command::Fallback(_) => {
+            let text = status_command(cli, status_action(&cli.command) == Some(true), &*engine.env, &*engine.clock);
             Ok((json!({"result": text}), 0, Some(text)))
         }
         Command::Ledger(_) => {
@@ -594,7 +668,7 @@ fn route_text(r: &Value) -> Option<String> {
             r["concurrency"]["reset"].as_str().unwrap_or("hoi4-imagegen reset-concurrency")
         ));
     }
-    let above = r["concurrency"]["needs_confirmation_above"].as_u64().unwrap_or(10);
+    let above = r["concurrency"]["needs_confirmation_above"].as_u64().unwrap_or(11);
     if configured > above && r["concurrency"]["confirmed"] != json!(true) {
         t.push_str(&format!(
             "  warning: {configured} at once were asked for, but more than {above} needs your confirmation (concurrency_confirmed = true beside concurrency in .hoi4-imagegen/config.toml), so the route uses {above}\n"
@@ -644,6 +718,18 @@ fn route_text(r: &Value) -> Option<String> {
     }
     if let Some(n) = r["expired_refusals"].as_u64().filter(|n| *n > 0) {
         t.push_str(&format!("  {n} older refusal(s) have expired and will be tried again\n"));
+    }
+    if let Some(h) = r["hold"].as_str() {
+        t.push_str(&format!("  hold: {h}\n"));
+    }
+    if let Some(m) = r["ramp"]["message"].as_str() {
+        t.push_str(&format!("  ramp: {m}\n"));
+    }
+    if let Some(m) = r["plan_limit"]["message"].as_str() {
+        t.push_str(&format!("  plan limit: {m}\n"));
+    }
+    if let Some(u) = r["plan_usage"]["text"].as_str().filter(|u| !u.is_empty()) {
+        t.push_str(&format!("  plan usage: {u} (as of {})\n", r["plan_usage"]["seen_at"].as_str().unwrap_or("?")));
     }
     if let Some(b) = r["rate_limit"].as_object() {
         t.push_str(&format!(
@@ -897,6 +983,52 @@ fn audit_text(v: &Value) -> String {
     t
 }
 
+/// A readable summary of `batch`: the list, one manifest, or the result of applying a picks file.
+fn batch_text(v: &Value) -> String {
+    let mut s = String::new();
+    if let Some(list) = v["batches"].as_array() {
+        if list.is_empty() {
+            return "No batches yet. Pass a batch name to a generation call (plan --batch, generate --batch) to start one.".into();
+        }
+        for b in list {
+            s.push_str(&format!(
+                "{}: {} assets, {} picked, {} approved, {} installed{}\n",
+                b["batch"].as_str().unwrap_or("?"),
+                b["assets"],
+                b["picked"],
+                b["approved"],
+                b["installed"],
+                if b["picks_pending"] == json!(true) { " (picks file waiting)" } else { "" }
+            ));
+        }
+        return s.trim_end().to_string();
+    }
+    if v.get("applied_file").is_some() {
+        return format!(
+            "Applied {} entries, {} failed. The picks file is now {}.",
+            v["applied"].as_array().map_or(0, Vec::len),
+            v["failed"].as_array().map_or(0, Vec::len),
+            v["applied_file"].as_str().unwrap_or("?")
+        );
+    }
+    let m = &v["manifest"];
+    s.push_str(&format!("Batch {} ({})\n", m["batch"].as_str().unwrap_or("?"), v["manifest_path"].as_str().unwrap_or("?")));
+    for item in m["items"].as_array().into_iter().flatten() {
+        s.push_str(&format!(
+            "\n{} ({}, brief: {})\n",
+            item["asset_id"].as_str().unwrap_or("?"),
+            item["family"].as_str().unwrap_or("?"),
+            item["brief"].as_str().unwrap_or("")
+        ));
+        for c in item["candidates"].as_array().into_iter().flatten() {
+            let id = c["candidate_id"].as_str().unwrap_or("?");
+            let mark = if item["picked"].as_str() == Some(id) { "*" } else { " " };
+            s.push_str(&format!("  {mark} {id}  {}  {}\n", c["status"].as_str().unwrap_or("?"), c["png"].as_str().unwrap_or("")));
+        }
+    }
+    s.trim_end().to_string()
+}
+
 fn validate_text(v: &Value) -> String {
     let mut t = String::new();
     for r in v["results"].as_array().into_iter().flatten() {
@@ -1040,17 +1172,17 @@ mod tests {
         note_route_state(&mut s, &env, now);
         let text = doctor_text(&s);
         assert!(text.contains("sign-in revoked by the server: YES"));
-        // the revocation lowered the learned limit from 10 to 9, and the doctor says so
-        assert!(text.contains("requests at once: 9 (configured 10)"), "{text}");
-        assert!(text.contains("warning: the learned limit is 9 at once, lowered by one at each of the 1 sign-outs by the server"), "{text}");
+        // the revocation lowered the learned limit from 11 to 10, and the doctor says so
+        assert!(text.contains("requests at once: 10 (configured 11)"), "{text}");
+        assert!(text.contains("warning: the learned limit is 10 at once, lowered by one at each of the 1 sign-outs by the server"), "{text}");
         assert!(text.contains("hoi4-imagegen reset-concurrency"), "{text}");
         assert!(s["chatgpt_login"]["route"]["fallback"].is_null(), "no fall back to one at a time");
-        assert_eq!(s["chatgpt_login"]["route"]["concurrency"]["learned_limit"], json!(9));
+        assert_eq!(s["chatgpt_login"]["route"]["concurrency"]["learned_limit"], json!(10));
         // the learned limit does not expire
         let mut s = json!({"chatgpt_login": {"state": "signed in"}});
         note_route_state(&mut s, &env, now - 10 + 30 * 86_400);
         let text = doctor_text(&s);
-        assert!(text.contains("requests at once: 9 (configured 10)"), "{text}");
+        assert!(text.contains("requests at once: 10 (configured 11)"), "{text}");
     }
 
     #[test]
@@ -1082,7 +1214,7 @@ mod tests {
         note_route_state(&mut s, &env, now);
         let text = doctor_text(&s);
         assert!(
-            text.contains("requests at once: 1 (configured 10)")
+            text.contains("requests at once: 1 (configured 11)")
                 && text.contains("warning: the ChatGPT-login route dropped to one request at a time"),
             "{text}"
         );

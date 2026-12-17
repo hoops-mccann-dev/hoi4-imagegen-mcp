@@ -1,4 +1,4 @@
-//! The rmcp stdio server: twenty-one tools named `hoi4.image_*`.
+//! The rmcp stdio server: twenty-five tools named `hoi4.image_*`.
 //!
 //! Every tool runs on a blocking worker so a slow provider call never stalls the protocol loop, which is what
 //! lets `hoi4.image_cancel` arrive while a generation is in flight. Failures are tool results with
@@ -17,7 +17,7 @@ use crate::api::*;
 use crate::engine::{EResult, Engine};
 
 /// Instructions shown to the client at start-up.
-pub const INSTRUCTIONS: &str = "HOI4 graphical assets. Work one asset at a time: hoi4.image_status (what is configured; when the ChatGPT login is not signed in, hoi4.image_login opens the sign-in page in the browser), hoi4.image_families (every family's measured canvas, naming, checks and rubric), then the generation tool of the asset's group with a required family: hoi4.image_icon, hoi4.image_picture, hoi4.image_portrait, hoi4.image_flag, hoi4.image_unit, hoi4.image_interface or hoi4.image_animation. Called without approve it returns a free plan; with approve and an idempotency_key it plans and generates (one paid call per variant). The family is fixed from the plan on: hoi4.image_process (the family's own processing always runs and cannot be skipped or replaced: callers may add only the pre-steps chroma_key, crop_to_aspect, defringe and trim_to_subject; import needs a family and refuses another family's size or pixels), hoi4.image_validate (the family's full check set), hoi4.image_preview (contact sheet; look at the native-size panels), hoi4.image_review (rubric answers; an approval returns an approval_id) and hoi4.image_install (writes the DDS or TGA and a sprite handoff) all use the artifact's own family and take no family argument for it. Install refuses unless validation ran the full check set and passed, a review approved this exact file and the hashes are unchanged. Transparency must be proven by pixels, never by the prompt. Outputs are versioned and never overwritten; hoi4.image_ledger shows which references, settings and outputs belong together. hoi4.image_audit (read only) traces which sprites and textures the mod already uses for which family and reports reuse, missing and mis-sized art. hoi4.image_set plans (and can generate) every icon of one focus tree file as one set with one shared style and no duplicate assets. Keys are read from environment variables, or from HOI4 Agentic Setup's credential store.";
+pub const INSTRUCTIONS: &str = "HOI4 graphical assets. Work one asset at a time: hoi4.image_status (what is configured; when the ChatGPT login is not signed in, hoi4.image_login opens the sign-in page in the browser), hoi4.image_families (every family's measured canvas, naming, checks and rubric), then the generation tool of the asset's group with a required family: hoi4.image_icon, hoi4.image_picture, hoi4.image_portrait, hoi4.image_flag, hoi4.image_unit, hoi4.image_interface or hoi4.image_animation. Called without approve it returns a free plan; with approve and an idempotency_key it plans and generates (one paid call per variant). The family is fixed from the plan on: hoi4.image_process (the family's own processing always runs and cannot be skipped or replaced: callers may add only the pre-steps chroma_key, crop_to_aspect, defringe and trim_to_subject; import needs a family and refuses another family's size or pixels), hoi4.image_validate (the family's full check set), hoi4.image_preview (contact sheet; look at the native-size panels), hoi4.image_review (rubric answers; an approval returns an approval_id) and hoi4.image_install (writes the DDS or TGA and a sprite handoff) all use the artifact's own family and take no family argument for it. Install refuses unless validation ran the full check set and passed, a review approved this exact file and the hashes are unchanged. Transparency must be proven by pixels, never by the prompt. Outputs are versioned and never overwritten; hoi4.image_ledger shows which references, settings and outputs belong together. hoi4.image_audit (read only) traces which sprites and textures the mod already uses for which family and reports reuse, missing and mis-sized art. hoi4.image_set plans (and can generate) every icon of one focus tree file as one set with one shared style and no duplicate assets. hoi4.image_reskin does the same for the game's window skin (window frames, tooltips, buttons, tabs, scrollbars): each piece at vanilla's size and frames, installed over vanilla's texture, with a set check of 9-slice borders and palette. Pass a batch name to any generation call to file its assets in .hoi4-imagegen/batches/<batch>.json for a review page (hoi4.image_batch reads it and applies the page's picks file, hoi4.image_pick records a pick, hoi4.image_regenerate makes a candidate again with a stated reason). An identical request is refused while the same one is still running (duplicate_in_flight): wait for it. Keys are read from environment variables, or from HOI4 Agentic Setup's credential store.";
 
 /// The server.
 #[derive(Clone)]
@@ -233,7 +233,7 @@ impl ImageServer {
 
     #[tool(
         name = "hoi4.image_install",
-        description = "Write the final DDS (uncompressed A8R8G8B8, one mip) or TGA files and the sprite snippet. Refuses unless validation passed, the review approved this exact file under the given approval_id, and the file, its raw candidate and its plan are unchanged. Never overwrites a file it did not install. mode handoff writes the sprite into gfx_handoff.md; register inserts it into the .gfx file.",
+        description = "Write the final DDS (uncompressed A8R8G8B8, one mip) or TGA files and the sprite snippet. Refuses unless validation passed, the review approved this exact file under the given approval_id, and the file, its raw candidate and its plan are unchanged. Never overwrites a file it did not install. mode handoff writes the sprite into gfx_handoff.md; register inserts it into the .gfx file. Medal family only: strip {name, members} assembles a frame strip of 2 to 12 approved medals (target is frame 1, members follow in order) as medal_icon_<name>_strip.dds (28x42 frames) and medal_icon_<name>_strip_large.dds (56x84 frames) with the sprites GFX_medal_icon_<name> and GFX_medal_icon_<name>_large and noOfFrames set; every frame passes the same gate, and a medal whose art touches its frame edge is refused (GFX-STRIP-BLEED). The mod then writes icon = GFX_medal_icon_<name> and frame = k in common/unit_medals.",
         annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
     )]
     async fn install(&self, Parameters(p): Parameters<InstallParams>) -> Result<CallToolResult, ErrorData> {
@@ -268,6 +268,42 @@ impl ImageServer {
     }
 
     #[tool(
+        name = "hoi4.image_reskin",
+        description = "Plan, and optionally generate, a coherent reskin of the game's window skin: 25 interface_skin pieces measured on vanilla (window frame tiles, tooltip tiles, the standard text buttons, the close button, the icon button, two tab buttons and the standard scrollbar). Each piece is made at vanilla's exact size and frame count and installs over vanilla's own texture path, so every vanilla sprite that draws it shows the mod's art. Every piece shares one style_brief, the same style anchors (references), style pack, provider, model and quality. Without style_brief it lists the pieces and what the set does not cover. Plans are free; generate: true with an idempotency_key makes each under <key>-<piece>. check: [processed ids] checks a made set: a 9-slice piece whose frame band reaches past vanilla's borderSize or whose middle shows a seam is refused, and a piece far from the set's palette is flagged.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
+    )]
+    async fn reskin(&self, Parameters(p): Parameters<ReskinParams>) -> Result<CallToolResult, ErrorData> {
+        self.run(move |e| e.reskin(p)).await
+    }
+
+    #[tool(
+        name = "hoi4.image_batch",
+        description = "List the batches, read one, or apply the review page's picks file. Every generation call (the group tools, hoi4.image_generate, hoi4.image_edit, hoi4.image_set) may carry a batch name: the tool then keeps .hoi4-imagegen/batches/<batch>.json up to date after every event of each asset in it (schema 1: per asset its family, canvas, brief, every candidate with its processed id, PNG path, status generated, processed, validated, failed_validation, approved, rejected or installed, validation finding codes and time, the vanilla reference images the plan used or the preview's vanilla sheet, the picked candidate and the regenerations with their reasons). A review page shows each candidate beside its vanilla references, and writes .hoi4-imagegen/batches/<batch>.picks.json: a list of {asset_id, candidate_id or null, action pick or regenerate, reason, picker}. With apply_picks = true each entry becomes a hoi4.image_pick or a hoi4.image_regenerate, one stale entry (its candidate is not in the manifest any more) refuses the whole file, and the file is renamed to <batch>.picks.applied-<timestamp>.json so it cannot be applied twice.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = true)
+    )]
+    async fn batch(&self, Parameters(p): Parameters<BatchParams>) -> Result<CallToolResult, ErrorData> {
+        self.run(move |e| e.batch(p)).await
+    }
+
+    #[tool(
+        name = "hoi4.image_pick",
+        description = "Record which candidate of an asset is the pick in a batch, by a named person or agent (picker), and mark its other candidates as not picked. Returns the next steps for the picked candidate (process, validate, preview, review). A pick approves nothing: the review needs its own verdict, and the install gate still needs a passing validation and an approval of the exact file. A candidate that is not in the batch's manifest is refused as stale_pick.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn pick(&self, Parameters(p): Parameters<PickParams>) -> Result<CallToolResult, ErrorData> {
+        self.run(move |e| e.pick(p)).await
+    }
+
+    #[tool(
+        name = "hoi4.image_regenerate",
+        description = "Make a candidate again: plans and generates once more from the candidate's own plan, with your reason added to the brief as a correction (what was wrong, what to do differently). A reason is required and a call without one is refused. Same idempotency, cost and in-flight rules as hoi4.image_generate. The replaced candidate stays in the ledger; the ledger records regenerated with replaces and reason, and the asset's batches list the regeneration. A candidate that was imported has no plan and is refused.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
+    )]
+    async fn regenerate(&self, Parameters(p): Parameters<RegenerateParams>) -> Result<CallToolResult, ErrorData> {
+        self.run(move |e| e.regenerate(p)).await
+    }
+
+    #[tool(
         name = "hoi4.image_cancel",
         description = "Cancel a running generation by idempotency key (providers with job ids are asked to stop), or settle a job a crashed run left behind: reconcile = true asks the provider what became of it and stores the image if it finished. Synchronous providers cannot be interrupted once the request is sent. abandon = true retires an idempotency key whose first attempt was cut off (the process was killed) so the key can be used again: the ledger records the abandonment and the warning that the first attempt may have been charged, and it is refused for a key whose attempt completed.",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
@@ -295,8 +331,8 @@ impl ServerHandler for ImageServer {
     }
 }
 
-/// Names of the twenty-two tools, in documentation order.
-pub const TOOL_NAMES: [&str; 22] = [
+/// Names of the twenty-six tools, in documentation order.
+pub const TOOL_NAMES: [&str; 26] = [
     "hoi4.image_status",
     "hoi4.image_families",
     "hoi4.image_references",
@@ -317,6 +353,10 @@ pub const TOOL_NAMES: [&str; 22] = [
     "hoi4.image_ledger",
     "hoi4.image_audit",
     "hoi4.image_set",
+    "hoi4.image_reskin",
+    "hoi4.image_batch",
+    "hoi4.image_pick",
+    "hoi4.image_regenerate",
     "hoi4.image_cancel",
     "hoi4.image_login",
 ];

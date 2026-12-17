@@ -37,12 +37,6 @@ impl Measurement {
         self.root.get("game_version").and_then(Value::as_str).unwrap_or("")
     }
 
-    /// Game build one entry was measured from: its own `game_version` when it was measured on a later run on its
-    /// own (`scripts/measure_families.py --only`), else the file's.
-    pub fn entry_game_version(&self, id: &str) -> &str {
-        self.entry(id).and_then(|e| e.get("game_version")).and_then(Value::as_str).unwrap_or_else(|| self.game_version())
-    }
-
     /// Ids of every measured entry.
     pub fn entry_ids(&self) -> Vec<&str> {
         self.entries().filter_map(|e| e.get("id").and_then(Value::as_str)).collect()
@@ -124,6 +118,12 @@ impl Measurement {
         dims.iter().filter_map(|(k, n)| Some((parse_size(k)?, n.as_u64()?))).max_by_key(|(_, n)| *n).map(|(s, _)| s)
     }
 
+    /// The game build an entry was measured on: its own `measured_on_game_version` when it was added after the
+    /// full run, else the run's.
+    pub fn entry_game_version(&self, id: &str) -> &str {
+        self.entry(id).and_then(|e| e.get("measured_on_game_version")).and_then(Value::as_str).unwrap_or_else(|| self.game_version())
+    }
+
     /// One sentence that cites the measurement of an entry: game build, file count and the leading sizes.
     pub fn summary(&self, id: &str) -> Option<String> {
         let count = self.count(id)?;
@@ -168,6 +168,12 @@ pub fn entries_of(family: Family) -> &'static [&'static str] {
         CommanderTrait => &["commander_trait_icon"],
         PersonalTrait => &["personal_trait_icon"],
         Doctrine => &["doctrine_icon"],
+        GameRuleIcon => &["game_rule_icon"],
+        IdeologyIcon => &["ideology_icon"],
+        Texticon => &["texticon"],
+        LoadingScreen => &["loading_screen"],
+        EquipmentArchetype => &["equipment_archetype"],
+        AcePortrait => &["ace_portrait"],
         EquipmentModuleIcon => &["equipment_module_icon"],
         TankBlueprint => &["tank_blueprint"],
         AirframeBlueprint => &["airframe_blueprint"],
@@ -189,7 +195,7 @@ pub fn entries_of(family: Family) -> &'static [&'static str] {
         FactionLogo => &["faction_icon"],
         AgencyLogo => &["intel_agency_logo"],
         ModifierStatIcon => &["stat_modifier_tooltip_icon"],
-        GuiTexture | SuperEvent | ModelReference => &[],
+        GuiTexture | InterfaceSkin | SuperEvent | ModelReference => &[],
         AnimBlendGlow => &["anim_blend_glow"],
         AnimBlendKeyframes => &["anim_blend_keyframes"],
         AnimScroll => &["anim_scroll"],
@@ -205,7 +211,10 @@ mod tests {
     fn the_embedded_measurement_is_the_1_19_5_0_run() {
         let m = data();
         assert!(m.game_version().starts_with("1.19.5.0"), "{}", m.game_version());
-        assert_eq!(m.entry_ids().len(), 50);
+        assert_eq!(m.entry_ids().len(), 57, "45 of the full run, the 6 added families, the loading screen small picture and the 5 equipment designer entries");
+        for id in ["ace_portrait", "loading_screen", "game_rule_icon", "ideology_icon", "texticon", "equipment_archetype", "loading_screen_small"] {
+            assert!(m.entry_game_version(id).starts_with("1.20.1.0"), "{id}");
+        }
         assert_eq!(m.dominant("focus_icon").unwrap().0, [100, 88]);
         assert_eq!(parse_size("146x54"), Some([146, 54]));
         assert!(m.summary("decision_icon").unwrap().contains("33x32 is 223 files"));

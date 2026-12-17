@@ -274,12 +274,13 @@ impl Profile {
     }
 
     /// The extra canvases a plan may pick for a fixed-canvas family: the technology's tree item sizes
-    /// ([`crate::lookup::TECH_BOXES`]). Empty for every other family.
+    /// ([`crate::lookup::TECH_BOXES`]) and the equipment archetype's vanilla sizes ([`crate::lookup::ARCHETYPE_CANVASES`]).
+    /// Empty for every other family.
     pub fn canvas_choices(&self) -> &'static [[u32; 2]] {
-        if self.family == Family::Technology {
-            &crate::lookup::TECH_BOX_CANVASES
-        } else {
-            &[]
+        match self.family {
+            Family::Technology => &crate::lookup::TECH_BOX_CANVASES,
+            Family::EquipmentArchetype => &crate::lookup::ARCHETYPE_CANVASES,
+            _ => &[],
         }
     }
 

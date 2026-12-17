@@ -168,7 +168,7 @@ impl Engine {
             None => (Value::Null, None, Value::Null),
         };
         if let Some(a) = &artifact {
-            self.ledger.append(
+            self.record(
                 kind::PREVIEWED,
                 Some(&a.asset_id),
                 Some(&a.id),

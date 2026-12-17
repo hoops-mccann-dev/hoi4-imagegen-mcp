@@ -39,6 +39,8 @@ impl Engine {
             .for_family(req.family)
             .ok_or_else(|| EngineError::new("not_found", format!("no profile for {}", req.family), RetryClass::Terminal))?
             .clone();
+        // an interface skin piece takes its canvas, frames and folder from the piece its asset name is
+        let base_profile = imagegen_core::reskin::piece_profile(base_profile, &req.asset)?;
         // the style pack: the named one, else the project default. Its entry for the family (narrowed to the texture
         // kind) sets the canvas, the processing switches, the references, the look line and the form override; a
         // family it does not cover keeps the normal tiers
@@ -448,7 +450,7 @@ impl Engine {
             warnings.push(
                 "portraits of real people: providers may refuse or treat images of real people differently, and the Steam warranty covers personal rights. Prefer stylised portraits and never edit photographs of identifiable living people (docs/rules-and-terms.md)".into(),
             );
-            if !self.face_model_available() {
+            if imagegen_core::chain::recipe_of(&profile) == imagegen_core::chain::Recipe::Portrait && !self.face_model_available() {
                 warnings.push(
                     "the YuNet face model was not found in the project (.claude/skills/*/tools/models/), so processing needs portrait_crop to choose the crop by hand".into(),
                 );
@@ -594,8 +596,14 @@ impl Engine {
                 RetryClass::Terminal,
             ));
         }
+        if let Some(b) = follow.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         let plan = self.plan(req)?;
         let plan_json = serde_json::to_value(&plan).map_err(|e| EngineError::new("internal", e.to_string(), RetryClass::Terminal))?;
+        if let Some(b) = follow.batch.as_deref() {
+            self.batch_join(b, &plan)?;
+        }
         if !follow.approve {
             return Ok(json!({
                 "generated": false,
@@ -609,8 +617,12 @@ impl Engine {
             .clone()
             .filter(|k| !k.trim().is_empty())
             .ok_or_else(|| EngineError::invalid("approve = true needs an idempotency_key"))?;
-        let generation =
-            self.generate(GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: key, approve_cost: Some(follow.approve_cost) })?;
+        let generation = self.generate(GenerateParams {
+            plan_id: plan.plan_id.clone(),
+            idempotency_key: key,
+            approve_cost: Some(follow.approve_cost),
+            batch: follow.batch.clone(),
+        })?;
         Ok(json!({"generated": true, "plan_id": plan.plan_id, "plan": plan_json, "generation": generation}))
     }
 

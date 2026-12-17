@@ -42,6 +42,8 @@ pub enum DeriveKind {
     Miniature,
     /// Every frame at half size.
     HalfSize,
+    /// The whole picture at a tenth of its size (a loading screen's `_small` twin: 1920x1440 to 192x144).
+    TenthSize,
     /// The flat orange pictogram strip of a small landmark.
     LandmarkSmall,
     /// The 48x48 map medallion of an operation card: the card's centre in a gold ring.
@@ -58,6 +60,7 @@ impl DeriveKind {
             DeriveKind::TextIcon => "text_icon",
             DeriveKind::Miniature => "miniature",
             DeriveKind::HalfSize => "half_size",
+            DeriveKind::TenthSize => "tenth_size",
             DeriveKind::LandmarkSmall => "landmark_small",
             DeriveKind::MapMedallion => "map_medallion",
             DeriveKind::PhaseSmall => "phase_small",
@@ -72,6 +75,7 @@ pub fn derive(kind: DeriveKind, main: &Rgba, frames: u32) -> Result<Rgba> {
         DeriveKind::TextIcon => text_icon(main, frames),
         DeriveKind::Miniature => miniature(main, frames),
         DeriveKind::HalfSize => half_size(main, frames),
+        DeriveKind::TenthSize => tenth_size(main, frames),
         DeriveKind::LandmarkSmall => landmark_small(main, frames),
         DeriveKind::MapMedallion => crate::recipes::operation_card::map_medallion(main),
         DeriveKind::PhaseSmall => phase_small(main),
@@ -415,6 +419,14 @@ pub fn half_size(strip: &Rgba, frames: u32) -> Result<Rgba> {
     Rgba::join_frames(&out)
 }
 
+/// A single picture at a tenth of its size with Lanczos3 (no detail is made up, the picture is only made smaller).
+pub fn tenth_size(img: &Rgba, frames: u32) -> Result<Rgba> {
+    if frames != 1 || img.width < 10 || img.height < 10 || img.width % 10 != 0 || img.height % 10 != 0 {
+        return Err(Error::Image(format!("a {}x{} picture has no exact tenth size", img.width, img.height)));
+    }
+    resize_lanczos3(img, img.width / 10, img.height / 10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -678,6 +690,13 @@ mod tests {
             assert!((a - b).abs() <= 20.0, "bands {:?} vs {:?}", o.bands, v.bands);
         }
         assert!((i64::from(span(&ours)) - i64::from(span(&van))).abs() <= 4);
+    }
+
+    #[test]
+    fn tenth_size_is_exact_and_refuses_odd_sizes() {
+        let t = tenth_size(&Rgba::filled(1920, 1440, [10, 20, 30, 255]), 1).unwrap();
+        assert_eq!((t.width, t.height), (192, 144));
+        assert!(tenth_size(&Rgba::new(1921, 1440), 1).is_err());
     }
 
     #[test]

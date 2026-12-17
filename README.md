@@ -103,7 +103,7 @@ The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn.
 
 ## Tools
 
-There are 22 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
+There are 26 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
 
 | Tool | What it does |
 |---|---|
@@ -121,6 +121,7 @@ There are 22 tools. Seven plan families by group, and each takes a required `fam
 | `hoi4.image_login` | Opens the ChatGPT sign-in in the browser, for an agent or a setup tool |
 | `hoi4.image_audit` | A read-only audit of the whole mod: sprite reuse across families, missing textures, undefined sprites, wrong canvas sizes |
 | `hoi4.image_set` | Every icon of one focus tree file as one set: one shared style, one asset per distinct sprite, briefs from the focus names |
+| `hoi4.image_reskin` | The game's window skin as one set: window tiles, tooltips, buttons, tabs and scrollbars at vanilla's size and frames, installed over vanilla's textures, with a 9-slice and palette check of the set |
 
 Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. The [reference](docs/reference.md#tools) has the full table.
 
@@ -138,7 +139,7 @@ Once you have signed in, the ChatGPT login is the default provider on your machi
 
 **Which image model.** The ChatGPT sign-in route uses ChatGPT's current image model, and the backend picks it. The OpenAI API route defaults to GPT-Image 2.6 Flare for icons and small sprites and GPT-Image 2.6 Sunburst for edits, larger images, portraits, animations and model references. A model you name always wins.
 
-Before you use the login, know that it calls a ChatGPT backend that OpenAI does not document for other tools, so it can change or be blocked without notice. Heavy use counts against your plan, and the consequences are yours. The route sends up to ten requests at once by default, a higher number needs your confirmation (`concurrency_confirmed = true` beside `concurrency` under `[providers.chatgpt_login]` in `.hoi4-imagegen/config.toml`, or `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`), and every sign-out by the server lowers the number by one until you reset it with `hoi4-imagegen reset-concurrency`. After a sign-out by the server the MCP server opens the sign-in page once and waits up to an hour for you to finish it (it never types or stores credentials). The risk note is shown as information at sign-in, and signing in accepts it. How the route picks the reasoning effort, how many requests it sends at once and when it slows down are in [docs/chatgpt-login.md](docs/chatgpt-login.md).
+Before you use the login, know that it calls a ChatGPT backend that OpenAI does not document for other tools, so it can change or be blocked without notice. Heavy use counts against your plan, and the consequences are yours. The route sends up to eleven requests at once by default, a higher number needs your confirmation (`concurrency_confirmed = true` beside `concurrency` under `[providers.chatgpt_login]` in `.hoi4-imagegen/config.toml`, or `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`), and every sign-out by the server lowers the number by one until you reset it with `hoi4-imagegen reset-concurrency`. After a sign-out by the server the MCP server opens the sign-in page once and waits up to an hour for you to finish it (it never types or stores credentials). The risk note is shown as information at sign-in, and signing in accepts it. How the route picks the reasoning effort, how many requests it sends at once and when it slows down are in [docs/chatgpt-login.md](docs/chatgpt-login.md).
 
 ## Documentation
 

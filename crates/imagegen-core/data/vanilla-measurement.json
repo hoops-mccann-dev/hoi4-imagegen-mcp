@@ -11898,6 +11898,1099 @@
    "notes": []
   },
   {
+   "id": "ace_portrait",
+   "label": "Air ace portrait (42x46; GFX_<TAG>_ace_<Name_Surname>, GFX_<TAG>_ace_m_<n>, GFX_ace_m_<n>)",
+   "kind": "portrait",
+   "texture_folders": [
+    "gfx/aces"
+   ],
+   "measured_texture_count": 83,
+   "canvas_dominant": "42x46",
+   "canvas_dominant_count": 80,
+   "canvas_distribution_top": {
+    "42x46": 80,
+    "43x46": 2,
+    "40x44": 1
+   },
+   "canvas_distinct": 3,
+   "canvas_outlier_examples": {
+    "42x46": "gfx/aces/ace_none.dds",
+    "43x46": "gfx/aces/ace_m_1.dds",
+    "40x44": "gfx/aces/aus_walter_nowotny_ace.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 83
+   },
+   "mipmap_counts": {
+    "1": 83
+   },
+   "filename_first_token_top": {
+    "ger": 18,
+    "fin": 8,
+    "jap": 8,
+    "ita": 7,
+    "chi": 7,
+    "ace": 5
+   },
+   "pixels": {
+    "sampled": 48,
+    "median_fully_transparent_fraction": 0.2342,
+    "median_semi_transparent_fraction": 0.2565,
+    "median_opaque_fraction": 0.4824,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 10.7756,
+    "median_corner_alpha": 1.0,
+    "median_content_margins_LTRB_px": [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    "median_chroma_of_opaque_px": 30.4738,
+    "median_red_minus_blue": 28.1645,
+    "median_luma": 48.6424,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 93,
+    "gfx_files": [
+     [
+      "base:interface/aces.gfx",
+      93
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 93
+    },
+    "noOfFrames_values": {
+     "1(none)": 93
+    },
+    "attribute_keys": {
+     "name": 93,
+     "texturefile": 93
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.14,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_western_european_2d_ace_m_0",
+      "western_european_ace_m_0.dds"
+     ],
+     [
+      "GFX_western_european_2d_ace_m_1",
+      "western_european_ace_m_1.dds"
+     ],
+     [
+      "GFX_western_european_2d_ace_m_2",
+      "western_european_ace_m_2.dds"
+     ],
+     [
+      "GFX_western_european_2d_ace_f_0",
+      "western_european_ace_f_0.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_GER": 19,
+     "GFX_FIN": 8,
+     "GFX_CHI": 8,
+     "GFX_JAP": 8,
+     "GFX_ITA": 7,
+     "GFX_ace": 5
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 1,
+     "examples": [
+      "GFX_country_army_navy_leader @ interface/countryarmyview.gfx"
+     ]
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "0": {
+      "42x46": 16
+     },
+     "1": {
+      "42x46": 10,
+      "43x46": 2
+     },
+     "2": {
+      "42x46": 8
+     },
+     "none": {
+      "42x46": 1
+     },
+     "juutilainen": {
+      "42x46": 1
+     },
+     "sarvanto": {
+      "42x46": 1
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_FIN_ace_Ilmari_Juutilainen\"\n texturefile = \"gfx/aces/FIN_ilmari_juutilainen_ace.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 2,
+    "examples": [
+     "gfx/aces/ace_kia.dds",
+     "gfx/aces/chi_liu_chi_sheng_ace.dds"
+    ]
+   },
+   "sprites_with_missing_texture": {
+    "count": 1,
+    "examples": [
+     "GFX_CHI_ace_Liu_Zhesheng -> gfx/aces/CHI_Liu_Ch_Sheng_ace.dds"
+    ]
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/aces/ace_none.dds",
+     "gfx/aces/ace_m_1.dds",
+     "gfx/aces/aus_walter_nowotny_ace.dds"
+    ],
+    "gfx_files": [
+     "base:interface/aces.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "loading_screen",
+   "label": "Loading screen (gfx/loadingscreens/load_*.dds, whole picture; the _small companions are loading_screen_small)",
+   "kind": "file",
+   "texture_folders": [
+    "gfx/loadingscreens::^load_(?!.*_small)"
+   ],
+   "measured_texture_count": 23,
+   "canvas_dominant": "1920x1440",
+   "canvas_dominant_count": 23,
+   "canvas_distribution_top": {
+    "1920x1440": 23
+   },
+   "canvas_distinct": 1,
+   "canvas_outlier_examples": {
+    "1920x1440": "gfx/loadingscreens/load_1.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 22,
+    "DDS DXT1": 1
+   },
+   "mipmap_counts": {
+    "1": 22,
+    "11": 1
+   },
+   "filename_first_token_top": {
+    "load": 23
+   },
+   "pixels": {
+    "sampled": 23,
+    "median_fully_transparent_fraction": 0.0,
+    "median_semi_transparent_fraction": 0.0,
+    "median_opaque_fraction": 1.0,
+    "fraction_files_with_any_alpha_below_255": 0.348,
+    "median_border_ring_alpha": 255.0,
+    "median_corner_alpha": 255.0,
+    "median_content_margins_LTRB_px": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_chroma_of_opaque_px": 23.6191,
+    "median_red_minus_blue": 7.8409,
+    "median_luma": 95.9087,
+    "alpha_class": "mostly opaque with soft/partial alpha"
+   },
+   "pixel_decode_failures": [],
+   "registration": {},
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": null,
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [
+    {
+     "dir": "common/frontend/backgrounds",
+     "regex": "^(load_\\w+)\\s*=\\s*\\{",
+     "note": "each background is a key named after the dds file under gfx/loadingscreens; the small picture is GFX_<key>_small",
+     "occurrences": 27,
+     "distinct": 27,
+     "explicit_GFX_form_occurrences": 0,
+     "bare_form_occurrences": 27,
+     "prefix_candidates_tried": [
+      ""
+     ],
+     "distinct_resolution": {
+      "bare_unresolved": 27
+     },
+     "unresolved_examples": [
+      "load_taog_ast",
+      "load_ncns_chi",
+      "load_ncns_jap",
+      "load_lar"
+     ],
+     "top": [
+      {
+       "value": "load_taog_ast",
+       "uses": 1,
+       "file": "common/frontend/backgrounds/base_backgrounds.txt"
+      },
+      {
+       "value": "load_ncns_chi",
+       "uses": 1,
+       "file": "common/frontend/backgrounds/base_backgrounds.txt"
+      },
+      {
+       "value": "load_ncns_jap",
+       "uses": 1,
+       "file": "common/frontend/backgrounds/base_backgrounds.txt"
+      }
+     ]
+    }
+   ],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/loadingscreens/load_1.dds"
+    ],
+    "gfx_files": []
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "loading_screen_small",
+   "label": "Loading screen small picture (GFX_<key>_small, 192x144)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/loadingscreens::^load_.*_small"
+   ],
+   "measured_texture_count": 23,
+   "canvas_dominant": "192x144",
+   "canvas_dominant_count": 23,
+   "canvas_distribution_top": {
+    "192x144": 23
+   },
+   "canvas_distinct": 1,
+   "canvas_outlier_examples": {
+    "192x144": "gfx/loadingscreens/load_1_small.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 23
+   },
+   "mipmap_counts": {
+    "1": 21,
+    "8": 2
+   },
+   "filename_first_token_top": {
+    "load": 23
+   },
+   "pixels": {
+    "sampled": 23,
+    "median_fully_transparent_fraction": 0.0,
+    "median_semi_transparent_fraction": 0.0,
+    "median_opaque_fraction": 1.0,
+    "fraction_files_with_any_alpha_below_255": 0.217,
+    "median_border_ring_alpha": 255.0,
+    "median_corner_alpha": 255.0,
+    "median_content_margins_LTRB_px": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_chroma_of_opaque_px": 23.492,
+    "median_red_minus_blue": 8.1966,
+    "median_luma": 96.3429,
+    "alpha_class": "mostly opaque with soft/partial alpha"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 23,
+    "gfx_files": [
+     [
+      "base:interface/small_background.gfx",
+      9
+     ],
+     [
+      "dlc034:interface/nsb_small_background.gfx",
+      2
+     ],
+     [
+      "dlc038:interface/aat_small_background.gfx",
+      2
+     ],
+     [
+      "dlc049:interface/ncns_small_background.gfx",
+      2
+     ],
+     [
+      "int_dlc023:interface/mtg_small_background.gfx",
+      2
+     ],
+     [
+      "dlc028:interface/lar_small_background.gfx",
+      1
+     ],
+     [
+      "dlc036:interface/bba_small_background.gfx",
+      1
+     ],
+     [
+      "dlc043:interface/ww_small_background.gfx",
+      1
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 21,
+     "corneredTileSpriteType": 2
+    },
+    "noOfFrames_values": {
+     "1(none)": 23
+    },
+    "attribute_keys": {
+     "name": 23,
+     "texturefile": 23,
+     "bordersize": 2,
+     "tilingcenter": 2,
+     "effectfile": 2
+    },
+    "effectFile_values": {
+     "gfx/FX/buttonstate.shader": 2
+    },
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 1.0,
+    "name_vs_texture_mismatch_examples": [],
+    "name_prefix_top": {
+     "GFX_load": 23
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 1,
+     "examples": [
+      "GFX_frontend_bg_basic_small @ interface/frontendmainviewbg_basic.gfx"
+     ]
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "small": {
+      "192x144": 23
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_load_8_small\"\n texturefile = \"gfx/loadingscreens/load_8_small.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": "corneredTileSpriteType = {\n name = \"GFX_load_ncns_jap_small\"\n texturefile = \"gfx/loadingscreens/load_ncns_jap_small.dds\"\n borderSize = { x=0 y=0 }\n size = { x=192 y=144 }\n tilingCenter = no\n effectFile = \"gfx/FX/buttonstate.shader\"\n }"
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/loadingscreens/load_1_small.dds"
+    ],
+    "gfx_files": [
+     "base:interface/small_background.gfx",
+     "dlc034:interface/nsb_small_background.gfx",
+     "dlc038:interface/aat_small_background.gfx",
+     "dlc049:interface/ncns_small_background.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "game_rule_icon",
+   "label": "Game rule option icon (gfx/game_rules)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/game_rules"
+   ],
+   "measured_texture_count": 17,
+   "canvas_dominant": "29x30",
+   "canvas_dominant_count": 16,
+   "canvas_distribution_top": {
+    "29x30": 16,
+    "32x32": 1
+   },
+   "canvas_distinct": 2,
+   "canvas_outlier_examples": {
+    "32x32": "gfx/game_rules/allow_paratroopers.dds",
+    "29x30": "gfx/game_rules/boosting_party_popularity.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 17
+   },
+   "mipmap_counts": {
+    "1": 17
+   },
+   "filename_first_token_top": {
+    "allow": 1,
+    "boosting": 1,
+    "coups.dds": 1,
+    "guarantee": 1,
+    "kick": 1,
+    "leave": 1
+   },
+   "pixels": {
+    "sampled": 17,
+    "median_fully_transparent_fraction": 0.2529,
+    "median_semi_transparent_fraction": 0.2253,
+    "median_opaque_fraction": 0.5149,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 7.9915,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     1,
+     2,
+     0,
+     0
+    ],
+    "median_chroma_of_opaque_px": 13.3935,
+    "median_red_minus_blue": 12.515,
+    "median_luma": 74.76,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 17,
+    "gfx_files": [
+     [
+      "base:interface/game_rules.gfx",
+      17
+     ]
+    ],
+    "sprite_block_types": {
+     "SpriteType": 17
+    },
+    "noOfFrames_values": {
+     "1(none)": 17
+    },
+    "attribute_keys": {
+     "name": 17,
+     "texturefile": 17
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.941,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_game_rule_allow_paratroopers",
+      "allow_paratroopers.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_game": 1,
+     "GFX_boosting": 1,
+     "GFX_coups": 1,
+     "GFX_guarantee": 1,
+     "GFX_kick": 1,
+     "GFX_leave": 1
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {
+     "_equip_header": 1,
+     "_top_bg": 1,
+     "_state": 1,
+     "_modifier_icon": 1
+    },
+    "companion_examples": {
+     "_equip_header": "GFX_lend_lease_equip_header",
+     "_top_bg": "GFX_lend_lease_top_bg",
+     "_state": "GFX_scorched_earth_state",
+     "_modifier_icon": "GFX_wargoals_modifier_icon"
+    },
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "faction": {
+      "29x30": 2
+     },
+     "paratroopers": {
+      "32x32": 1
+     },
+     "popularity": {
+      "29x30": 1
+     },
+     "coups": {
+      "29x30": 1
+     },
+     "independence": {
+      "29x30": 1
+     },
+     "lease": {
+      "29x30": 1
+     }
+    },
+    "example_block_verbatim": "SpriteType = {\n name = \"GFX_leave_faction\"\n texturefile = \"gfx/game_rules/leave_faction.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [
+    {
+     "dir": "common/game_rules",
+     "regex": "^\\s*icon\\s*=\\s*\"?([A-Za-z0-9_\\-\\.]+)\"?",
+     "note": "game rule options `icon = GFX_*`",
+     "occurrences": 16,
+     "distinct": 16,
+     "explicit_GFX_form_occurrences": 16,
+     "bare_form_occurrences": 0,
+     "prefix_candidates_tried": [
+      "GFX_"
+     ],
+     "distinct_resolution": {
+      "explicit_resolved": 16
+     },
+     "unresolved_examples": [],
+     "top": [
+      {
+       "value": "GFX_wargoals",
+       "uses": 1,
+       "file": "common/game_rules/00_game_rules.txt"
+      },
+      {
+       "value": "GFX_military_access_docking_rights",
+       "uses": 1,
+       "file": "common/game_rules/00_game_rules.txt"
+      },
+      {
+       "value": "GFX_release_nations",
+       "uses": 1,
+       "file": "common/game_rules/00_game_rules.txt"
+      }
+     ]
+    }
+   ],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/game_rules/allow_paratroopers.dds",
+     "gfx/game_rules/boosting_party_popularity.dds"
+    ],
+    "gfx_files": [
+     "base:interface/game_rules.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "ideology_icon",
+   "label": "Ideology group icon (gfx/interface/ideologies; GFX_ideology_<ideology group>_group)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/ideologies"
+   ],
+   "measured_texture_count": 6,
+   "canvas_dominant": "66x68",
+   "canvas_dominant_count": 4,
+   "canvas_distribution_top": {
+    "66x68": 4,
+    "68x64": 1,
+    "66x66": 1
+   },
+   "canvas_distinct": 3,
+   "canvas_outlier_examples": {
+    "68x64": "gfx/interface/ideologies/neutrality_group.dds",
+    "66x68": "gfx/interface/ideologies/communism_group.dds",
+    "66x66": "gfx/interface/ideologies/anarchism.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 6
+   },
+   "mipmap_counts": {
+    "1": 6
+   },
+   "filename_first_token_top": {
+    "neutrality": 1,
+    "communism": 1,
+    "fascism": 1,
+    "democratic": 1,
+    "anarchism.dds": 1,
+    "unknown.dds": 1
+   },
+   "pixels": {
+    "sampled": 6,
+    "median_fully_transparent_fraction": 0.3461,
+    "median_semi_transparent_fraction": 0.2715,
+    "median_opaque_fraction": 0.4128,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 0.5299,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     1.0,
+     5.0,
+     1.0,
+     5.5
+    ],
+    "median_chroma_of_opaque_px": 35.8196,
+    "median_red_minus_blue": 35.707,
+    "median_luma": 42.8804,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 6,
+    "gfx_files": [
+     [
+      "base:interface/countrypoliticsview.gfx",
+      6
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 6
+    },
+    "noOfFrames_values": {
+     "1(none)": 6
+    },
+    "attribute_keys": {
+     "name": 6,
+     "texturefile": 6,
+     "legacy_lazy_load": 1
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.0,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_ideology_neutrality_group",
+      "neutrality_group.dds"
+     ],
+     [
+      "GFX_ideology_communism_group",
+      "communism_group.dds"
+     ],
+     [
+      "GFX_ideology_fascism_group",
+      "fascism_group.dds"
+     ],
+     [
+      "GFX_ideology_democratic_group",
+      "democratic_group.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_ideology": 6
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "group": {
+      "66x68": 3,
+      "68x64": 1
+     },
+     "anarchism": {
+      "66x66": 1
+     },
+     "unknown": {
+      "66x68": 1
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_ideology_fascism_group\"\n texturefile = \"gfx/interface/ideologies/fascism_group.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/ideologies/neutrality_group.dds",
+     "gfx/interface/ideologies/communism_group.dds",
+     "gfx/interface/ideologies/anarchism.dds"
+    ],
+    "gfx_files": [
+     "base:interface/countrypoliticsview.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "texticon",
+   "label": "Text icon, single frame (gfx/texticons, drawn in text from a sprite name)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/texticons"
+   ],
+   "measured_texture_count": 173,
+   "canvas_dominant": "20x20",
+   "canvas_dominant_count": 38,
+   "canvas_distribution_top": {
+    "20x20": 38,
+    "18x18": 27,
+    "25x12": 21,
+    "30x12": 14,
+    "14x14": 6,
+    "19x17": 6,
+    "19x19": 6,
+    "17x16": 5,
+    "21x21": 5,
+    "24x21": 5
+   },
+   "canvas_distinct": 36,
+   "canvas_outlier_examples": {
+    "18x18": "gfx/texticons/inspect_texticon.dds",
+    "10x16": "gfx/texticons/autonomy_texticon.dds",
+    "17x16": "gfx/texticons/supply_texticon.dds",
+    "28x16": "gfx/texticons/naval_dominance_texticon.dds",
+    "41x21": "gfx/texticons/naval_dominance_multiplication_texticon.dds",
+    "20x20": "gfx/texticons/out_of_power_texticon.dds",
+    "17x18": "gfx/texticons/mapicon_port_strike_result_text.dds",
+    "20x18": "gfx/texticons/wing_rebase_status_texticon.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 173
+   },
+   "mipmap_counts": {
+    "1": 168,
+    "5": 4,
+    "6": 1
+   },
+   "filename_first_token_top": {
+    "nato": 21,
+    "faction": 13,
+    "ship": 11,
+    "tank": 10,
+    "plane": 8,
+    "naval": 6
+   },
+   "pixels": {
+    "sampled": 48,
+    "median_fully_transparent_fraction": 0.2971,
+    "median_semi_transparent_fraction": 0.41,
+    "median_opaque_fraction": 0.2588,
+    "fraction_files_with_any_alpha_below_255": 0.875,
+    "median_border_ring_alpha": 10.6438,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "median_chroma_of_opaque_px": 40.9653,
+    "median_red_minus_blue": 17.8647,
+    "median_luma": 60.4716,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 184,
+    "gfx_files": [
+     [
+      "base:interface/texticons.gfx",
+      184
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 176,
+     "SpriteType": 8
+    },
+    "noOfFrames_values": {
+     "1(none)": 184
+    },
+    "attribute_keys": {
+     "name": 184,
+     "texturefile": 184,
+     "legacy_lazy_load": 184
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.75,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_nav_dockyard_texticon",
+      "nav_dockyard.dds"
+     ],
+     [
+      "GFX_army_experience",
+      "army_experience_20x20.dds"
+     ],
+     [
+      "GFX_victory_points",
+      "victory_point_texticon.dds"
+     ],
+     [
+      "GFX_navy_experience",
+      "navy_experience_20x20.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_nato": 29,
+     "GFX_faction": 14,
+     "GFX_ship": 11,
+     "GFX_tank": 9,
+     "GFX_plane": 8,
+     "GFX_naval": 6
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {
+     "_icon": 3,
+     "_output_icon": 1,
+     "_level": 1,
+     "_bg": 1,
+     "_bar": 1,
+     "_bar_bg": 1,
+     "_bar_bg_small": 1,
+     "_bar_small": 1
+    },
+    "companion_examples": {
+     "_output_icon": "GFX_civ_factory_output_icon",
+     "_icon": "GFX_civ_factory_output_icon",
+     "_level": "GFX_counter_intelligence_level",
+     "_bg": "GFX_pol_idea_bg",
+     "_bar": "GFX_spotting_bar",
+     "_bar_bg": "GFX_spotting_bar_bg"
+    },
+    "other_sprites_aliasing_family_textures": {
+     "count": 13,
+     "examples": [
+      "GFX_unit_category_amphibious_tanks_icon_small @ interface/texticons.gfx",
+      "GFX_unit_amphibious_armor_icon_small @ interface/texticons.gfx",
+      "unit_battle_cruiser_icon_small @ interface/texticons.gfx",
+      "unit_battleship_icon_small @ interface/texticons.gfx"
+     ]
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "texticon": {
+      "20x20": 17,
+      "18x18": 5
+     },
+     "small": {
+      "25x12": 28,
+      "30x12": 16
+     },
+     "icon": {
+      "17x16": 3,
+      "20x20": 2
+     },
+     "token": {
+      "24x21": 5
+     },
+     "experience": {
+      "14x14": 4
+     },
+     "factory": {
+      "18x18": 2
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_nato_unit_marine_icon_small\"\n texturefile = \"gfx/texticons/nato_unit_marine_icon_small.dds\"\n legacy_lazy_load = no\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 158,
+    "examples": [
+     "gfx/texticons/armored_engineer_icon_small.dds",
+     "gfx/texticons/armored_maintenance_icon_small.dds",
+     "gfx/texticons/armored_signal_icon_small.dds",
+     "gfx/texticons/assault_engineer_icon_small.dds",
+     "gfx/texticons/command_power_20x20.dds"
+    ]
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/texticons/inspect_texticon.dds",
+     "gfx/texticons/autonomy_texticon.dds",
+     "gfx/texticons/supply_texticon.dds",
+     "gfx/texticons/naval_dominance_texticon.dds"
+    ],
+    "gfx_files": [
+     "base:interface/texticons.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "equipment_archetype",
+   "label": "Equipment archetype picture (gfx/interface/archetypes, GFX_archetype_<key>_medium)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/archetypes"
+   ],
+   "measured_texture_count": 22,
+   "canvas_dominant": "47x32",
+   "canvas_dominant_count": 2,
+   "canvas_distribution_top": {
+    "47x32": 2,
+    "71x29": 1,
+    "49x44": 1,
+    "73x29": 1,
+    "60x49": 1,
+    "144x29": 1,
+    "106x29": 1,
+    "122x45": 1,
+    "60x29": 1,
+    "57x30": 1
+   },
+   "canvas_distinct": 21,
+   "canvas_outlier_examples": {
+    "71x29": "gfx/interface/archetypes/archetype_heavy_fighter_equipment.dds",
+    "49x44": "gfx/interface/archetypes/archetype_cas_equipment.dds",
+    "73x29": "gfx/interface/archetypes/archetype_fighter_equipment.dds",
+    "60x49": "gfx/interface/archetypes/archetype_strat_bomber_equipment.dds",
+    "144x29": "gfx/interface/archetypes/archetype_convoy.dds",
+    "106x29": "gfx/interface/archetypes/archetype_floating_harbor.dds",
+    "122x45": "gfx/interface/archetypes/archetype_train.dds",
+    "60x29": "gfx/interface/archetypes/archetype_motorized_equipment.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 22
+   },
+   "mipmap_counts": {
+    "1": 22
+   },
+   "filename_first_token_top": {
+    "archetype": 22
+   },
+   "pixels": {
+    "sampled": 22,
+    "median_fully_transparent_fraction": 0.3039,
+    "median_semi_transparent_fraction": 0.547,
+    "median_opaque_fraction": 0.1409,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 1.0971,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     2.0,
+     1.0,
+     2.0,
+     1.0
+    ],
+    "median_chroma_of_opaque_px": 43.6132,
+    "median_red_minus_blue": 43.6132,
+    "median_luma": 59.304,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 23,
+    "gfx_files": [
+     [
+      "base:interface/Technologies.gfx",
+      23
+     ]
+    ],
+    "sprite_block_types": {
+     "SpriteType": 23
+    },
+    "noOfFrames_values": {
+     "1(none)": 23
+    },
+    "attribute_keys": {
+     "name": 23,
+     "texturefile": 23
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.0,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_archetype_heavy_fighter_equipment_medium",
+      "archetype_heavy_fighter_equipment.dds"
+     ],
+     [
+      "GFX_archetype_CAS_equipment_medium",
+      "archetype_CAS_equipment.dds"
+     ],
+     [
+      "GFX_archetype_fighter_equipment_medium",
+      "archetype_fighter_equipment.dds"
+     ],
+     [
+      "GFX_archetype_strat_bomber_equipment_medium",
+      "archetype_strat_bomber_equipment.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_archetype": 23
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "medium": {
+      "47x32": 2,
+      "90x40": 2
+     }
+    },
+    "example_block_verbatim": "SpriteType = {\n name = \"GFX_archetype_motorized_equipment_medium\"\n texturefile = \"gfx/interface/archetypes/archetype_motorized_equipment.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/archetypes/archetype_heavy_fighter_equipment.dds",
+     "gfx/interface/archetypes/archetype_cas_equipment.dds",
+     "gfx/interface/archetypes/archetype_fighter_equipment.dds",
+     "gfx/interface/archetypes/archetype_strat_bomber_equipment.dds"
+    ],
+    "gfx_files": [
+     "base:interface/Technologies.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
    "id": "tank_blueprint",
    "label": "Equipment designer blueprint of a tank chassis (line drawing, GFX_TC_)",
    "kind": "gfx",
@@ -12043,7 +13136,7 @@
    "notes": [
     "a .gui window equipment_designer_<equipment type or archetype> names the sprite in its iconType equipment_image_overlay (interface/equipmentdesigner/_documentation.info)"
    ],
-   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
   },
   {
    "id": "airframe_blueprint",
@@ -12196,7 +13289,7 @@
    "notes": [
     "a .gui window equipment_designer_<airframe type> names the sprite in its iconType equipment_image_overlay (interface/equipmentdesigner/planes/plane_blueprints_generic.gui)"
    ],
-   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
   },
   {
    "id": "equipment_module_icon",
@@ -12414,7 +13507,7 @@
    },
    "shelf_files": {},
    "notes": [],
-   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
   },
   {
    "id": "ship_hull_topview",
@@ -12553,7 +13646,7 @@
    "notes": [
     "a .gui window equipment_designer_<hull archetype> names the sprite in its iconType equipment_image (interface/equipmentdesigner/ships/ship_hull_light.gui)"
    ],
-   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
   },
   {
    "id": "ship_module_piece",
@@ -12731,7 +13824,7 @@
    "notes": [
     "a .gui module window places the piece over the hull top view with iconType position x (interface/equipmentdesigner/ships/ship_hull_light.gui)"
    ],
-   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+   "measured_on_game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
   }
  ],
  "idea_categories": {

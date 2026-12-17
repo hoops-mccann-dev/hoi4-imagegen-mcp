@@ -13,7 +13,7 @@ use imagegen_core::hashing::sha256_hex;
 use imagegen_core::lock;
 use imagegen_core::naming::{self, asset_id, candidate_id, processed_id};
 use imagegen_core::pixels::{decode, encode_png, DecodeLimits, Rgba, SourceFormat};
-use imagegen_core::process::{run_chain_limited, Op, ICON_MAX_UPSCALE};
+use imagegen_core::process::{run_chain_limited, Op, ICON_MAX_UPSCALE, LOADING_MAX_UPSCALE};
 use imagegen_core::recipes::strip::build_strip;
 use imagegen_core::records::{kind, CandidateRecord, CompanionRecord, CostRecord, FinisherRecord, ProcessedRecord, RecipeRecord};
 use imagegen_core::reuse;
@@ -190,7 +190,7 @@ impl Engine {
             recipe: Some(RecipeRecord { id: recipe.id().to_string(), version: recipe.version(), finishers }),
             companions: companion_records,
         };
-        self.ledger.append(kind::PROCESSED, Some(&artifact.asset_id), Some(&id), &record)?;
+        self.record(kind::PROCESSED, Some(&artifact.asset_id), Some(&id), &record)?;
 
         let opts = Options { canvas: profile.canvas_overridden(artifact.canvas).then_some(artifact.canvas) };
         let quick = validate_image(&main, &profile, &profile.imagegen.checks, &opts);
@@ -233,7 +233,7 @@ impl Engine {
         export::validate_asset_name(spec.family, &spec.asset)?;
         naming::validate_snake("feature slug", &spec.feature_slug)?;
         // the style pack's canvas and processing switches apply to imported art as to generated art
-        let base = self.family_profile(spec.family)?.clone();
+        let base = imagegen_core::reskin::piece_profile(self.family_profile(spec.family)?.clone(), &spec.asset)?;
         let profile = match self.choose_pack(spec.style_pack.as_deref())? {
             Some(c) => match c.pack.families.get(&spec.family) {
                 Some(e) => imagegen_core::pack::apply_profile(&base, &c.pack.name, e),
@@ -373,7 +373,7 @@ impl Engine {
             note: Some(note),
             subfamily: None,
         };
-        self.ledger.append(kind::IMPORTED, Some(&aid), Some(&rec.candidate_id), &rec)?;
+        self.record(kind::IMPORTED, Some(&aid), Some(&rec.candidate_id), &rec)?;
         self.artifact(&rec.candidate_id)
     }
 
@@ -427,8 +427,11 @@ impl Engine {
     }
 }
 
-/// The largest enlargement the family tolerates in a fit or resize step: icon families only.
+/// The largest enlargement the family tolerates in a fit or resize step: icon families and the loading screen.
 pub fn max_upscale(family: Family) -> Option<f64> {
+    if family == Family::LoadingScreen {
+        return Some(LOADING_MAX_UPSCALE);
+    }
     (family.group() == Group::Icon).then_some(ICON_MAX_UPSCALE)
 }
 
@@ -441,5 +444,6 @@ mod tests {
         assert_eq!(max_upscale(Family::Focus), Some(ICON_MAX_UPSCALE));
         assert_eq!(max_upscale(Family::NewsEvent), None);
         assert_eq!(max_upscale(Family::FactionLogo), None);
+        assert_eq!(max_upscale(Family::LoadingScreen), Some(LOADING_MAX_UPSCALE), "a loading screen is made from a 1536 px provider image, not stretched from a small one");
     }
 }

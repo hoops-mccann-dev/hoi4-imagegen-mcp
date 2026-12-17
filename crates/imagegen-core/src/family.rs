@@ -178,6 +178,9 @@ families! {
     CommanderTrait => ("commander_trait", Icon, "commander trait icon"),
     PersonalTrait => ("personal_trait", Icon, "personal trait icon"),
     Doctrine => ("doctrine", Icon, "doctrine icon"),
+    GameRuleIcon => ("game_rule_icon", Icon, "game rule option icon"),
+    IdeologyIcon => ("ideology_icon", Icon, "ideology group icon"),
+    Texticon => ("texticon", Icon, "text icon"),
     EquipmentModuleIcon => ("equipment_module_icon", Icon, "equipment designer module icon"),
     ReportEvent => ("report_event", Picture, "report event picture"),
     NewsEvent => ("news_event", Picture, "news event picture"),
@@ -185,6 +188,8 @@ families! {
     OperationPicture => ("operation_picture", Picture, "intelligence operation picture"),
     Technology => ("technology", Picture, "technology picture"),
     Achievement => ("achievement", Picture, "achievement icon"),
+    LoadingScreen => ("loading_screen", Picture, "loading screen"),
+    EquipmentArchetype => ("equipment_archetype", Picture, "equipment archetype picture"),
     TankBlueprint => ("tank_blueprint", Picture, "tank designer blueprint drawing"),
     AirframeBlueprint => ("airframe_blueprint", Picture, "plane designer blueprint drawing"),
     ShipHullTopview => ("ship_hull_topview", Picture, "ship designer hull top view"),
@@ -194,6 +199,7 @@ families! {
     OperativePortrait => ("operative_portrait", Portrait, "operative portrait"),
     ScientistPortrait => ("scientist_portrait", Portrait, "scientist portrait"),
     AdvisorCard => ("advisor_card", Portrait, "advisor portrait card"),
+    AcePortrait => ("ace_portrait", Portrait, "air ace portrait"),
     Flag => ("flag", Flag, "country flag"),
     CounterLarge => ("counter_large", Unit, "large division counter"),
     CounterSmall => ("counter_small", Unit, "small division counter"),
@@ -205,6 +211,7 @@ families! {
     GuiTexture => ("gui_texture", Interface, "GUI texture"),
     SuperEvent => ("super_event", Interface, "super event picture"),
     ModelReference => ("model_reference", Interface, "3D model reference picture"),
+    InterfaceSkin => ("interface_skin", Interface, "interface reskin piece"),
     AnimBlendGlow => ("anim_blend_glow", Animation, "two-frame pulsing glow"),
     AnimBlendKeyframes => ("anim_blend_keyframes", Animation, "three-frame blended animation"),
     AnimScroll => ("anim_scroll", Animation, "scrolling animated strip"),
@@ -258,7 +265,7 @@ mod tests {
 
     #[test]
     fn groups_partition_the_families() {
-        assert_eq!(Family::ALL.len(), 50);
+        assert_eq!(Family::ALL.len(), 57);
         let mut total = 0;
         for g in Group::ALL {
             let fams = g.families();
@@ -267,12 +274,12 @@ mod tests {
             total += fams.len();
         }
         assert_eq!(total, Family::ALL.len());
-        assert_eq!(Group::Icon.families().len(), 19);
-        assert_eq!(Group::Picture.families().len(), 6);
-        assert_eq!(Group::Portrait.families().len(), 5);
+        assert_eq!(Group::Icon.families().len(), 22);
+        assert_eq!(Group::Picture.families().len(), 8);
+        assert_eq!(Group::Portrait.families().len(), 6);
         assert_eq!(Group::Flag.families(), vec![Family::Flag]);
         assert_eq!(Group::Unit.families().len(), 6);
-        assert_eq!(Group::Interface.families().len(), 4);
+        assert_eq!(Group::Interface.families().len(), 5);
         assert_eq!(Group::Animation.families().len(), 4);
         assert_eq!(Group::Animation.tool_name(), "hoi4.image_animation");
         assert_eq!(Family::Focus.group(), Group::Icon);
