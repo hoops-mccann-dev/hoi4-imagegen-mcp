@@ -421,7 +421,7 @@ pub fn half_size(strip: &Rgba, frames: u32) -> Result<Rgba> {
 
 /// A single picture at a tenth of its size with Lanczos3 (no detail is made up, the picture is only made smaller).
 pub fn tenth_size(img: &Rgba, frames: u32) -> Result<Rgba> {
-    if frames != 1 || img.width < 10 || img.height < 10 || img.width % 10 != 0 || img.height % 10 != 0 {
+    if frames != 1 || img.width < 10 || img.height < 10 || !img.width.is_multiple_of(10) || !img.height.is_multiple_of(10) {
         return Err(Error::Image(format!("a {}x{} picture has no exact tenth size", img.width, img.height)));
     }
     resize_lanczos3(img, img.width / 10, img.height / 10)

@@ -65,7 +65,7 @@ That is 26 tools.
 
 ### Batches
 
-Every generation call (the seven group tools, `hoi4.image_generate`, `hoi4.image_edit` and `hoi4.image_set`) takes an optional `batch` name: letters, digits, `_`, `-` and `.`, at most 64, not starting with a dot. The assets made under that name are filed in a manifest, `.hoi4-imagegen/batches/<batch>.json`, which a review page can show beside the vanilla references. The ledger stays the source of truth. The manifest is rebuilt from it, under the ledger lock and replaced atomically, after every event of an asset in the batch (generated, edited, processed, validated, previewed, reviewed, installed, picked, regenerated). Deleting it loses nothing. `hoi4.image_batch {batch}` (CLI: `hoi4-imagegen batch <batch> --json`) writes it again and returns it. Without a name it lists the batches.
+Every generation call (the seven group tools, `hoi4.image_generate`, `hoi4.image_edit`, `hoi4.image_set` and `hoi4.image_reskin`) takes an optional `batch` name: letters, digits, `_`, `-` and `.`, at most 64, not starting with a dot. The assets made under that name are filed in a manifest, `.hoi4-imagegen/batches/<batch>.json`, which a review page can show beside the vanilla references. The ledger stays the source of truth. The manifest is rebuilt from it, under the ledger lock and replaced atomically, after every event of an asset in the batch (generated, edited, processed, validated, previewed, reviewed, installed, picked, regenerated). Deleting it loses nothing. `hoi4.image_batch {batch}` (CLI: `hoi4-imagegen batch <batch> --json`) writes it again and returns it. Without a name it lists the batches.
 
 ```json
 {

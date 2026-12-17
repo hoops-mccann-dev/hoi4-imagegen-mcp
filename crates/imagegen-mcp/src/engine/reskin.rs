@@ -43,6 +43,9 @@ fn piece_brief(style: &str, p: &SkinPiece) -> String {
 impl Engine {
     /// List, plan, generate or check the reskin set.
     pub fn reskin(&self, p: ReskinParams) -> EResult<Value> {
+        if let Some(b) = p.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         if let Some(ids) = &p.check {
             return self.reskin_check(ids, &p);
         }
@@ -118,7 +121,7 @@ impl Engine {
             row["estimate_usd"] = json!(plan.estimate.usd);
             if generate {
                 let g =
-                    GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: format!("{key}-{}", piece.id), approve_cost: p.approve_cost };
+                    GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: format!("{key}-{}", piece.id), approve_cost: p.approve_cost, batch: p.batch.clone() };
                 match self.generate(g) {
                     Ok(v) => {
                         made += 1;
