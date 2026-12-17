@@ -107,12 +107,12 @@ There are 26 tools. Seven plan families by group, and each takes a required `fam
 
 | Tool | What it does |
 |---|---|
-| `hoi4.image_icon` | 19 icon families: focus, idea spirits, decisions, traits, medals, doctrines and more |
-| `hoi4.image_picture` | 6 picture families: report and news events, category and operation pictures, technology, achievements |
-| `hoi4.image_portrait` | 5 portrait families: leaders, commanders, operatives, scientists, advisor cards |
+| `hoi4.image_icon` | 23 icon families: focus, idea spirits, decisions, traits, medals, doctrines, game rules, text icons, equipment modules and more |
+| `hoi4.image_picture` | 12 picture families: report and news events, category and operation pictures, technology, achievements, loading screens, and the equipment designer's blueprints, hulls and ship parts |
+| `hoi4.image_portrait` | 6 portrait families: leaders, commanders, operatives, scientists, advisor cards, aces |
 | `hoi4.image_flag` | The country flag in its three sizes |
 | `hoi4.image_unit` | Counters, division emblems, buildings, faction and agency logos |
-| `hoi4.image_interface` | Modifier icons, GUI textures, super events |
+| `hoi4.image_interface` | Modifier icons, GUI textures, window skin pieces, super events |
 | `hoi4.image_animation` | 4 animated sprite families (`frameAnimatedSpriteType`): a pulsing blend glow, blended key frames, a scrolling strip and a turning icon. One base frame is generated and the other frames are derived from it, so they stay consistent |
 | `hoi4.image_status`, `hoi4.image_families`, `hoi4.image_references` | Providers and setup, the family catalogue, reference images, style profiles and style packs |
 | `hoi4.image_generate`, `hoi4.image_edit` | Run a stored plan, refine a candidate |

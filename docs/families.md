@@ -17,6 +17,7 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 
 ## Contents
 
+* [Coverage](#coverage): every kind of game art and its family
 * [Icons](#icons) (`hoi4.image_icon`): [`agency_upgrade`](#agency_upgrade), [`bop_side`](#bop_side), [`commander_trait`](#commander_trait), [`decision`](#decision), [`decision_category_icon`](#decision_category_icon), [`doctrine`](#doctrine), [`equipment_module_icon`](#equipment_module_icon), [`focus`](#focus), [`game_rule_icon`](#game_rule_icon), [`idea_concern`](#idea_concern), [`idea_spirit`](#idea_spirit), [`ideology_icon`](#ideology_icon), [`medal`](#medal), [`mio_department`](#mio_department), [`mio_policy`](#mio_policy), [`mio_trait`](#mio_trait), [`officer_corps_spirit`](#officer_corps_spirit), [`operation_icon`](#operation_icon), [`personal_trait`](#personal_trait), [`raid`](#raid), [`special_project_icon`](#special_project_icon), [`state_modifier`](#state_modifier), [`texticon`](#texticon)
 * [Pictures](#pictures) (`hoi4.image_picture`): [`achievement`](#achievement), [`airframe_blueprint`](#airframe_blueprint), [`decision_category_picture`](#decision_category_picture), [`equipment_archetype`](#equipment_archetype), [`loading_screen`](#loading_screen), [`news_event`](#news_event), [`operation_picture`](#operation_picture), [`report_event`](#report_event), [`ship_hull_topview`](#ship_hull_topview), [`ship_module_piece`](#ship_module_piece), [`tank_blueprint`](#tank_blueprint), [`technology`](#technology)
 * [Portraits](#portraits) (`hoi4.image_portrait`): [`ace_portrait`](#ace_portrait), [`advisor_card`](#advisor_card), [`commander_portrait`](#commander_portrait), [`leader_portrait`](#leader_portrait), [`operative_portrait`](#operative_portrait), [`scientist_portrait`](#scientist_portrait)
@@ -24,6 +25,31 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 * [Units, logos and buildings](#units-logos-and-buildings) (`hoi4.image_unit`): [`agency_logo`](#agency_logo), [`building`](#building), [`counter_large`](#counter_large), [`counter_small`](#counter_small), [`division_emblem`](#division_emblem), [`faction_logo`](#faction_logo)
 * [Interface](#interface) (`hoi4.image_interface`): [`gui_texture`](#gui_texture), [`interface_skin`](#interface_skin), [`modifier_stat_icon`](#modifier_stat_icon), [`super_event`](#super_event)
 * [Animated sprites](#animated-sprites) (`hoi4.image_animation`): [`anim_blend_glow`](#anim_blend_glow), [`anim_blend_keyframes`](#anim_blend_keyframes), [`anim_scroll`](#anim_scroll), [`anim_spin`](#anim_spin)
+
+## Coverage
+
+What a mod draws in HOI4, and the family that makes it. Every family is fitted to vanilla's size, frames, format and sprite registration. The newest families (marked "no gallery image yet" in their entries) are covered by tests but have no example picture here yet.
+
+| Kind of game art | Families |
+|---|---|
+| National focuses, ideas and spirits | `focus`, `idea_spirit`, `idea_concern`, `officer_corps_spirit` |
+| Decisions and their categories | `decision`, `decision_category_icon`, `decision_category_picture` |
+| State modifiers, special projects, raids | `state_modifier`, `special_project_icon`, `raid` |
+| Military industrial organisations | `mio_department`, `mio_trait`, `mio_policy` |
+| Balance of power, medals, intelligence agencies, operations | `bop_side`, `medal`, `agency_upgrade`, `agency_logo`, `operation_icon`, `operation_picture` |
+| Traits and doctrines | `commander_trait`, `personal_trait`, `doctrine` |
+| Game rules, ideologies, text icons | `game_rule_icon`, `ideology_icon`, `texticon` |
+| Events | `report_event`, `news_event`, `super_event` |
+| Technology, achievements, loading screens | `technology`, `achievement`, `loading_screen` |
+| Equipment designer and archetypes | `equipment_archetype`, `tank_blueprint`, `airframe_blueprint`, `equipment_module_icon`, `ship_hull_topview`, `ship_module_piece` |
+| Portraits | `leader_portrait`, `commander_portrait`, `operative_portrait`, `scientist_portrait`, `advisor_card`, `ace_portrait` |
+| Flags | `flag` |
+| Units, divisions, factions, buildings | `counter_large`, `counter_small`, `division_emblem`, `faction_logo`, `building` |
+| Interface | `modifier_stat_icon`, `gui_texture`, `interface_skin` (the window skin, made as one set by `hoi4.image_reskin`) |
+| Animated sprites | `anim_blend_glow`, `anim_blend_keyframes`, `anim_scroll`, `anim_spin` |
+| Input for image-to-3D tools, not game art | `model_reference` |
+
+Not covered, because the engine draws them from other data or they are not flat pictures: mouse cursors, map arrows and other map overlays, terrain and map textures, and 3D models with their textures.
 
 ## Icons
 
