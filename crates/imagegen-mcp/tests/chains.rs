@@ -109,7 +109,7 @@ fn generate(h: &Harness, family: &str, asset: &str, png: &[u8], key: &str) -> St
         "family": family, "feature_slug": "iron_pact", "asset": asset, "brief": "a test subject", "provider": "openai", "quality": "low"
     }))
     .unwrap();
-    let follow = GroupFollowUp { approve: true, idempotency_key: Some(key.into()), approve_cost: false };
+    let follow = GroupFollowUp { approve: true, idempotency_key: Some(key.into()), approve_cost: false, batch: None };
     let out = h.engine.group_request(fam.group(), req, follow).unwrap();
     out["generation"]["candidates"][0]["candidate_id"].as_str().unwrap().to_string()
 }

@@ -47,6 +47,17 @@ pub enum Command {
     Plan(PlanArgs),
     /// Execute a plan (paid, one call per variant).
     Generate(GenerateArgs),
+    /// List the batches, show one batch's manifest, or apply its picks file (`.hoi4-imagegen/batches/<batch>.picks.json`) once.
+    Batch {
+        /// Batch name. Omit to list the batches.
+        name: Option<String>,
+        /// Apply the picks file the review page wrote, once.
+        #[arg(long)]
+        apply_picks: bool,
+        /// With --apply-picks: confirm regenerations above the per-call cost limit.
+        #[arg(long)]
+        approve_cost: bool,
+    },
     /// Run the deterministic checks on artifacts, files or folders.
     Validate(ValidateArgs),
     /// Install an approved artifact.
@@ -219,6 +230,9 @@ pub struct PlanArgs {
     /// Style pack to apply (`none` turns the project default off).
     #[arg(long)]
     pub style_pack: Option<String>,
+    /// File the asset under this batch (see `batch`).
+    #[arg(long)]
+    pub batch: Option<String>,
 }
 
 /// `generate` arguments.
@@ -233,6 +247,9 @@ pub struct GenerateArgs {
     /// Confirm a call above the per-call limit.
     #[arg(long)]
     pub approve_cost: bool,
+    /// File the asset under this batch (see `batch`).
+    #[arg(long)]
+    pub batch: Option<String>,
 }
 
 /// `validate` arguments.
@@ -383,6 +400,9 @@ pub fn dispatch(engine: &Engine, tool: &str, params: Value) -> Result<Value, Eng
         "hoi4.image_reskin" => engine.reskin(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_ledger" => engine.ledger_query(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_cancel" => engine.cancel(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_batch" => engine.batch(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_pick" => engine.pick(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_regenerate" => engine.regenerate(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_login" => engine.login(),
         other => Err(EngineError::invalid(format!("unknown tool '{other}'; the tools are {}", imagegen_mcp::server::TOOL_NAMES.join(", ")))),
     }
@@ -444,6 +464,7 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
                 "canvas": a.canvas.as_deref().map(parse_canvas).transpose()?,
                 "texture_kind": a.texture_kind,
                 "style_pack": a.style_pack,
+                "batch": a.batch,
             });
             let fam: imagegen_core::Family = a.family.parse().map_err(EngineError::from)?;
             let v = dispatch(engine, fam.group().tool_name(), params)?;
@@ -481,7 +502,11 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
             }
         },
         Command::Generate(a) => Ok((
-            dispatch(engine, "hoi4.image_generate", json!({"plan_id": a.plan_id, "idempotency_key": a.key, "approve_cost": a.approve_cost}))?,
+            dispatch(
+                engine,
+                "hoi4.image_generate",
+                json!({"plan_id": a.plan_id, "idempotency_key": a.key, "approve_cost": a.approve_cost, "batch": a.batch}),
+            )?,
             0,
             None,
         )),
@@ -494,6 +519,15 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
             let code = i32::from(v["status"] == json!("fail"));
             let text = validate_text(&v);
             Ok((v, code, Some(text)))
+        }
+        Command::Batch { name, apply_picks, approve_cost } => {
+            let v = dispatch(
+                engine,
+                "hoi4.image_batch",
+                json!({"batch": name, "apply_picks": apply_picks.then_some(true), "approve_cost": approve_cost.then_some(true)}),
+            )?;
+            let text = batch_text(&v);
+            Ok((v, 0, Some(text)))
         }
         Command::Install(a) => Ok((
             dispatch(engine, "hoi4.image_install", json!({"target": a.target, "approval_id": a.approval, "mode": a.mode, "on_exists": a.on_exists}))?,
@@ -913,6 +947,52 @@ fn audit_text(v: &Value) -> String {
         t.push_str(&format!("\nnote: {}", n.as_str().unwrap_or("")));
     }
     t
+}
+
+/// A readable summary of `batch`: the list, one manifest, or the result of applying a picks file.
+fn batch_text(v: &Value) -> String {
+    let mut s = String::new();
+    if let Some(list) = v["batches"].as_array() {
+        if list.is_empty() {
+            return "No batches yet. Pass a batch name to a generation call (plan --batch, generate --batch) to start one.".into();
+        }
+        for b in list {
+            s.push_str(&format!(
+                "{}: {} assets, {} picked, {} approved, {} installed{}\n",
+                b["batch"].as_str().unwrap_or("?"),
+                b["assets"],
+                b["picked"],
+                b["approved"],
+                b["installed"],
+                if b["picks_pending"] == json!(true) { " (picks file waiting)" } else { "" }
+            ));
+        }
+        return s.trim_end().to_string();
+    }
+    if v.get("applied_file").is_some() {
+        return format!(
+            "Applied {} entries, {} failed. The picks file is now {}.",
+            v["applied"].as_array().map_or(0, Vec::len),
+            v["failed"].as_array().map_or(0, Vec::len),
+            v["applied_file"].as_str().unwrap_or("?")
+        );
+    }
+    let m = &v["manifest"];
+    s.push_str(&format!("Batch {} ({})\n", m["batch"].as_str().unwrap_or("?"), v["manifest_path"].as_str().unwrap_or("?")));
+    for item in m["items"].as_array().into_iter().flatten() {
+        s.push_str(&format!(
+            "\n{} ({}, brief: {})\n",
+            item["asset_id"].as_str().unwrap_or("?"),
+            item["family"].as_str().unwrap_or("?"),
+            item["brief"].as_str().unwrap_or("")
+        ));
+        for c in item["candidates"].as_array().into_iter().flatten() {
+            let id = c["candidate_id"].as_str().unwrap_or("?");
+            let mark = if item["picked"].as_str() == Some(id) { "*" } else { " " };
+            s.push_str(&format!("  {mark} {id}  {}  {}\n", c["status"].as_str().unwrap_or("?"), c["png"].as_str().unwrap_or("")));
+        }
+    }
+    s.trim_end().to_string()
 }
 
 fn validate_text(v: &Value) -> String {

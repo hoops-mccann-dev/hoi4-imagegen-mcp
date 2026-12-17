@@ -31,6 +31,8 @@ pub struct GroupFollowUp {
     pub idempotency_key: Option<String>,
     /// Confirm a call above the per-call limit.
     pub approve_cost: bool,
+    /// Batch to file the asset under.
+    pub batch: Option<String>,
 }
 
 /// Schema functions of the `family` field: a string whose enum lists exactly the families of one group.
@@ -137,6 +139,10 @@ macro_rules! group_request {
             /// Confirm that a call costing more than the project's per-call limit is intended.
             #[serde(default)]
             pub approve_cost: Option<bool>,
+            /// Name of a batch to file the asset under (letters, digits, `_`, `-`, `.`; at most 64). The tool keeps
+            /// `.hoi4-imagegen/batches/<batch>.json` up to date for a review page. Read it with hoi4.image_batch.
+            #[serde(default)]
+            pub batch: Option<String>,
         }
 
         impl $name {
@@ -149,6 +155,7 @@ macro_rules! group_request {
                     approve: self.approve.unwrap_or(false),
                     idempotency_key: self.idempotency_key,
                     approve_cost: self.approve_cost.unwrap_or(false),
+                    batch: self.batch,
                 };
                 let req = PlanRequest {
                     family: self.family,
@@ -298,6 +305,9 @@ pub struct GenerateParams {
     /// Confirm that a call costing more than the project's per-call limit is intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// File the asset under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
 }
 
 /// `hoi4.image_edit`
@@ -326,6 +336,61 @@ pub struct EditParams {
     #[serde(default)]
     pub quality: Option<String>,
     /// Confirm a call above the per-call limit.
+    #[serde(default)]
+    pub approve_cost: Option<bool>,
+    /// File the asset under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
+}
+
+/// `hoi4.image_batch`
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchParams {
+    /// Batch name. Omit to list every batch.
+    #[serde(default)]
+    pub batch: Option<String>,
+    /// Apply the picks file the review page wrote (`.hoi4-imagegen/batches/<batch>.picks.json`) once: each entry becomes a
+    /// pick or a regeneration, a stale entry (its candidate is no longer in the manifest) refuses the whole file, and the
+    /// file is renamed to `<batch>.picks.applied-<timestamp>.json`. Needs `batch`.
+    #[serde(default)]
+    pub apply_picks: Option<bool>,
+    /// With `apply_picks`: confirm calls above the per-call cost limit for the regenerations.
+    #[serde(default)]
+    pub approve_cost: Option<bool>,
+}
+
+/// `hoi4.image_pick`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PickParams {
+    /// Batch name.
+    pub batch: String,
+    /// `feature.asset` in the batch.
+    pub asset_id: String,
+    /// The candidate (or its processed artifact) to pick.
+    pub candidate_id: String,
+    /// Who picked: a person's name or an agent's name. A review of the pick passes the same name as `reviewer`.
+    pub picker: String,
+    /// Why, in a few words.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// `hoi4.image_regenerate`
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegenerateParams {
+    /// The candidate (or its processed artifact) to replace. Its plan is made again.
+    pub candidate_id: String,
+    /// What was wrong and what to do differently (3 to 1000 characters). Added to the brief as a correction.
+    pub reason: String,
+    /// Your own key for this request. Repeating it returns the stored candidate instead of paying again.
+    pub idempotency_key: String,
+    /// Who or what asked for the new candidate (a name), recorded in the ledger.
+    #[serde(default)]
+    pub made_by: Option<String>,
+    /// Confirm that a call costing more than the project's per-call limit is intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
 }
@@ -600,6 +665,9 @@ pub struct SetParams {
     /// Confirm that calls above the project's per-call cost limit are intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// File every icon of the set under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
 }
 
 /// `hoi4.image_reskin`

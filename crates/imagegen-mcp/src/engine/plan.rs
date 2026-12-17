@@ -596,8 +596,14 @@ impl Engine {
                 RetryClass::Terminal,
             ));
         }
+        if let Some(b) = follow.batch.as_deref() {
+            super::batch::valid_batch_name(b)?;
+        }
         let plan = self.plan(req)?;
         let plan_json = serde_json::to_value(&plan).map_err(|e| EngineError::new("internal", e.to_string(), RetryClass::Terminal))?;
+        if let Some(b) = follow.batch.as_deref() {
+            self.batch_join(b, &plan)?;
+        }
         if !follow.approve {
             return Ok(json!({
                 "generated": false,
@@ -611,8 +617,12 @@ impl Engine {
             .clone()
             .filter(|k| !k.trim().is_empty())
             .ok_or_else(|| EngineError::invalid("approve = true needs an idempotency_key"))?;
-        let generation =
-            self.generate(GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: key, approve_cost: Some(follow.approve_cost) })?;
+        let generation = self.generate(GenerateParams {
+            plan_id: plan.plan_id.clone(),
+            idempotency_key: key,
+            approve_cost: Some(follow.approve_cost),
+            batch: follow.batch.clone(),
+        })?;
         Ok(json!({"generated": true, "plan_id": plan.plan_id, "plan": plan_json, "generation": generation}))
     }
 

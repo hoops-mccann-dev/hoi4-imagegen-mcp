@@ -283,6 +283,13 @@ impl Ledger {
         }
     }
 
+    /// Run `f` while holding the ledger lock, so no append happens meanwhile. For a file derived from the ledger
+    /// (the batch manifests) that must match one exact state of it.
+    pub fn with_lock<R>(&self, f: impl FnOnce() -> R) -> Result<R> {
+        let _guard = self.lock()?;
+        Ok(f())
+    }
+
     /// Append one event. Returns the stored entry.
     pub fn append(&self, kind: &str, asset_id: Option<&str>, artifact_id: Option<&str>, data: impl Serialize) -> Result<Entry> {
         let data = serde_json::to_value(data).map_err(|e| Error::Ledger(format!("cannot serialize event: {e}")))?;

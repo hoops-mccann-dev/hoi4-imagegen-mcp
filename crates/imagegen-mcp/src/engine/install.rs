@@ -155,7 +155,7 @@ impl Engine {
             script: Some(script.clone()),
             strip: None,
         };
-        if let Err(e) = self.ledger.append(kind::INSTALLED, Some(&artifact.asset_id), Some(&artifact.id), &record) {
+        if let Err(e) = self.record(kind::INSTALLED, Some(&artifact.asset_id), Some(&artifact.id), &record) {
             committed.rollback();
             return Err(EngineError::from(e));
         }

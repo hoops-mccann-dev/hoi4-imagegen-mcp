@@ -217,7 +217,7 @@ impl Engine {
         }
         let errors = findings.iter().filter(|f| f.level == Level::Error).count() as u32;
         let warnings = findings.iter().filter(|f| f.level == Level::Warning).count() as u32;
-        self.ledger.append(
+        self.record(
             kind::VALIDATED,
             Some(&artifact.asset_id),
             Some(&artifact.id),

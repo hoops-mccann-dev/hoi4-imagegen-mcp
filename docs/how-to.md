@@ -11,7 +11,8 @@ This is the short practical guide. The [reference](reference.md) has the full de
 * [3. Make a first image](#3-make-a-first-image)
 * [4. Fix problems](#4-fix-problems)
 * [5. Make a style pack for a mod with its own look](#5-make-a-style-pack-for-a-mod-with-its-own-look)
-* [6. Before you publish a mod](#6-before-you-publish-a-mod)
+* [6. Review a batch of pictures on a page](#6-review-a-batch-of-pictures-on-a-page)
+* [7. Before you publish a mod](#7-before-you-publish-a-mod)
 
 ## 1. Sign in (ChatGPT login)
 
@@ -291,7 +292,19 @@ Use this when the mod keeps its art in folders the command does not read, or whe
 
 4. **Check and use it** as in steps 5 and 6 of the quick way. Counters processed with 0.3.5 have recipe `kept_unit_art` v1: process their source candidate again to get the palette and the glow, since validation asks for v2.
 
-## 6. Before you publish a mod
+## 6. Review a batch of pictures on a page
+
+Give every call of one round the same `batch` name, for example `"batch": "gate_set"` on `hoi4.image_icon` (CLI: `hoi4-imagegen plan --batch gate_set ...` and `hoi4-imagegen generate --batch gate_set ...`). The tool keeps `.hoi4-imagegen/batches/gate_set.json` up to date after every step, with each candidate, its status and the vanilla references.
+
+1. Make two or three candidates per asset (call the group tool or `hoi4.image_generate` again with a new `idempotency_key`).
+2. Process, validate and preview the candidates as usual. Each step shows in the manifest.
+3. A review page shows each candidate beside its vanilla references and writes `gate_set.picks.json` with the picks and the regenerations. Apply it with `hoi4-imagegen batch gate_set --apply-picks`.
+4. A pick returns the next steps and approves nothing. Run the review for the picked candidate yourself, with a verdict of its own, then install it.
+5. For a candidate that is not right, `hoi4.image_regenerate` with a reason (`hoi4-imagegen call hoi4.image_regenerate '{"candidate_id": "...", "reason": "the banner is too pale", "idempotency_key": "..."}'`). The reason goes into the brief as a correction, and the manifest keeps it.
+
+`hoi4-imagegen batch` lists the batches, and `hoi4-imagegen batch gate_set` shows one. If a call is refused with `duplicate_in_flight`, the same request is still running: wait for it instead of paying twice.
+
+## 7. Before you publish a mod
 
 * Disclose that AI-generated art was used. The ledger has provider, model, date and prompt for every asset.
 * Do not make likenesses of real people without thinking about personal rights. Prefer stylised or fictional portraits. Portrait and advisor prompts ask for an invented person who resembles no real historical figure, because the ChatGPT backend refuses a brief it reads as a likeness, such as a nation's president in the 1930s.

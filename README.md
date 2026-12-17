@@ -103,7 +103,7 @@ The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn.
 
 ## Tools
 
-There are 23 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
+There are 26 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
 
 | Tool | What it does |
 |---|---|

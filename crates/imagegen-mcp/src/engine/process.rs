@@ -190,7 +190,7 @@ impl Engine {
             recipe: Some(RecipeRecord { id: recipe.id().to_string(), version: recipe.version(), finishers }),
             companions: companion_records,
         };
-        self.ledger.append(kind::PROCESSED, Some(&artifact.asset_id), Some(&id), &record)?;
+        self.record(kind::PROCESSED, Some(&artifact.asset_id), Some(&id), &record)?;
 
         let opts = Options { canvas: profile.canvas_overridden(artifact.canvas).then_some(artifact.canvas) };
         let quick = validate_image(&main, &profile, &profile.imagegen.checks, &opts);
@@ -373,7 +373,7 @@ impl Engine {
             note: Some(note),
             subfamily: None,
         };
-        self.ledger.append(kind::IMPORTED, Some(&aid), Some(&rec.candidate_id), &rec)?;
+        self.record(kind::IMPORTED, Some(&aid), Some(&rec.candidate_id), &rec)?;
         self.artifact(&rec.candidate_id)
     }
 
