@@ -59,11 +59,14 @@ const COUNTER_CHECKS: &[&str] = &["size", "alpha", "frames", "unit_material", "u
 const LINE_ART_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "fringe", "margin", "fill", "line_art", "checker", "style", "dds"];
 /// Technology pictures: a hint when the subject is too narrow for vanilla's side view (`GFX-TECH-VIEW`).
 const TECH_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "fringe", "margin", "fill", "side_view", "checker", "style", "dds"];
+/// Designer blueprints: white lines on transparency, so no fringe check, and vanilla's dense wheels and tracks are
+/// filled areas, so no line_art check.
+const BLUEPRINT_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "margin", "fill", "checker", "style", "dds"];
 const INTERFACE_CHECKS: &[&str] = &["size", "alpha", "style", "dds"];
 const SUPER_CHECKS: &[&str] = &["size", "checker", "opaque", "style", "dds"];
 /// Interface skin pieces: many are opaque plates (a window tile), so no alpha requirement; the 9-slice check runs on
 /// pieces with a border (see `reskin::nine_slice_findings`).
-const SKIN_CHECKS: &[&str] = &["size", "frames", "checker", "nine_slice", "dds"];
+const SKIN_CHECKS: &[&str] = &["size", "frames", "checker", "nine_slice", "style", "dds"];
 /// Model references are opaque PNG input for a 3D tool: a plain backdrop and a whole subject, and no DDS.
 const MODEL_CHECKS: &[&str] = &["size", "checker", "opaque", "plain_backdrop", "style"];
 const ANIM_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "margin", "frames", "animation", "checker", "style", "dds"];
@@ -393,6 +396,80 @@ const NEWS_RULES: &[&str] = &[
     "A black and white press photograph that fills the whole frame, composed for a wide {w}x{h} crop.",
     "Period newspaper look with natural grain.",
 ];
+/// Tank designer blueprints: the model gives a clean side-view shape, the blueprint recipe draws the lines.
+const DESIGNER_BLUEPRINT_RULES: &[&str] = &[
+    "The Hearts of Iron IV tank designer blueprint form: a clean technical line drawing of the whole armoured vehicle seen exactly from the side, facing right, as on an engineering drawing: its tracks, road wheels, hull, turret and main armament, the turret clearly above the hull and the tracks clearly below it.",
+    "Clear outlines and the main inner lines (panels, hatches, wheels, engine covers). No shading, no painted texture and no scene: the tool redraws it as vanilla's pale white lines on transparency, so only the outlines and the main inner lines matter. Readable at {w}x{h} pixels.",
+    "The whole vehicle is in the picture, nothing cut off, on real transparency or one plain flat colour.",
+    "Leave an empty margin around the drawing.",
+];
+/// Plane designer blueprints: the same line drawing of an airframe, centred.
+const AIRFRAME_BLUEPRINT_RULES: &[&str] = &[
+    "The Hearts of Iron IV plane designer blueprint form: a clean technical line drawing of the whole aircraft seen exactly from the side, facing right, as on an engineering drawing: its fuselage, wings, tail, canopy, landing gear and propeller or jet intakes.",
+    "Clear outlines and the main inner lines (panels, hatches, control surfaces, engine covers). No shading, no painted texture and no scene: the tool redraws it as vanilla's pale white lines on transparency, so only the outlines and the main inner lines matter. Readable at {w}x{h} pixels.",
+    "The whole aircraft is in the picture, nothing cut off, on real transparency or one plain flat colour.",
+    "Leave an empty margin around the drawing.",
+];
+/// Designer blueprint negatives: what keeps the redrawn lines clean and the view a side view.
+const DESIGNER_BLUEPRINT_NEGATIVE: &[&str] = &[
+    "text",
+    "letters, numbers or dimension labels",
+    "watermark or signature",
+    "a drawn checkerboard pattern",
+    "a frame or border",
+    "shading, gradients or painted texture",
+    "a three-quarter, front or perspective view",
+    "a scene, ground, sky, crew or people",
+    "a paper sheet or a grid",
+];
+/// Equipment module icons: a neutral metal render of the part, which the module_icon recipe recolours steel blue.
+const MODULE_ICON_RULES: &[&str] = &[
+    "The Hearts of Iron IV equipment module icon form: ONE piece of military equipment (a cannon, a turret, an engine, a radio set, an armour plate, a torpedo or a radar) as a small realistic metal render, seen from the side or three quarters, filling most of the {w}x{h} canvas.",
+    "Neutral grey metal with strong light and shadow and crisp edges: the tool recolours it in vanilla's cold steel blue, so only its shapes and its light and dark matter.",
+    "Only the part itself: no vehicle around it, no crew, no ground, no numerals and no badges.",
+    "Real transparent background: no backdrop, no frame, no plate.",
+];
+const MODULE_ICON_NEGATIVE: &[&str] = &[
+    "text",
+    "letters or numbers",
+    "watermark or signature",
+    "a drawn checkerboard pattern",
+    "a frame or border",
+    "a whole vehicle, crew or scene",
+    "bright or warm colours",
+];
+/// Ship hull top views: the hull from straight above; the hull_topview recipe fits it and adds vanilla's shadow.
+const HULL_TOPVIEW_RULES: &[&str] = &[
+    "The Hearts of Iron IV ship designer top view form: ONE warship hull seen from straight above, bow pointing to the right edge, long and narrow, filling the width of the picture, painted as a plan of the deck: naval grey or dark painted deck, deck planks, the bridge and superstructure, funnels and masts all seen from above.",
+    "No turrets, torpedo tubes, anti-air mounts, depth charge racks or aircraft on the deck: the designer lays each module on the hull as a separate piece, so the deck where they stand is bare.",
+    "Straight from above with no perspective and no tilt, in muted, weathered naval paint, readable at {w}x{h} pixels.",
+    "Real transparent background around the hull: no water, no wake, no shadow and no frame. The tool adds vanilla's drop shadow.",
+    "Leave a small empty margin around the hull.",
+];
+/// Ship module pieces: one mount seen from straight above, laid on the hull's centreline by the .gui.
+const SHIP_PIECE_RULES: &[&str] = &[
+    "The Hearts of Iron IV ship designer module piece form: ONE naval mount seen from straight above, its long axis pointing to the right edge like the hull it sits on: a turret with its barrels, a torpedo tube mount, an anti-air mount, a depth charge rack, a catapult or a radar set, as a small painted plan in muted naval greys.",
+    "Straight from above with no perspective, centred in the picture, readable when it is a few dozen pixels wide.",
+    "Only the mount itself: no hull, deck, water or shadow around it. Real transparent background.",
+];
+const SHIP_PIECE_NEGATIVE: &[&str] = &[
+    "text",
+    "letters or numbers",
+    "watermark or signature",
+    "a drawn checkerboard pattern",
+    "a frame or border",
+    "a hull, deck, water or a cast shadow",
+    "a side, three-quarter or perspective view",
+];
+const HULL_TOPVIEW_NEGATIVE: &[&str] = &[
+    "text",
+    "letters or numbers",
+    "watermark or signature",
+    "a drawn checkerboard pattern",
+    "a frame or border",
+    "water, waves, wake or a cast shadow",
+    "a side, three-quarter or perspective view",
+];
 const PICTURE_NEGATIVE: &[&str] = &["text, captions or headlines", "watermark or signature", "a frame or border"];
 /// The default backdrop rule of a model reference. [`crate::profile::Profile::with_backdrop`] swaps it for
 /// [`MODEL_TRANSPARENT_BACKDROP_RULE`].
@@ -591,7 +668,7 @@ const ACE_PORTRAIT_NEGATIVE: &[&str] = &[
 /// Loading screens. Measured on the vanilla `gfx/loadingscreens/load_*.dds` files (HOI4 1.20.1.0): opaque 1920x1440
 /// paintings of the war, with a 192x144 `_small` twin that the main menu's background list shows.
 const LOADING_SCREEN_RULES: &[&str] = &[
-    "The Hearts of Iron IV loading screen form: one wide, atmospheric painting of the war that fills the whole frame, composed for a {w}x{h} (4:3) picture, in the rich, slightly aged painterly style of the game's concept art, with a clear light and a clear subject.",
+    "The Hearts of Iron IV loading screen form: one wide, atmospheric painting of the period that fills the whole frame, composed for a {w}x{h} (4:3) picture, in the rich, slightly aged painterly style of the game's concept art, with a clear light and a clear subject.",
     "It is enlarged slightly after it is made, so paint soft, large forms and smooth tones: no hairlines, no fine mesh, no sharp text-like detail that would turn to mush.",
     "Edge to edge: no letterbox bars, no border, no frame, no logo and no interface.",
 ];
@@ -621,7 +698,7 @@ const TEXTICON_RULES: &[&str] = &[
 ];
 /// Equipment archetypes. Measured on the 22 vanilla `gfx/interface/archetypes` files (HOI4 1.20.1.0): 21 sizes, the most common 47x32 (2 files).
 const EQUIPMENT_ARCHETYPE_RULES: &[&str] = &[
-    "The Hearts of Iron IV equipment archetype form: ONE piece of equipment (a tank, a gun, an aircraft, a ship, a truck, a rifle) as a flat silhouette seen exactly from the side, painted in one copper-brown tone with soft light from above, a faint lighter edge along the top and a soft dark shadow. The shape alone tells what it is.",
+    "The Hearts of Iron IV equipment archetype form: ONE piece of equipment (a tank, an artillery piece, an aircraft, a ship, a truck, an infantry rifle) as a flat silhouette seen exactly from the side, painted in one copper-brown tone with soft light from above, a faint lighter edge along the top and a soft dark shadow. The shape alone tells what it is.",
     "Long and low, filling most of the {w}x{h} canvas with no perspective and no ground, no crew and no scene.",
     "Real transparent background.",
     "Leave a small empty margin around it.",
@@ -830,6 +907,16 @@ fn rows() -> Vec<Row> {
             ..base(Doctrine, [64, 64], &[[64, 64]], "gfx/interface/doctrines/{feature_slug}", "doctrine_", "interface/{feature_slug}_doctrines.gfx")
         },
         Row {
+            // vanilla's parts run to the right and bottom edges (median margins 7, 3, 0 and 0 px), and so does the
+            // tier numeral's shadow
+            margin: 0,
+            rules: MODULE_ICON_RULES,
+            negative: MODULE_ICON_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_equipment_designer.gfx", "GFX_EMI_{asset}", &[])),
+            note: "The equipment designer's module icon. The engine looks it up as GFX_EMI_<module key>, then GFX_EMI_<module gfx>, so the asset name is the module key in common/units/equipment/modules. Tank and plane modules are 56x42 (139 files), ship modules 76x42 (135 files, registered as GFX_SMI_ in vanilla, though GFX_EMI_ is the documented name); 70x43 (57 files) is accepted too, so a plan may pass any of the three as its canvas. Vanilla draws every part as one cold steel-blue metal render: an opaque pixel's colour is a fixed function of its luminance (blue minus red about 44 through the middle tones), and the module_icon recipe's steel_tint step recolours any fitted part on that ramp after stretching its luminance to vanilla's 5th, 50th and 95th percentile (5, 94, 210). 94 of vanilla's 331 module icons carry an orange tier numeral, the technology numeral's glyphs in a warmer ramp: pass overlay {\"tier\": n} to process and the module_icon recipe stamps it where vanilla does (left at x 37, top 26 on a 56x42 icon, right at x 72 on 76x42, right at x 66, top 27 on 70x43). Vanilla's other badges, an engine's fuel letter and a turret's small crew marks, are drawn by the model if the brief asks for them.",
+            ..base(EquipmentModuleIcon, [56, 42], &[[56, 42], [76, 42], [70, 43]], "gfx/interface/equipmentdesigner/{feature_slug}/modules", "module_", "interface/{feature_slug}_equipment_designer.gfx")
+        },
+        Row {
             background: Background::Transparent,
             margin: 1,
             checks: ICON_CHECKS,
@@ -923,6 +1010,46 @@ fn rows() -> Vec<Row> {
             negative: ACHIEVEMENT_NEGATIVE,
             note: "Achievements are not registered in any .gfx: the engine loads gfx/achievements/<key>.dds plus the _grey and _not_eligible variants by name, so there is no feature folder. The model draws one transparent subject layer; the tool fits it to 64x64, derives the grey state (grayscale), the not-eligible state (grey with the red cross) and puts the kit's template backgrounds beneath all three. Installed art has alpha 254 or 255 because the templates do.",
             ..base(Achievement, [64, 64], &[[64, 64]], "gfx/achievements", "", "")
+        },
+        Row {
+            background: Background::Transparent,
+            margin: 2,
+            checks: BLUEPRINT_CHECKS,
+            rules: DESIGNER_BLUEPRINT_RULES,
+            negative: DESIGNER_BLUEPRINT_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_equipment_designer.gfx", "GFX_TC_{asset}", &[])),
+            note: "The line drawing behind the module slots of the tank designer (GFX_TC_*, all 81 vanilla tank blueprints are 508x248). A .gui window named equipment_designer_<equipment type or archetype> shows it through its iconType equipment_image_overlay, so the asset name is the chassis key (light_tank_chassis gives GFX_TC_light_tank_chassis, as vanilla names it). Every visible pixel is pure white and the alpha makes the lines pale (median 160), with lines about 3.5 px wide. The blueprint recipe redraws any generated image that way, stands it on vanilla's ground line (its lowest line at row 210) and draws it as densely as vanilla's tanks (summed alpha 8 percent of the canvas). From the same drawing it derives the three slot highlights vanilla draws per chassis: GFX_TM_<chassis>_turret_type_slot, _main_armament_slot and _suspension_type_slot, flat blue-violet (149, 157, 240) silhouettes at alpha 128 of the turret, the gun and the running gear, so they line up with the blueprint by construction. The armour and engine highlights are vanilla's generic ones (GFX_TM_tank_armor and GFX_TM_tank_engine, used by all 252 slot windows) plus a short pointer line that is the same on every vanilla chassis, so a new chassis names vanilla's.",
+            ..base(TankBlueprint, [508, 248], &[[508, 248]], "gfx/interface/equipmentdesigner/{feature_slug}/blueprints", "blueprint_", "interface/{feature_slug}_equipment_designer.gfx")
+        },
+        Row {
+            background: Background::Transparent,
+            margin: 2,
+            checks: BLUEPRINT_CHECKS,
+            rules: AIRFRAME_BLUEPRINT_RULES,
+            negative: DESIGNER_BLUEPRINT_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_equipment_designer.gfx", "GFX_TC_{asset}", &[])),
+            note: "The line drawing of the plane designer (GFX_TC_*, all 290 vanilla airframe blueprints are 508x248). A .gui window named equipment_designer_<airframe type> shows it through its iconType equipment_image_overlay (interface/equipmentdesigner/planes/plane_blueprints_generic.gui), so the asset name is the airframe type key. Every visible pixel is pure white, alpha median 138, lines about 2.8 px wide. The blueprint recipe redraws any generated image that way, centred in a box of 84 by 58 percent of the canvas and as sparsely as vanilla's planes (summed alpha 4.5 percent). Vanilla's plane windows have no slot highlights, so none are made.",
+            ..base(AirframeBlueprint, [508, 248], &[[508, 248]], "gfx/interface/equipmentdesigner/{feature_slug}/airframes", "blueprint_", "interface/{feature_slug}_equipment_designer.gfx")
+        },
+        Row {
+            background: Background::Transparent,
+            margin: 2,
+            checks: ICON_CHECKS,
+            rules: HULL_TOPVIEW_RULES,
+            negative: HULL_TOPVIEW_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_equipment_designer.gfx", "GFX_SD_tv_{asset}", &[])),
+            note: "LOW CONFIDENCE. The ship designer's hull picture (GFX_SD_tv_*, the 6 vanilla ones are 508x248): a .gui window named equipment_designer_<hull archetype> shows it through its iconType equipment_image, and the module pieces are drawn over it at x positions the .gui sets. Vanilla's hulls have a bare deck where the pieces go. The hull is fitted into vanilla's box (90 by 30 percent of the canvas), its centreline on row 121 like vanilla's surface hulls and the ship_module_piece family's mounts, and the hull_topview recipe lays vanilla's pure black drop shadow under it (alpha about 135, offset 3 px right and 7 px down). Only six vanilla files exist, so the box and shadow rest on few samples.",
+            ..base(ShipHullTopview, [508, 248], &[[508, 248]], "gfx/interface/equipmentdesigner/{feature_slug}/topviews", "topview_", "interface/{feature_slug}_equipment_designer.gfx")
+        },
+        Row {
+            background: Background::Transparent,
+            margin: 2,
+            checks: ICON_CHECKS,
+            rules: SHIP_PIECE_RULES,
+            negative: SHIP_PIECE_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_equipment_designer.gfx", "GFX_SM_{asset}", &[])),
+            note: "One module piece of the ship designer (GFX_SM_*, 86 vanilla pieces): a mount seen from above on a transparent picture 248 px tall and as wide as the mount (12 to 137 px, 21 the most common), so the plan takes the width in canvas and the height must be 248. A .gui module window places it over the hull top view at its own x position with y 0, and vanilla uses one piece at several places (light_hull_fixed_light_battery at x 170, 360 and 385). The mount is fitted 2 px inside the sides and centred on row 121, the hull centreline of vanilla's pieces and of the ship_hull_topview family. The tool derives the @highlight sprite vanilla shows when the slot is pointed at: the mount's silhouette grown by 2 px in cyan (66, 171, 177) at alpha 221.",
+            ..base(ShipModulePiece, [0, 0], &[], "gfx/interface/equipmentdesigner/{feature_slug}/pieces", "", "interface/{feature_slug}_equipment_designer.gfx")
         },
         // ---- portrait group
         Row {
@@ -1313,6 +1440,12 @@ mod tests {
             let Some(id) = m::entries_of(f).first() else { continue };
             let s = strip(&p);
             let (dom, dom_n) = meas.dominant(id).unwrap();
+            // a ship module piece takes its width from the plan (vanilla's are 12 to 137 px wide), and its height is
+            // the one every vanilla piece has, which the plan requires
+            if f == Family::ShipModulePiece {
+                assert_eq!((p.canvas, dom[1]), ([0, 0], 248), "{f}");
+                continue;
+            }
             if NOT_DOMINANT.contains(&f) {
                 let n = meas.count_at(id, s).unwrap_or_else(|| panic!("{f}: {}x{} is not among the measured sizes of {id}", s[0], s[1]));
                 if f == Family::Medal {
@@ -1657,7 +1790,16 @@ mod tests {
         let small: Vec<Family> = set.values().filter(|p| super::is_small_icon(p.family, p.canvas)).map(|p| p.family).collect();
         assert_eq!(
             small,
-            vec![Family::Decision, Family::DecisionCategoryIcon, Family::StateModifier, Family::Raid, Family::CommanderTrait, Family::PersonalTrait]
+            vec![
+                Family::Decision,
+                Family::DecisionCategoryIcon,
+                Family::StateModifier,
+                Family::Raid,
+                Family::CommanderTrait,
+                Family::PersonalTrait,
+                Family::GameRuleIcon,
+                Family::Texticon
+            ]
         );
         for (f, p) in &set {
             let rules = p.imagegen.prompt.rules.join(" ");

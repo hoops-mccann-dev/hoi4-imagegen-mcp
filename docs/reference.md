@@ -67,7 +67,7 @@ That is 26 tools.
 
 ### Batches
 
-Every generation call (the seven group tools, `hoi4.image_generate`, `hoi4.image_edit` and `hoi4.image_set`) takes an optional `batch` name: letters, digits, `_`, `-` and `.`, at most 64, not starting with a dot. The assets made under that name are filed in a manifest, `.hoi4-imagegen/batches/<batch>.json`, which a review page can show beside the vanilla references. The ledger stays the source of truth. The manifest is rebuilt from it, under the ledger lock and replaced atomically, after every event of an asset in the batch (generated, edited, processed, validated, previewed, reviewed, installed, picked, regenerated). Deleting it loses nothing. `hoi4.image_batch {batch}` (CLI: `hoi4-imagegen batch <batch> --json`) writes it again and returns it. Without a name it lists the batches.
+Every generation call (the seven group tools, `hoi4.image_generate`, `hoi4.image_edit`, `hoi4.image_set` and `hoi4.image_reskin`) takes an optional `batch` name: letters, digits, `_`, `-` and `.`, at most 64, not starting with a dot. The assets made under that name are filed in a manifest, `.hoi4-imagegen/batches/<batch>.json`, which a review page can show beside the vanilla references. The ledger stays the source of truth. The manifest is rebuilt from it, under the ledger lock and replaced atomically, after every event of an asset in the batch (generated, edited, processed, validated, previewed, reviewed, installed, picked, regenerated). Deleting it loses nothing. `hoi4.image_batch {batch}` (CLI: `hoi4-imagegen batch <batch> --json`) writes it again and returns it. Without a name it lists the batches.
 
 ```json
 {
@@ -152,12 +152,12 @@ Each row of the reply has the piece, `installs_at` (vanilla's own texture path),
 
 ## Families
 
-There are 52 families in seven groups. The group names the tool that plans them.
+There are 57 families in seven groups. The group names the tool that plans them.
 
 | Tool | Families |
 |---|---|
-| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, game_rule_icon, ideology_icon, texticon |
-| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, loading_screen, equipment_archetype |
+| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, game_rule_icon, ideology_icon, texticon, equipment_module_icon |
+| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, loading_screen, equipment_archetype, tank_blueprint, airframe_blueprint, ship_hull_topview, ship_module_piece |
 | `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card, ace_portrait |
 | `hoi4.image_flag` | flag |
 | `hoi4.image_unit` | counter_large, counter_small, division_emblem, building, faction_logo, agency_logo |
@@ -222,6 +222,10 @@ A chain is the caller's optional pre-steps followed by the family's mandatory fi
 | `unit_counter` | `counter_large`, `counter_small` | `unit_glyph`: the silhouette in vanilla's green (or the on-map grey) material, then `nato_frame`: the NATO box as frame 2. The on-map counter also gets its text icon | one DDS, or two |
 | `division_symbol` | `division_emblem` | `unit_glyph` in vanilla's green material, and the 30x12 small symbol | two DDS |
 | `skin_piece` | `interface_skin` | a plate on transparency trimmed to its outline and stretched to the piece's vanilla frame (`trim_to_subject`, `resize`), an opaque picture cropped from the middle (`cover_resize`), and for a two-frame piece `state_frames`: the second state at vanilla's measured brightness | one DDS over vanilla's own texture path |
+| `blueprint` | `tank_blueprint`, `airframe_blueprint` | `blueprint`: the vehicle redrawn as vanilla's pure white lines about 3 px wide, its density brought to vanilla's for a tank or a plane. A tank is moved so its lowest line is row 210, vanilla's ground line, and an airframe is centred. A tank blueprint also gets its turret, gun and suspension highlights, flat (149, 157, 240) at alpha 128, made from the drawing's filled outline | one DDS, and three highlight DDS for a tank |
+| `module_icon` | `equipment_module_icon` | trim, fit, then `steel_tint`: the luminance stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel set to vanilla's steel-blue colour for its luminance. With `overlay`, `module_numeral` then stamps vanilla's orange tier numeral where vanilla's module icons carry it | one DDS |
+| `hull_topview` | `ship_hull_topview` | trim, fit into vanilla's box (0.90 by 0.30 of the canvas), `centreline` (the hull's middle on row 121), then `hull_shadow`: a black drop shadow 3 px right and 7 px down at alpha 135 | one DDS |
+| `module_piece` | `ship_module_piece` | trim, fit into the strip less 2 px on each side, `centreline` (the mount's middle on row 121, the hull's centreline), and the `@highlight` twin: the mount grown by 2 px in cyan (66, 171, 177) at alpha 221 | two DDS |
 
 A style pack's `crisp` switch keeps the recipe and swaps each Lanczos3 fit for an area-filter fit (`area_fit`, `area_cover`), with no defringe.
 
@@ -694,11 +698,11 @@ The releases are on GitHub: <https://github.com/klimPaskov/hoi4-imagegen-mcp/rel
 
 | Platform | Archive |
 |---|---|
-| Windows x64 | `hoi4-imagegen-v0.4.8-x86_64-pc-windows-msvc.zip` |
-| macOS arm64 | `hoi4-imagegen-v0.4.8-aarch64-apple-darwin.tar.gz` |
-| macOS x64 | `hoi4-imagegen-v0.4.8-x86_64-apple-darwin.tar.gz` |
-| Linux x64 | `hoi4-imagegen-v0.4.8-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux arm64 | `hoi4-imagegen-v0.4.8-aarch64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `hoi4-imagegen-v0.4.9-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `hoi4-imagegen-v0.4.9-aarch64-apple-darwin.tar.gz` |
+| macOS x64 | `hoi4-imagegen-v0.4.9-x86_64-apple-darwin.tar.gz` |
+| Linux x64 | `hoi4-imagegen-v0.4.9-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux arm64 | `hoi4-imagegen-v0.4.9-aarch64-unknown-linux-gnu.tar.gz` |
 
 Each archive holds both programs, `LICENSE`, `NOTICE`, `README.md` and `UPSTREAM.md`. The release also has a `SHA256SUMS` file. The binaries are **unsigned**, so Windows SmartScreen and macOS Gatekeeper may warn. The archives and `SHA256SUMS` carry GitHub build attestations. To check a download:
 

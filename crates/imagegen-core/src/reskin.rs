@@ -479,9 +479,12 @@ pub fn nine_slice(img: &Rgba, border: [u32; 2]) -> NineSlice {
     let [bx, by] = border;
     let (cx0, cx1) = if bx > 0 && w > 2 * bx { (bx, w - bx) } else { (0, w) };
     let (cy0, cy1) = if by > 0 && h > 2 * by { (by, h - by) } else { (0, h) };
+    // the middle's colour is taken from the central half of the middle, so a frame band that reaches past the border
+    // into the middle cannot become the colour the band is measured against
+    let (qx, qy) = ((cx1 - cx0) / 4, (cy1 - cy0) / 4);
     let mut middle: Vec<[f64; 4]> = Vec::new();
-    for y in cy0..cy1 {
-        for x in cx0..cx1 {
+    for y in cy0 + qy..cy1 - qy {
+        for x in cx0 + qx..cx1 - qx {
             middle.push(pm(img.px(x, y)));
         }
     }
@@ -501,22 +504,23 @@ pub fn nine_slice(img: &Rgba, border: [u32; 2]) -> NineSlice {
     }
     let grain = if n > 0.0 { grain / n } else { 0.0 };
     let threshold = BAND_CONTRAST.max(4.0 * grain);
-    // the profile across the width (each column averaged over the middle rows) and down the height
+    // the profile across the width (each column averaged over the central rows) and down the height
+    let (ry0, ry1, rx0, rx1) = (cy0 + qy, cy1 - qy, cx0 + qx, cx1 - qx);
     let col = |x: u32| {
         let mut s = [0.0; 4];
-        for y in cy0..cy1 {
+        for y in ry0..ry1 {
             let p = pm(img.px(x, y));
             (0..4).for_each(|i| s[i] += p[i]);
         }
-        s.map(|v| v / f64::from((cy1 - cy0).max(1)))
+        s.map(|v| v / f64::from((ry1 - ry0).max(1)))
     };
     let row = |y: u32| {
         let mut s = [0.0; 4];
-        for x in cx0..cx1 {
+        for x in rx0..rx1 {
             let p = pm(img.px(x, y));
             (0..4).for_each(|i| s[i] += p[i]);
         }
-        s.map(|v| v / f64::from((cx1 - cx0).max(1)))
+        s.map(|v| v / f64::from((rx1 - rx0).max(1)))
     };
     let reach = |n: u32, at: &dyn Fn(u32) -> [f64; 4], from_end: bool| -> u32 {
         (0..n / 2).filter(|&i| diff(at(if from_end { n - 1 - i } else { i }), centre) > threshold).map(|i| i + 1).max().unwrap_or(0)

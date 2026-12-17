@@ -1,0 +1,40 @@
+# Changelog
+
+Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
+
+## 1.0.0 (unreleased)
+
+- New families: `ace_portrait`, `loading_screen`, `game_rule_icon`, `ideology_icon`, `texticon` and `equipment_archetype`, each measured on vanilla.
+- Interface reskin: `hoi4.image_reskin` plans the game's window skin as one set of 25 `interface_skin` pieces at vanilla's sizes, and checks a made set for 9-slice borders and palette.
+- Batches for a review page: every generation call takes a `batch` name. `hoi4.image_batch`, `hoi4.image_pick` and `hoi4.image_regenerate` read the manifest, record a pick and make a candidate again with a stated reason. An identical request is refused while the same one still runs (`duplicate_in_flight`).
+- Review rules: the agent that made a picture cannot approve it (`review_not_independent`), and a style drift finding blocks an approval unless an override gives a reason (`review_style_drift`).
+- Medal strips: medals install as vanilla's frame strips with their large twin (issue 35).
+- `chroma_key` can also key enclosed key-colour regions, for hollow frames (issue 36).
+- For HOI4 Agentic Setup: `hoi4-imagegen status --json` reports the sign-in, pacing and any fallback, and `hoi4-imagegen fallback end --json` ends a rate-limit hold.
+- 26 tools in all.
+
+## 0.4.9 (2026-12-10)
+
+- After a rate limit the route waits for the server's own retry time.
+- A used-up plan window is told apart from a short rate limit.
+- `end-rate-limit` ends a rate-limit hold by hand.
+
+## 0.4.8 (2026-11-23)
+
+- After a server sign-out, the MCP server opens the sign-in page once and waits up to an hour.
+
+## 0.4.7 (2026-11-23)
+
+- Ledger lock fix for mixed versions, ledger repair, and new concurrency rules.
+
+## 0.4.6 (2026-11-23)
+
+- Technology import canvas, raid `keep_colours`, and a vignette on a square import.
+
+## 0.4.5 (2026-11-23)
+
+- The ledger lock works with 0.3.x and 0.4.4 servers.
+
+## 0.4.4 (2026-11-23)
+
+- Exact float reads in the ledger (a false chain break), an operating-system append lock, and a refusal of a broken ledger tail.
