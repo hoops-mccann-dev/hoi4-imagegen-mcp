@@ -251,8 +251,15 @@ impl Engine {
         let quality = req.quality.clone().or_else(|| self.config.provider(&provider_id).quality);
         let transparent = req.transparent.unwrap_or(profile.source_transparent());
         // what the model is asked for: the canvas, or a different shape when the recipe needs one (a tall portrait for the advisor card)
-        // a canvas wider than the models' 3:1 limit (the 285x56 technology picture) is drawn at 3:1 and fitted by the chain
-        let too_wide = (canvas[0] > 3 * canvas[1]).then_some([3 * canvas[1], canvas[1]]);
+        // a canvas wider or taller than the models' 3:1 limit (the 285x56 technology picture, the 18x156 scrollbar) is drawn
+        // at 3:1 and fitted by the chain
+        let too_wide = if canvas[0] > 3 * canvas[1] {
+            Some([3 * canvas[1], canvas[1]])
+        } else if canvas[1] > 3 * canvas[0] {
+            Some([canvas[0], 3 * canvas[0]])
+        } else {
+            None
+        };
         let source_canvas = profile.imagegen.source_canvas.or(too_wide).filter(|c| *c != canvas);
         let ask = source_canvas.unwrap_or(canvas);
         // finishing that needs the mod's templates is refused now, before anything is spent

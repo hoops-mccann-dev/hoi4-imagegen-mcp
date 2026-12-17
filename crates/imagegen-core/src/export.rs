@@ -657,8 +657,11 @@ mod tests {
             let files = final_files(&prof, canvas, "iron_pact", asset).unwrap();
             let Some((_, entries)) = sprite_entries(&prof, "iron_pact", asset, &files, number).unwrap() else { continue };
             for e in &entries {
-                // vanilla: 201 of 201 text icons and 2,930 of 2,930 focus shines have the line, no other kind reaches 2%
-                let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_") || e.name.ends_with("_shine");
+                // vanilla: 201 of 201 unit text icons, 455 of 456 sprites in gfx/texticons and 2,930 of 2,930 focus shines
+                // have the line, no other kind reaches 2%
+                let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_")
+                    || e.name.ends_with("_shine")
+                    || f == Family::Texticon;
                 assert_eq!(
                     e.text.contains("legacy_lazy_load = no"),
                     want,

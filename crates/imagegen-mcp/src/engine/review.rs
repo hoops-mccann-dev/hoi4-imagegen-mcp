@@ -134,9 +134,10 @@ impl Engine {
                     ));
                 }
             }
-            // a picture far from its family's style needs a reason, like a vanilla mismatch
+            // a picture far from its family's style needs a reason, like a vanilla mismatch. A failed vanilla check says
+            // more, so it is left to that refusal below
             let drift = latest_validation.as_ref().and_then(|v| v.findings.iter().find(|f| f.code == "GFX-STYLE-DRIFT"));
-            if let (Some(d), false) = (drift, override_on) {
+            if let (Some(d), false, false) = (drift, override_on, vanilla_status == "fail") {
                 return Err(EngineError::refused(
                     "review_style_drift",
                     format!(
