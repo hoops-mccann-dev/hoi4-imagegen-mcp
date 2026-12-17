@@ -177,6 +177,10 @@ impl Engine {
                 imagegen_core::audit::TraceGuard::Skipped(why) => json!(format!("skipped: {why}")),
             },
             "record_path": record_path,
+            // an interface skin piece is written over vanilla's texture: these vanilla sprites now draw it
+            "overrides": imagegen_core::reskin::piece(&artifact.asset)
+                .filter(|_| artifact.family == imagegen_core::Family::InterfaceSkin)
+                .map(|pc| json!({"texture": pc.texture, "sprites": pc.sprites, "frames": pc.frames, "border": pc.border})),
             "next": "Wire the art where the game uses it as the script field says (the handoff note has it and the snippet), then verify in game. In-game behaviour is user-operated evidence this tool cannot produce."
         }))
     }

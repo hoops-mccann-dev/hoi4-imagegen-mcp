@@ -113,8 +113,9 @@ impl Engine {
     }
 
     /// The effective profile of a family with a pack applied. The pack must still have an entry for the family.
-    pub(crate) fn profile_with_pack(&self, family: Family, pack_name: Option<&str>) -> EResult<Profile> {
-        let base = self.family_profile(family)?.clone();
+    pub(crate) fn profile_with_pack(&self, family: Family, asset: &str, pack_name: Option<&str>) -> EResult<Profile> {
+        // an interface skin piece takes its canvas, frames and folder from the piece its asset name is
+        let base = imagegen_core::reskin::piece_profile(self.family_profile(family)?.clone(), asset)?;
         let Some(name) = pack_name else { return Ok(base) };
         let p = pack::load(&self.fs, name)?;
         let entry = p.families.get(&family).ok_or_else(|| {

@@ -39,6 +39,8 @@ impl Engine {
             .for_family(req.family)
             .ok_or_else(|| EngineError::new("not_found", format!("no profile for {}", req.family), RetryClass::Terminal))?
             .clone();
+        // an interface skin piece takes its canvas, frames and folder from the piece its asset name is
+        let base_profile = imagegen_core::reskin::piece_profile(base_profile, &req.asset)?;
         // the style pack: the named one, else the project default. Its entry for the family (narrowed to the texture
         // kind) sets the canvas, the processing switches, the references, the look line and the form override; a
         // family it does not cover keeps the normal tiers

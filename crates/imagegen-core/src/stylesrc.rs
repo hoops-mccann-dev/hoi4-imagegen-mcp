@@ -430,7 +430,7 @@ pub fn shelf_folder(f: Family) -> Option<&'static str> {
         FactionLogo => "icons/factions",
         ModifierStatIcon => "icons/modifiers",
         SuperEvent => "event_art/super_event",
-        GuiTexture | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => return None,
+        GuiTexture | InterfaceSkin | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => return None,
     })
 }
 
@@ -510,7 +510,7 @@ fn texture_dirs(f: Family, gui_kind: Option<GuiTextureKind>) -> Vec<Dir> {
         Building => vec![dir("gfx/interface/buildings", true)],
         FactionLogo => vec![dir("gfx/interface/factions/faction_logos", true).not_end(&["_miniature"])],
         ModifierStatIcon => vec![dir("gfx/interface/modifiers", true).pre(&["modifier_"])],
-        SuperEvent | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => vec![],
+        InterfaceSkin | SuperEvent | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => vec![],
     }
 }
 
@@ -1375,7 +1375,8 @@ spriteTypes = {
         for f in Family::ALL {
             // animated strips have no reference shelf: their style is the interface element they sit on. A model
             // reference is not game art and takes only the caller's anchors
-            let none = matches!(f, Family::GuiTexture | Family::ModelReference) || f.group() == crate::family::Group::Animation;
+            let none =
+                matches!(f, Family::GuiTexture | Family::InterfaceSkin | Family::ModelReference) || f.group() == crate::family::Group::Animation;
             assert_eq!(shelf_folder(*f).is_none(), none, "{f}");
         }
         assert_eq!(shelf_folder(Family::Focus), Some("icons/national_focus"));

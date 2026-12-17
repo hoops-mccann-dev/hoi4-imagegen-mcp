@@ -589,6 +589,8 @@ mod tests {
             }
             ModifierStatIcon => ("army_speed", None, one("GFX_MODIFIER_ARMY_SPEED", "gfx/interface/modifiers/iron_pact/modifier_army_speed.dds")),
             GuiTexture => ("panel", None, one("GFX_gui_panel", "gfx/interface/iron_pact/gui_panel.dds")),
+            // written over vanilla's texture, which vanilla's own sprite already draws: no sprite is registered
+            InterfaceSkin => ("tiled_window", None, one("", "gfx/interface/tiles/tiled_window.dds")),
             SuperEvent => ("victory", None, one("GFX_super_event_victory", "gfx/super_events/iron_pact/super_event_victory.dds")),
             // not game art: no sprite, and install refuses it (the file list is what a final file would be named)
             ModelReference => ("knight", None, one("", "docs/assets/iron_pact/model_reference/model_reference_knight.dds")),
@@ -602,7 +604,7 @@ mod tests {
     #[test]
     fn every_family_registers_the_vanilla_name_frames_and_path() {
         for f in Family::ALL.iter().copied() {
-            let prof = p(f);
+            let prof = crate::reskin::piece_profile(p(f), expected(f).0).unwrap();
             let canvas = if prof.needs_mod_canvas() { [64, 64] } else { prof.canvas };
             let (asset, number, want) = expected(f);
             let files = final_files(&prof, canvas, "iron_pact", asset).unwrap();
@@ -649,7 +651,7 @@ mod tests {
     #[test]
     fn legacy_lazy_load_is_written_where_vanilla_uses_it_and_nowhere_else() {
         for f in Family::ALL.iter().copied() {
-            let prof = p(f);
+            let prof = crate::reskin::piece_profile(p(f), expected(f).0).unwrap();
             let canvas = if prof.needs_mod_canvas() { [64, 64] } else { prof.canvas };
             let (asset, number, _) = expected(f);
             let files = final_files(&prof, canvas, "iron_pact", asset).unwrap();

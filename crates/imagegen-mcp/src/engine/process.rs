@@ -233,7 +233,7 @@ impl Engine {
         export::validate_asset_name(spec.family, &spec.asset)?;
         naming::validate_snake("feature slug", &spec.feature_slug)?;
         // the style pack's canvas and processing switches apply to imported art as to generated art
-        let base = self.family_profile(spec.family)?.clone();
+        let base = imagegen_core::reskin::piece_profile(self.family_profile(spec.family)?.clone(), &spec.asset)?;
         let profile = match self.choose_pack(spec.style_pack.as_deref())? {
             Some(c) => match c.pack.families.get(&spec.family) {
                 Some(e) => imagegen_core::pack::apply_profile(&base, &c.pack.name, e),

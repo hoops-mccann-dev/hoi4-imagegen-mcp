@@ -29,6 +29,7 @@ pub mod pack;
 pub mod plan;
 pub mod preview;
 pub mod process;
+pub mod reskin;
 pub mod review;
 pub mod set;
 pub mod validate;
@@ -246,7 +247,7 @@ impl Engine {
     /// The profile of an artifact: always its own family's, never a caller's choice, with the style pack it was
     /// planned with applied again (its canvas, processing switches and checks).
     pub(crate) fn profile_of(&self, a: &Artifact) -> EResult<Profile> {
-        Ok(self.profile_with_pack(a.family, a.profile.style_pack.as_deref())?.with_backdrop_opt(a.profile.backdrop)?)
+        Ok(self.profile_with_pack(a.family, &a.asset, a.profile.style_pack.as_deref())?.with_backdrop_opt(a.profile.backdrop)?)
     }
 
     /// What the install gate expects of the records of an artifact with this effective profile.

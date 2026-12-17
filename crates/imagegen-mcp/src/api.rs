@@ -602,6 +602,48 @@ pub struct SetParams {
     pub approve_cost: Option<bool>,
 }
 
+/// `hoi4.image_reskin`
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReskinParams {
+    /// The shared style of the whole skin, one or two sentences (materials, palette, line weight), for example "dark walnut plates with a thin brass line and small brass rivets". Every piece's brief starts with it. Needed to plan.
+    #[serde(default)]
+    pub style_brief: Option<String>,
+    /// Piece ids to plan (default: every piece). `hoi4.image_reskin` without a style_brief lists them.
+    #[serde(default)]
+    pub pieces: Option<Vec<String>>,
+    /// Feature folder that groups the set in the ledger (default `reskin`). The files install at vanilla's own paths.
+    #[serde(default)]
+    pub feature_slug: Option<String>,
+    /// The style anchor every piece sends (for example the set's first approved window tile), for one shared look.
+    #[serde(default)]
+    pub references: Option<Vec<ReferenceInput>>,
+    /// Style pack every piece uses.
+    #[serde(default)]
+    pub style_pack: Option<String>,
+    /// Provider for every piece.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// Model for every piece.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Quality for every piece.
+    #[serde(default)]
+    pub quality: Option<String>,
+    /// Generate every planned piece (one paid call each). Needs `idempotency_key`.
+    #[serde(default)]
+    pub generate: Option<bool>,
+    /// Key prefix: each piece is generated under `<idempotency_key>-<piece>`, so a rerun repeats nothing that finished.
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
+    /// Confirm that calls above the project's per-call cost limit are intended.
+    #[serde(default)]
+    pub approve_cost: Option<bool>,
+    /// Check a made set instead of planning: processed `interface_skin` artifact ids. Each is checked as a 9-slice piece where vanilla draws it so, and against the set's palette (the anchor's, from `references`, or the set's median).
+    #[serde(default)]
+    pub check: Option<Vec<String>>,
+}
+
 /// `hoi4.image_audit`
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

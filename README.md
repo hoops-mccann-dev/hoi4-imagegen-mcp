@@ -103,7 +103,7 @@ The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn.
 
 ## Tools
 
-There are 22 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
+There are 23 tools. Seven plan families by group, and each takes a required `family` whose schema lists only that group's families.
 
 | Tool | What it does |
 |---|---|
@@ -121,6 +121,7 @@ There are 22 tools. Seven plan families by group, and each takes a required `fam
 | `hoi4.image_login` | Opens the ChatGPT sign-in in the browser, for an agent or a setup tool |
 | `hoi4.image_audit` | A read-only audit of the whole mod: sprite reuse across families, missing textures, undefined sprites, wrong canvas sizes |
 | `hoi4.image_set` | Every icon of one focus tree file as one set: one shared style, one asset per distinct sprite, briefs from the focus names |
+| `hoi4.image_reskin` | The game's window skin as one set: window tiles, tooltips, buttons, tabs and scrollbars at vanilla's size and frames, installed over vanilla's textures, with a 9-slice and palette check of the set |
 
 Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. The [reference](docs/reference.md#tools) has the full table.
 
