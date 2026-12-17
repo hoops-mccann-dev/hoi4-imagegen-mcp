@@ -33,6 +33,20 @@ Evidence kinds stay separate. Nothing marked synthetic is provider evidence.
 | L7 HOI4 Factory gates | Hosted-mode tests on the Factory side belong to that repository |
 | L9 model-id drift | A scheduled job comparing the tables with provider model lists; not built |
 
+## Efficiency in real use
+
+One total conversion mod's ledger, 21 November to 10 December 2026, read with the 0.4.x tools: 9,951 generation requests on the ChatGPT-login route.
+
+| Measure | Before 1.0.0 | What 1.0.0 changes |
+|---|---|---|
+| Repeat generations of an asset that already had a candidate | 2,257 (23%). Only 425 of them came after a validation or review of the earlier candidate | `hoi4.image_regenerate` needs a stated reason, and the ledger records it with the candidate it replaces |
+| Repeats with an identical prompt | 433 | An identical request is refused while the same one still runs (`duplicate_in_flight`) |
+| Repeats within 120 s of the earlier request | 98. A job takes about 113 s at the median and 214 s at the 90th percentile, so most of these still ran | Refused by the same check, which names the running job to wait for |
+| Jobs that failed or were lost | 2.4% | Unchanged in 1.0.0. Rate limits and plan windows are told apart since 0.4.9 |
+| Approvals given by the agent that made the picture | 1,195 of 1,250 | Refused (`review_not_independent`) when the plan names its maker (`made_by`) |
+
+The "after" column lists the rules, not measurements. The same figures are taken again from the ledger after a month of use with 1.0.0.
+
 ## Running
 
 ```sh
