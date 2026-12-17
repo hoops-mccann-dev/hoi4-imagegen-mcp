@@ -232,7 +232,9 @@ pub fn comfy_for_route(
     match route.route.as_deref() {
         Some("local") => {
             let local = ProviderConfig { endpoint: Some(route.local_endpoint().to_string()), ..cfg.clone() };
-            ComfyProvider::new(&local, template, read_key("comfyui", cfg, env), transport).map(Some)
+            ComfyProvider::new(&local, template, read_key("comfyui", cfg, env), transport)
+                .map(|p| p.with_progress(comfy_route::ProgressWriter::new(dir, "generate", "local")))
+                .map(Some)
         }
         Some("remote") => {
             // only RUNPOD_API_KEY (or Setup's runpod_api_key) is read here, and it goes only to RunPod's hosts
@@ -244,7 +246,7 @@ pub fn comfy_for_route(
             target.price_per_hour_usd = route.remote.price_per_hour_usd;
             target.jobs = Some(comfy_route::JobLog::in_dir(dir));
             target.cap_usd = comfy_route::spend_cap(route, env);
-            Ok(Some(ComfyProvider::remote(template, target, transport)))
+            Ok(Some(ComfyProvider::remote(template, target, transport).with_progress(comfy_route::ProgressWriter::new(dir, "generate", "remote"))))
         }
         None => Ok(None),
         Some(other) => Err(format!("the ComfyUI route file names route '{other}'. Run `hoi4-imagegen comfy use local` or `comfy use remote`")),

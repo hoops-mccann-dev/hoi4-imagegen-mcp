@@ -79,6 +79,21 @@ pub struct RemoteRoute {
     pub last_error: Option<String>,
     /// The RunPod spend cap in USD, set by `comfy cap`. `HOI4_IMAGEGEN_RUNPOD_MAX_USD` wins over it.
     pub max_usd: Option<f64>,
+    /// Every endpoint id this tool created and that is not yet confirmed gone. Only these are ever stopped or deleted.
+    pub owned_endpoints: Vec<String>,
+    /// Every pod id this tool created and that is not yet confirmed gone. Only these are ever stopped or deleted. An id is
+    /// an id: the same checks apply to an endpoint and to a pod.
+    pub owned_pods: Vec<String>,
+    /// Set while a removal is unfinished: the next `comfy` command finishes it.
+    pub removal: Option<Removal>,
+}
+
+/// An unfinished removal.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Removal {
+    /// When the removal started.
+    pub since: String,
 }
 
 /// The route file.
@@ -106,6 +121,258 @@ impl RouteFile {
     /// The local address in force.
     pub fn local_endpoint(&self) -> &str {
         self.local.endpoint.as_deref().unwrap_or(DEFAULT_LOCAL_ENDPOINT)
+    }
+
+    /// True when this tool created the endpoint (its id is recorded).
+    pub fn owns_endpoint(&self, id: &str) -> bool {
+        !id.is_empty() && self.remote.owned_endpoints.iter().any(|o| o == id)
+    }
+
+    /// True when this tool created the pod (its id is recorded).
+    pub fn owns_pod(&self, id: &str) -> bool {
+        !id.is_empty() && self.remote.owned_pods.iter().any(|o| o == id)
+    }
+
+    /// Record a created endpoint at the moment of creation.
+    pub fn own_endpoint(&mut self, id: &str) {
+        if !self.owns_endpoint(id) {
+            self.remote.owned_endpoints.push(id.to_string());
+        }
+    }
+
+    /// Record a created pod at the moment of creation.
+    pub fn own_pod(&mut self, id: &str) {
+        if !self.owns_pod(id) {
+            self.remote.owned_pods.push(id.to_string());
+        }
+    }
+}
+
+/// The ids on the RunPod account before this tool created anything. Ids only, no names or settings.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Baseline {
+    /// When it was saved.
+    pub saved_at: String,
+    /// Endpoint ids.
+    pub endpoints: Vec<String>,
+    /// Template ids.
+    pub templates: Vec<String>,
+    /// Pod ids.
+    pub pods: Vec<String>,
+}
+
+impl Baseline {
+    /// True when the id was on the account before this tool created anything.
+    pub fn has(&self, id: &str) -> bool {
+        [&self.endpoints, &self.templates, &self.pods].iter().any(|l| l.iter().any(|x| x == id))
+    }
+}
+
+/// Read the baseline in `dir`, if it was saved.
+pub fn load_baseline(dir: &Path) -> Option<Baseline> {
+    serde_json::from_slice(&std::fs::read(dir.join("baseline.json")).ok()?).ok()
+}
+
+/// Save the baseline once. An existing one is never replaced, because later ids may be ours.
+pub fn save_baseline(dir: &Path, b: &Baseline) -> Result<(), String> {
+    if dir.join("baseline.json").exists() {
+        return Ok(());
+    }
+    write_atomic(&dir.join("baseline.json"), &serde_json::to_vec_pretty(b).map_err(|e| e.to_string())?)
+}
+
+/// Write a file through a temporary file in the same folder, so a reader never sees half of it.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = path.parent().ok_or("no folder")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!("{}.{}.{n}.tmp", path.file_name().and_then(|f| f.to_str()).unwrap_or("file"), std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot write {}: {e}", path.display())
+    })
+}
+
+/// The version of the settings file's shape.
+const SETTINGS_SCHEMA: u32 = 1;
+
+/// Variable that wins over the `setup-keychain` setting.
+pub const SETUP_KEYCHAIN_ENV: &str = "HOI4_IMAGEGEN_SETUP_KEYCHAIN";
+
+/// The `setup-keychain` setting: where its effective value comes from and what it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingValue {
+    /// `on` or `off`.
+    pub value: &'static str,
+    /// `env`, `settings` or `default`.
+    pub source: &'static str,
+}
+
+/// The stored value of `setup-keychain` in `settings.json`: `Some(true)` for on, `Some(false)` for off.
+pub fn stored_setup_keychain(dir: &Path) -> Option<bool> {
+    let v: Value = serde_json::from_slice(&std::fs::read(dir.join("settings.json")).ok()?).ok()?;
+    match v.get("setup-keychain").and_then(Value::as_str)? {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// The effective `setup-keychain` value. The environment wins, then `settings.json`, then the platform default
+/// (off on macOS, on elsewhere).
+pub fn setup_keychain(env: &dyn EnvSource, macos: bool) -> SettingValue {
+    let on = |b: bool| if b { "on" } else { "off" };
+    match env.get(SETUP_KEYCHAIN_ENV).as_deref().map(str::trim) {
+        Some("1") => return SettingValue { value: "on", source: "env" },
+        Some("0") => return SettingValue { value: "off", source: "env" },
+        _ => {}
+    }
+    if let Some(b) = route_dir(env).and_then(|d| stored_setup_keychain(&d)) {
+        return SettingValue { value: on(b), source: "settings" };
+    }
+    SettingValue { value: on(!macos), source: "default" }
+}
+
+/// Store `setup-keychain` in `settings.json` next to the route file. Atomic. Other settings are kept.
+pub fn set_setup_keychain(dir: &Path, on: bool) -> Result<(), String> {
+    let mut v: Value = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
+    if !v.is_object() {
+        v = json!({});
+    }
+    v["schema"] = json!(SETTINGS_SCHEMA);
+    v["setup-keychain"] = json!(if on { "on" } else { "off" });
+    write_atomic(&dir.join("settings.json"), &serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?)
+}
+
+/// What `comfy progress` reads: the one task that is running, written whole to a temporary file and renamed, so a
+/// read during a write sees the old or the new file and never half of one.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Progress {
+    /// Nothing is running when false.
+    pub active: bool,
+    /// `install`, `test` or `generate`.
+    pub task: String,
+    /// `local` or `remote`.
+    pub route: String,
+    /// The stage: `download`, `verify` or `node` for install, `queued`, `starting`, `sampling`, `decoding` or `fetching` otherwise.
+    pub stage: String,
+    /// The file being handled, when known.
+    pub item: Option<String>,
+    /// Steps or bytes done. Null when the worker sends none.
+    pub done: Option<u64>,
+    /// Steps or bytes in all. Null when unknown.
+    pub total: Option<u64>,
+    /// When the task started, in Unix seconds.
+    pub started_secs: i64,
+    /// When this file was written, in Unix seconds.
+    pub updated_secs: i64,
+    /// The RunPod job or local prompt that `comfy cancel` cancels.
+    pub job_id: Option<String>,
+    /// The RunPod endpoint of that job.
+    pub endpoint_id: Option<String>,
+}
+
+/// A progress file nobody has refreshed for this many seconds belongs to a process that died.
+pub const PROGRESS_STALE_SECS: i64 = 120;
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// Read the progress file. `None` when nothing is recorded.
+pub fn read_progress(dir: &Path) -> Option<Progress> {
+    serde_json::from_slice(&std::fs::read(dir.join("progress.json")).ok()?).ok()
+}
+
+/// Writes the progress file for one task.
+#[derive(Debug, Clone)]
+pub struct ProgressWriter {
+    dir: PathBuf,
+    state: std::sync::Arc<std::sync::Mutex<Progress>>,
+}
+
+impl ProgressWriter {
+    /// A writer for a task that has not started.
+    pub fn new(dir: &Path, task: &str, route: &str) -> Self {
+        let now = unix_now();
+        let p = Progress { task: task.into(), route: route.into(), started_secs: now, updated_secs: now, ..Default::default() };
+        ProgressWriter { dir: dir.to_path_buf(), state: std::sync::Arc::new(std::sync::Mutex::new(p)) }
+    }
+
+    /// The same writer under another task name (`comfy test` runs a generation).
+    pub fn with_task(&self, task: &str) -> Self {
+        let mut p = self.state.lock().map(|s| s.clone()).unwrap_or_default();
+        p.task = task.into();
+        ProgressWriter { dir: self.dir.clone(), state: std::sync::Arc::new(std::sync::Mutex::new(p)) }
+    }
+
+    fn write(&self, f: impl FnOnce(&mut Progress)) {
+        if let Ok(mut p) = self.state.lock() {
+            f(&mut p);
+            p.updated_secs = unix_now();
+            if let Ok(bytes) = serde_json::to_vec(&*p) {
+                // best effort: a progress file that cannot be written must not stop a job
+                let _ = write_atomic(&self.dir.join("progress.json"), &bytes);
+            }
+        }
+    }
+
+    /// The task starts or moves to a stage.
+    pub fn stage(&self, stage: &str) {
+        self.write(|p| {
+            p.active = true;
+            p.stage = stage.into();
+        });
+    }
+
+    /// Name the file being handled.
+    pub fn item(&self, item: Option<&str>) {
+        self.write(|p| p.item = item.map(str::to_string));
+    }
+
+    /// Steps or bytes done and in all, when the worker says.
+    pub fn counts(&self, done: Option<u64>, total: Option<u64>) {
+        self.write(|p| {
+            p.done = done;
+            p.total = total;
+        });
+    }
+
+    /// The job that `comfy cancel` would cancel.
+    pub fn job(&self, endpoint: Option<&str>, id: &str) {
+        self.write(|p| {
+            p.endpoint_id = endpoint.map(str::to_string);
+            p.job_id = Some(id.to_string());
+        });
+    }
+
+    /// The task is over.
+    pub fn finish(&self) {
+        self.write(|p| p.active = false);
+    }
+}
+
+/// The answer of `comfy progress` for a recorded file: the idle object, or the running task with its elapsed time.
+pub fn progress_json(p: Option<&Progress>) -> Value {
+    let now = unix_now();
+    match p {
+        Some(p) if p.active && now - p.updated_secs <= PROGRESS_STALE_SECS => {
+            let percent = match (p.done, p.total) {
+                (Some(d), Some(t)) if t > 0 => json!((d as f64 / t as f64 * 1000.0).round() / 10.0),
+                _ => Value::Null,
+            };
+            json!({
+                "schema": 1, "active": true, "task": p.task, "route": p.route, "stage": p.stage, "item": p.item,
+                "done": p.done, "total": p.total, "percent": percent,
+                "elapsed_seconds": (now - p.started_secs).max(0) as f64,
+                "cancellable": p.job_id.is_some(),
+            })
+        }
+        _ => json!({"schema": 1, "active": false}),
     }
 }
 
@@ -285,7 +552,7 @@ impl JobLog {
 pub fn next_step(code: &str) -> &'static str {
     match code {
         "no_route" => "Choose where ComfyUI runs: `hoi4-imagegen comfy use local` or `hoi4-imagegen comfy use remote`.",
-        "missing_key" => "Paste your RunPod API key in HOI4 Agentic Setup (it is kept as runpod_api_key) or set RUNPOD_API_KEY, then test again.",
+        "missing_key" => "Paste your RunPod API key in HOI4 Agentic Setup (it is kept as runpod_api_key) or set RUNPOD_API_KEY, then test again. Make the key on RunPod's key page, https://console.runpod.io/user/settings. No RunPod account yet? Open one through a referral link: https://runpod.io/?ref=9t44ghaf",
         "no_endpoint" => "Run `hoi4-imagegen comfy setup` to create the RunPod endpoint, then test again.",
         "local_unreachable" => "Start ComfyUI on this computer, or set its address with `hoi4-imagegen comfy use local --endpoint <url>`.",
         "missing_models" => "Install the listed model files in ComfyUI's models folder, or choose a template whose models you have.",
@@ -306,6 +573,11 @@ pub fn next_step(code: &str) -> &'static str {
         "input_too_large" => "Use fewer or smaller reference images.",
         "workflow_rejected" => "ComfyUI refused the workflow. Read the message and fix the template.",
         "bad_output" => "The answer could not be read. Try again, and report it if it repeats.",
+        "key_scope_missing" => "Make a new RunPod API key whose permissions include the scope named in the message (serverless read and write, pods read and write, catalogue read, templates read), save it, then run `hoi4-imagegen comfy setup` again.",
+        "bad_setting" => "The settings are `setup-keychain` with the values `on` or `off`.",
+        "ownership_conflict" => "The id is on the RunPod account from before this tool created anything, so it is not ours and was left alone. Nothing was deleted.",
+        "removal_pending" => "RunPod still lists something this tool made. The next `hoi4-imagegen comfy` command finishes the removal.",
+        "not_cancellable" => "Only a job that this tool started can be cancelled. Wait for the task to start its job, or use `hoi4-imagegen comfy stop`.",
         _ => "Read the message and try again.",
     }
 }
@@ -425,9 +697,22 @@ mod tests {
 
     #[test]
     fn every_code_has_a_next_step() {
-        for code in
-            ["no_route", "missing_key", "no_endpoint", "local_unreachable", "auth_failed", "rate_limited", "queue_timeout", "job_failed", "cancelled"]
-        {
+        for code in [
+            "no_route",
+            "missing_key",
+            "no_endpoint",
+            "local_unreachable",
+            "auth_failed",
+            "rate_limited",
+            "queue_timeout",
+            "job_failed",
+            "cancelled",
+            "key_scope_missing",
+            "ownership_conflict",
+            "removal_pending",
+            "not_cancellable",
+            "bad_setting",
+        ] {
             assert_ne!(next_step(code), next_step("something-else"), "{code}");
         }
         let e = ProviderError::new(ErrorKind::Transport, imagegen_core::error::RetryClass::SafeSameInputs, "x");
