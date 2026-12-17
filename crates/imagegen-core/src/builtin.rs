@@ -1657,7 +1657,16 @@ mod tests {
         let small: Vec<Family> = set.values().filter(|p| super::is_small_icon(p.family, p.canvas)).map(|p| p.family).collect();
         assert_eq!(
             small,
-            vec![Family::Decision, Family::DecisionCategoryIcon, Family::StateModifier, Family::Raid, Family::CommanderTrait, Family::PersonalTrait, Family::GameRuleIcon, Family::Texticon]
+            vec![
+                Family::Decision,
+                Family::DecisionCategoryIcon,
+                Family::StateModifier,
+                Family::Raid,
+                Family::CommanderTrait,
+                Family::PersonalTrait,
+                Family::GameRuleIcon,
+                Family::Texticon
+            ]
         );
         for (f, p) in &set {
             let rules = p.imagegen.prompt.rules.join(" ");
