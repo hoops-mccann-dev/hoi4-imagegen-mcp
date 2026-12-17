@@ -1,6 +1,6 @@
 ---
 name: hoi4-imagegen
-description: Make Hearts of Iron IV graphical assets (45 families: 41 still ones such as focus, ideas, decisions, technology and event pictures, flags, portraits, counters, and 4 animated sprites) with the hoi4-imagegen MCP. Use for any new or replaced mod art that is generated or processed rather than hand-drawn. Covers plan, generate, process, validate, preview, review and install.
+description: Make Hearts of Iron IV graphical assets (51 families: 47 still ones such as focus, ideas, decisions, technology and event pictures, flags, portraits, counters, and 4 animated sprites) with the hoi4-imagegen MCP. Use for any new or replaced mod art that is generated or processed rather than hand-drawn. Covers plan, generate, process, validate, preview, review and install.
 ---
 
 # hoi4-imagegen
@@ -14,10 +14,10 @@ Use the `hoi4_imagegen` MCP (tools `hoi4.image_*`). It owns canvas sizes, alpha,
 * `hoi4.image_audit` audits the whole mod for cross-family reuse, missing textures, missing focus shine and wrong canvases. Run it before a release or after importing art. Existing reuse is a warning; add intended aliases to `.hoi4-imagegen/audit-allowlist.json`.
 * `hoi4.image_set` plans every icon of one focus tree file as one set (`focus_tree`: the file in the mod): one `focus` asset per distinct sprite, briefs from the focus names, and the same style pack, anchors, provider and quality for all. Generate one icon first, approve it and pass it as a `style_anchor`, then run the set with `generate: true` and an `idempotency_key`. Point a focus's `icon` at the reply's `installs_as` where `tree_names_it` is false.
 
-## The 45 families
-* Icon group (`hoi4.image_icon`): `focus`, `idea_spirit`, `idea_concern`, `officer_corps_spirit`, `decision` (also missions), `decision_category_icon`, `state_modifier` (also dynamic modifiers), `special_project_icon`, `raid`, `mio_department`, `mio_trait`, `mio_policy`, `bop_side`, `medal`, `agency_upgrade`, `operation_icon`, `commander_trait`, `personal_trait`, `doctrine`.
-* Picture group (`hoi4.image_picture`): `report_event`, `news_event`, `decision_category_picture`, `operation_picture`, `technology`, `achievement`.
-* Portrait group (`hoi4.image_portrait`): `leader_portrait`, `commander_portrait`, `operative_portrait`, `scientist_portrait`, `advisor_card`.
+## The 51 families
+* Icon group (`hoi4.image_icon`): `focus`, `idea_spirit`, `idea_concern`, `officer_corps_spirit`, `decision` (also missions), `decision_category_icon`, `state_modifier` (also dynamic modifiers), `special_project_icon`, `raid`, `mio_department`, `mio_trait`, `mio_policy`, `bop_side`, `medal`, `agency_upgrade`, `operation_icon`, `commander_trait`, `personal_trait`, `doctrine`, `game_rule_icon`, `ideology_icon`, `texticon`.
+* Picture group (`hoi4.image_picture`): `report_event`, `news_event`, `decision_category_picture`, `operation_picture`, `technology`, `achievement`, `loading_screen`, `equipment_archetype`.
+* Portrait group (`hoi4.image_portrait`): `leader_portrait`, `commander_portrait`, `operative_portrait`, `scientist_portrait`, `advisor_card`, `ace_portrait`.
 * Flag (`hoi4.image_flag`): `flag`.
 * Unit group (`hoi4.image_unit`): `counter_large`, `counter_small`, `division_emblem`, `building`, `faction_logo`, `agency_logo`.
 * Interface group (`hoi4.image_interface`): `modifier_stat_icon`, `gui_texture`, `super_event`, and `model_reference`, which is not game art: the input picture of an image-to-3D tool such as Tripo or Meshy (one whole subject facing the camera on a plain light grey backdrop or real alpha, your canvas, your own references only, see "Model references" below). It is processed and validated, and install refuses it: use the PNG.
@@ -25,9 +25,9 @@ Use the `hoi4_imagegen` MCP (tools `hoi4.image_*`). It owns canvas sizes, alpha,
 
 ## When not to use it
 * Animation beyond a frame strip, and 3D models, rigs and exports, apart from their input picture (`model_reference`) (the kit has `hoi4-frame-animation` and `hoi4-3d-model-pipeline` for these). Bring a finished frame strip under the ledger with `hoi4.image_process` and `import`.
-* Sourced and user-provided art of one of the 45 families is not generated, but it is imported with `hoi4.image_process` (a required `family`) so its crop, validation, review and install run under the same ledger. An image of another family's size, or the pixels of an installed asset of another family, is refused.
+* Sourced and user-provided art of one of the 51 families is not generated, but it is imported with `hoi4.image_process` (a required `family`) so its crop, validation, review and install run under the same ledger. An image of another family's size, or the pixels of an installed asset of another family, is refused.
 * Real people. A real identity should use an attributed source, imported through `hoi4.image_process`, never a generated likeness (the kit's `hoi4-feature-assets` decides this first). Only wholly fictional identities are generated. Providers may refuse or treat differently images of real people, the Steam warranty covers personal rights, and the project may forbid a category outright.
-* Art that is not one of the 45 families has no route here.
+* Art that is not one of the 51 families has no route here.
 
 ## Providers
 * The ChatGPT login is the default local provider once you have run `hoi4-imagegen login` (a browser sign-in and a one-time risk note). Every image runs on gpt-6-luna at high reasoning effort, and the route refuses a response whose model or effort differs. The backend's own image tool chooses the quality and size, which the route cannot force, so check the pixels. It calls an undocumented backend that OpenAI does not support for other tools, and it is never part of a hosted deployment.

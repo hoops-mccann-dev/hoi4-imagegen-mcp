@@ -448,7 +448,7 @@ impl Engine {
             warnings.push(
                 "portraits of real people: providers may refuse or treat images of real people differently, and the Steam warranty covers personal rights. Prefer stylised portraits and never edit photographs of identifiable living people (docs/rules-and-terms.md)".into(),
             );
-            if !self.face_model_available() {
+            if imagegen_core::chain::recipe_of(&profile) == imagegen_core::chain::Recipe::Portrait && !self.face_model_available() {
                 warnings.push(
                     "the YuNet face model was not found in the project (.claude/skills/*/tools/models/), so processing needs portrait_crop to choose the crop by hand".into(),
                 );

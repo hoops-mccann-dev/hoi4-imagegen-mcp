@@ -118,6 +118,12 @@ impl Measurement {
         dims.iter().filter_map(|(k, n)| Some((parse_size(k)?, n.as_u64()?))).max_by_key(|(_, n)| *n).map(|(s, _)| s)
     }
 
+    /// The game build an entry was measured on: its own `measured_on_game_version` when it was added after the
+    /// full run, else the run's.
+    pub fn entry_game_version(&self, id: &str) -> &str {
+        self.entry(id).and_then(|e| e.get("measured_on_game_version")).and_then(Value::as_str).unwrap_or_else(|| self.game_version())
+    }
+
     /// One sentence that cites the measurement of an entry: game build, file count and the leading sizes.
     pub fn summary(&self, id: &str) -> Option<String> {
         let count = self.count(id)?;
@@ -127,7 +133,7 @@ impl Measurement {
         let pct = if count == 0 { 0.0 } else { dn as f64 * 100.0 / count as f64 };
         let mut s = format!(
             "Measured on HOI4 {} ({}): {count} textures in {}; {}x{} is {dn} files ({pct:.1} percent)",
-            self.game_version().split(' ').next().unwrap_or(""),
+            self.entry_game_version(id).split(' ').next().unwrap_or(""),
             id,
             self.folders(id).join(", "),
             dom[0],
@@ -162,6 +168,12 @@ pub fn entries_of(family: Family) -> &'static [&'static str] {
         CommanderTrait => &["commander_trait_icon"],
         PersonalTrait => &["personal_trait_icon"],
         Doctrine => &["doctrine_icon"],
+        GameRuleIcon => &["game_rule_icon"],
+        IdeologyIcon => &["ideology_icon"],
+        Texticon => &["texticon"],
+        LoadingScreen => &["loading_screen"],
+        EquipmentArchetype => &["equipment_archetype"],
+        AcePortrait => &["ace_portrait"],
         ReportEvent => &["event_picture_report"],
         NewsEvent => &["event_picture_news"],
         DecisionCategoryPicture => &["decision_category_picture"],
@@ -194,7 +206,10 @@ mod tests {
     fn the_embedded_measurement_is_the_1_19_5_0_run() {
         let m = data();
         assert!(m.game_version().starts_with("1.19.5.0"), "{}", m.game_version());
-        assert_eq!(m.entry_ids().len(), 45);
+        assert_eq!(m.entry_ids().len(), 52, "45 of the full run, the 6 added families and the loading screen small picture");
+        for id in ["ace_portrait", "loading_screen", "game_rule_icon", "ideology_icon", "texticon", "equipment_archetype", "loading_screen_small"] {
+            assert!(m.entry_game_version(id).starts_with("1.20.1.0"), "{id}");
+        }
         assert_eq!(m.dominant("focus_icon").unwrap().0, [100, 88]);
         assert_eq!(parse_size("146x54"), Some([146, 54]));
         assert!(m.summary("decision_icon").unwrap().contains("33x32 is 223 files"));

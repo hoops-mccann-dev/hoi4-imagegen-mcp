@@ -13,7 +13,7 @@ use imagegen_core::hashing::sha256_hex;
 use imagegen_core::lock;
 use imagegen_core::naming::{self, asset_id, candidate_id, processed_id};
 use imagegen_core::pixels::{decode, encode_png, DecodeLimits, Rgba, SourceFormat};
-use imagegen_core::process::{run_chain_limited, Op, ICON_MAX_UPSCALE};
+use imagegen_core::process::{run_chain_limited, Op, ICON_MAX_UPSCALE, LOADING_MAX_UPSCALE};
 use imagegen_core::recipes::strip::build_strip;
 use imagegen_core::records::{kind, CandidateRecord, CompanionRecord, CostRecord, FinisherRecord, ProcessedRecord, RecipeRecord};
 use imagegen_core::reuse;
@@ -427,8 +427,11 @@ impl Engine {
     }
 }
 
-/// The largest enlargement the family tolerates in a fit or resize step: icon families only.
+/// The largest enlargement the family tolerates in a fit or resize step: icon families and the loading screen.
 pub fn max_upscale(family: Family) -> Option<f64> {
+    if family == Family::LoadingScreen {
+        return Some(LOADING_MAX_UPSCALE);
+    }
     (family.group() == Group::Icon).then_some(ICON_MAX_UPSCALE)
 }
 
@@ -441,5 +444,6 @@ mod tests {
         assert_eq!(max_upscale(Family::Focus), Some(ICON_MAX_UPSCALE));
         assert_eq!(max_upscale(Family::NewsEvent), None);
         assert_eq!(max_upscale(Family::FactionLogo), None);
+        assert_eq!(max_upscale(Family::LoadingScreen), Some(LOADING_MAX_UPSCALE), "a loading screen is made from a 1536 px provider image, not stretched from a small one");
     }
 }
