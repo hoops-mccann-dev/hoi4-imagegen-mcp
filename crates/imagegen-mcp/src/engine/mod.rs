@@ -19,6 +19,7 @@ use serde_json::Value;
 
 pub mod audit;
 pub mod autostyle;
+pub mod batch;
 pub mod derive;
 pub mod diversity;
 pub mod finish;
@@ -210,6 +211,8 @@ pub struct Engine {
     pub plugin: crate::plugin::PluginReport,
     /// Measured vanilla art per family and game folder, for the review's vanilla-match check and the preview.
     pub(crate) vanilla_cache: vanilla::Cache,
+    /// Held from the duplicate check to the intent entry of a paid call, so two identical requests cannot both pass it.
+    pub(crate) start_gate: Mutex<()>,
 }
 
 impl Engine {
@@ -235,6 +238,7 @@ impl Engine {
             sleeper: Arc::new(imagegen_providers::types::RealSleeper),
             plugin,
             vanilla_cache: vanilla::Cache::default(),
+            start_gate: Mutex::new(()),
         })
     }
 

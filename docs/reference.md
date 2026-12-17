@@ -55,8 +55,68 @@ status -> families -> icon | picture | portrait | flag | unit | interface   (fre
 | `hoi4.image_login` | Opens the ChatGPT sign-in page in the user's browser and returns at once. The sign-in finishes in the background, and `hoi4.image_status` reports it. Signing in accepts the risk note, which the result includes. Local only |
 | `hoi4.image_audit` | Audits the whole mod on the shared engine (hoi4-agent-tools): which families use each sprite and texture, cross-family reuse (`GFX-FAMILY-REUSE`, a warning, with a per-mod allowlist), missing textures, undefined sprites, missing focus shine (an error: the game then draws a `?`), wrong canvas sizes and report cards without transparent corners. Read only |
 | `hoi4.image_set` | Set mode: plans (and with `generate` makes) every icon of one focus tree file as one set. See [set mode](#set-mode) |
+| `hoi4.image_batch` | Lists the batches, reads one batch's manifest, or applies the review page's picks file once. See [batches](#batches) |
+| `hoi4.image_pick` | Records the pick of one candidate for an asset in a batch, by a named picker. It approves nothing |
+| `hoi4.image_regenerate` | Makes a candidate again from its plan, with a required reason added to the brief as a correction |
 
-That is 22 tools.
+That is 25 tools.
+
+### Batches
+
+Every generation call (the seven group tools, `hoi4.image_generate`, `hoi4.image_edit` and `hoi4.image_set`) takes an optional `batch` name: letters, digits, `_`, `-` and `.`, at most 64, not starting with a dot. The assets made under that name are filed in a manifest, `.hoi4-imagegen/batches/<batch>.json`, which a review page can show beside the vanilla references. The ledger stays the source of truth. The manifest is rebuilt from it, under the ledger lock and replaced atomically, after every event of an asset in the batch (generated, edited, processed, validated, previewed, reviewed, installed, picked, regenerated). Deleting it loses nothing. `hoi4.image_batch {batch}` (CLI: `hoi4-imagegen batch <batch> --json`) writes it again and returns it. Without a name it lists the batches.
+
+```json
+{
+  "schema": 1,
+  "batch": "gate_set",
+  "updated": "2026-12-10T12:00:00Z",
+  "items": [
+    {
+      "asset_id": "iron_pact.steel_gate",
+      "family": "focus",
+      "canvas": [100, 88],
+      "brief": "a riveted steel gate under a red banner",
+      "candidates": [
+        {
+          "candidate_id": "iron_pact.steel_gate-v1",
+          "processed_id": "iron_pact.steel_gate-v1-p1",
+          "png": "docs/assets/iron_pact/processed_png/steel_gate-v1-p1.png",
+          "status": "validated",
+          "findings": [],
+          "made_at": "2026-12-10T11:58:02Z"
+        }
+      ],
+      "vanilla_references": ["docs/assets/iron_pact/contact_sheets/vanilla-sheet.png"],
+      "picked": null,
+      "regenerations": [{"replaced": "iron_pact.steel_gate-v1", "reason": "the banner is too pale", "at": "2026-12-10T12:00:00Z"}]
+    }
+  ]
+}
+```
+
+* `png` is the processed PNG when there is one, else the raw one, relative to the project root.
+* `status` is one of `generated`, `processed`, `validated`, `failed_validation`, `approved`, `rejected` or `installed`. It is the state of the processed artifact when there is one, else of the raw candidate. A review with `changes_requested` shows as `rejected`. A later failing validation withdraws `approved`, and `installed` stays.
+* `findings` holds the codes of the latest validation.
+* `vanilla_references` lists the vanilla images the plan sent, then the preview's vanilla side-by-side sheet when a preview made one. That sheet is written outside the mod, so its path can be absolute.
+* `picked` is a candidate id or `null`. A regeneration of the picked candidate clears it.
+* `brief` is the brief of the plan that put the asset in the batch. A regeneration's correction is not added to it.
+
+`hoi4.image_pick {batch, asset_id, candidate_id, picker, note?}` records the pick and marks the other candidates of the asset as not picked. It returns the next steps for the picked candidate (process, validate, preview, review). A pick approves nothing: the review needs its own verdict, and the install gate is unchanged. A pick is a decision by the person or agent named in `picker`. A candidate that is not in the manifest is refused with `stale_pick`.
+
+`hoi4.image_regenerate {candidate_id, reason, idempotency_key, made_by?, approve_cost?}` plans again from the candidate's own plan with the reason added to the brief as a correction (`Correction after <candidate>: <reason>`), makes one new candidate, and records `regenerated` in the ledger with `replaces`, `reason` and `made_by`. A reason of 3 to 1000 characters is required (`regenerate_needs_reason`). An imported candidate has no plan and is refused. The same key returns the first result.
+
+**The picks file.** A review page may write `.hoi4-imagegen/batches/<batch>.picks.json`:
+
+```json
+[
+  {"asset_id": "iron_pact.steel_gate", "candidate_id": "iron_pact.steel_gate-v2", "action": "pick", "picker": "Sam"},
+  {"asset_id": "iron_pact.red_banner", "candidate_id": null, "action": "regenerate", "reason": "fold the cloth", "picker": "Sam"}
+]
+```
+
+`action` is `pick` or `regenerate`. A pick needs a `candidate_id`. A regeneration needs a `reason`, and a `null` candidate means the newest candidate of the asset. `hoi4.image_batch {batch, apply_picks: true}` checks every entry first. If one is stale (its asset or candidate is no longer in the manifest) or incomplete, the whole file is refused with `stale_pick`, which lists the entries, and nothing is applied. Otherwise each entry runs as `hoi4.image_pick` or `hoi4.image_regenerate`, the file is renamed to `<batch>.picks.applied-<timestamp>.json` so it cannot be applied twice, and the reply lists `applied`, `failed` and `retry_entries` (an entry whose regeneration failed, for a new picks file). Pass `approve_cost: true` to confirm regenerations above the per-call cost limit.
+
+**Identical requests.** A generation or edit is refused with `duplicate_in_flight` while an identical one is still running: the same plan hash, or the same family, asset, prompt hash and references, with a `job_intent` and no `job_ended`. The error names the running job. Wait for it, then read its candidate. An intent from a process that died stops counting after 15 minutes. The refusal is recorded as `request_refused` in the ledger.
 
 ### Set mode
 

@@ -40,6 +40,14 @@ pub mod kind {
     pub const STYLE: &str = "style_saved";
     /// A style pack was saved or imported.
     pub const PACK: &str = "pack_saved";
+    /// An asset joined a named batch.
+    pub const BATCH_ITEM: &str = "batch_item";
+    /// A candidate was picked for its asset in a batch (not an approval).
+    pub const PICKED: &str = "picked";
+    /// A candidate was made again from its plan with a correction.
+    pub const REGENERATED: &str = "regenerated";
+    /// An identical generation request was refused because the same one was still running.
+    pub const REQUEST_REFUSED: &str = "request_refused";
 }
 
 /// Which profile and file a record was made against.

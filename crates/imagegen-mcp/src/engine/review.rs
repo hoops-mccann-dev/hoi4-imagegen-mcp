@@ -215,7 +215,7 @@ impl Engine {
             vanilla_check: Some(vanilla_check.clone()),
             vanilla_override: vanilla_override.clone(),
         };
-        self.ledger.append(kind::REVIEWED, Some(&artifact.asset_id), Some(&artifact.id), &record)?;
+        self.record(kind::REVIEWED, Some(&artifact.asset_id), Some(&artifact.id), &record)?;
         Ok(json!({
             "target": artifact.id,
             "family": artifact.family,
