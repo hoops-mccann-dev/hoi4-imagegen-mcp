@@ -444,6 +444,10 @@ mod tests {
         assert_eq!(max_upscale(Family::Focus), Some(ICON_MAX_UPSCALE));
         assert_eq!(max_upscale(Family::NewsEvent), None);
         assert_eq!(max_upscale(Family::FactionLogo), None);
-        assert_eq!(max_upscale(Family::LoadingScreen), Some(LOADING_MAX_UPSCALE), "a loading screen is made from a 1536 px provider image, not stretched from a small one");
+        assert_eq!(
+            max_upscale(Family::LoadingScreen),
+            Some(LOADING_MAX_UPSCALE),
+            "a loading screen is made from a 1536 px provider image, not stretched from a small one"
+        );
     }
 }

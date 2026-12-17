@@ -90,9 +90,9 @@ const EP: &str = "ep-synthetic-1";
 fn png() -> Vec<u8> {
     // a 1x1 grey PNG
     vec![
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08,
-        0x00, 0x00, 0x00, 0x00, 0x3A, 0x7E, 0x9B, 0x55, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x68, 0x00, 0x00, 0x00, 0x82, 0x00,
-        0x81, 0x77, 0xCD, 0x72, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3A, 0x7E, 0x9B, 0x55, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x68, 0x00,
+        0x00, 0x00, 0x82, 0x00, 0x81, 0x77, 0xCD, 0x72, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
     ]
 }
 
@@ -175,8 +175,22 @@ fn check(name: &str, mut v: Value) {
         std::fs::write(&path, &text).unwrap();
         return;
     }
-    let want = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{} is missing: run with UPDATE_SAMPLES=1", path.display()));
-    assert_eq!(want.replace("\r\n", "\n"), text, "{name}.json differs from what the binary prints: run with UPDATE_SAMPLES=1 after a deliberate change");
+    let want = std::fs::read_to_string(&path).map(|w| w.replace("\r\n", "\n")).unwrap_or_default();
+    if want != text {
+        // print the whole sample, so a run without the file (or after a deliberate change) shows what to commit
+        println!("===== SAMPLE docs/samples/comfy/{name}.json =====\n{text}===== END {name} =====");
+        BAD.lock().unwrap().push(name.to_string());
+    }
+}
+
+static BAD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn assert_samples_match() {
+    let bad = BAD.lock().unwrap().clone();
+    assert!(
+        bad.is_empty(),
+        "these samples are missing or differ from what the binary prints (each is printed above, or run with UPDATE_SAMPLES=1): {bad:?}"
+    );
 }
 
 fn object_info(files: &[&str]) -> String {
@@ -186,7 +200,11 @@ fn object_info(files: &[&str]) -> String {
 #[test]
 fn samples_match_what_the_binary_prints() {
     // status, local route, the server has the template's model
-    let local = Server::start(vec![("GET", "/object_info/CheckpointLoaderSimple", vec![(200, object_info(&["sd_xl_base_1.0.safetensors", "my_style.safetensors"]))])]);
+    let local = Server::start(vec![(
+        "GET",
+        "/object_info/CheckpointLoaderSimple",
+        vec![(200, object_info(&["sd_xl_base_1.0.safetensors", "my_style.safetensors"]))],
+    )]);
     let run = Run::new(json!({"schema": 1, "route": "local", "local": {"endpoint": local.url()}}));
     let (v, code) = run.exec(&["comfy", "status", "--json"], &[]);
     assert_eq!((code, v["local"]["reachable"].as_bool()), (0, Some(true)), "{v}");
@@ -207,7 +225,11 @@ fn samples_match_what_the_binary_prints() {
     check("status-remote-none", v);
 
     // status, remote route, an endpoint with one worker up
-    let rp = Server::start(vec![("GET", "/v2/ep-synthetic-1/health", vec![(200, r#"{"jobs":{"completed":3,"failed":0,"inProgress":1,"inQueue":0,"retried":0},"workers":{"idle":0,"running":1}}"#.into())])]);
+    let rp = Server::start(vec![(
+        "GET",
+        "/v2/ep-synthetic-1/health",
+        vec![(200, r#"{"jobs":{"completed":3,"failed":0,"inProgress":1,"inQueue":0,"retried":0},"workers":{"idle":0,"running":1}}"#.into())],
+    )]);
     let remote_route = json!({"schema": 1, "route": "remote", "local": {"endpoint": closed},
         "remote": {"endpoint_id": EP, "image": "runpod/worker-comfyui:5.11.0-sdxl", "pools": ["AMPERE_16", "AMPERE_24", "ADA_24"], "price_per_hour_usd": 1.1, "price_checked_at": "2026-12-17T10:00:00Z", "state": "ready"}});
     let run = Run::new(remote_route.clone());
@@ -238,6 +260,7 @@ fn samples_match_what_the_binary_prints() {
     let (v, code) = run.exec(&["comfy", "test", "--json"], &env);
     assert_eq!((code, v["error"]["code"].as_str()), (1, Some("auth_failed")), "{v}");
     check("test-error", v);
+    assert_samples_match();
 }
 
 #[test]

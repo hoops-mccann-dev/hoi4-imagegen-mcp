@@ -122,7 +122,9 @@ pub fn route_dir(env: &dyn EnvSource) -> Option<PathBuf> {
 pub fn load(dir: &Path) -> Result<RouteFile, String> {
     let path = dir.join("route.json");
     match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("the ComfyUI route file is not valid ({e}). Run `hoi4-imagegen comfy use local` or `comfy use remote` to write it again")),
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+            format!("the ComfyUI route file is not valid ({e}). Run `hoi4-imagegen comfy use local` or `comfy use remote` to write it again")
+        }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(RouteFile::default()),
         Err(e) => Err(format!("cannot read the ComfyUI route file: {e}")),
     }
@@ -285,7 +287,11 @@ mod tests {
     fn the_route_file_round_trips_and_a_missing_one_is_empty() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()).unwrap(), RouteFile::default());
-        let f = RouteFile { route: Some("remote".into()), remote: RemoteRoute { endpoint_id: Some("ep1".into()), ..Default::default() }, ..Default::default() };
+        let f = RouteFile {
+            route: Some("remote".into()),
+            remote: RemoteRoute { endpoint_id: Some("ep1".into()), ..Default::default() },
+            ..Default::default()
+        };
         save(dir.path(), &f).unwrap();
         let back = load(dir.path()).unwrap();
         assert_eq!(back.schema, 1);
@@ -323,7 +329,9 @@ mod tests {
 
     #[test]
     fn every_code_has_a_next_step() {
-        for code in ["no_route", "missing_key", "no_endpoint", "local_unreachable", "auth_failed", "rate_limited", "queue_timeout", "job_failed", "cancelled"] {
+        for code in
+            ["no_route", "missing_key", "no_endpoint", "local_unreachable", "auth_failed", "rate_limited", "queue_timeout", "job_failed", "cancelled"]
+        {
             assert_ne!(next_step(code), next_step("something-else"), "{code}");
         }
         let e = ProviderError::new(ErrorKind::Transport, imagegen_core::error::RetryClass::SafeSameInputs, "x");

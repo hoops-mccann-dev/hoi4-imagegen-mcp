@@ -12,10 +12,10 @@ use imagegen_core::fsio::ProjectFs;
 
 use crate::comfy_route;
 use crate::comfyui::{ComfyProvider, ComfyTemplate, RemoteTarget};
-use crate::runpod::RunPodClient;
 use crate::fal::FalProvider;
 use crate::gemini::GeminiProvider;
 use crate::openai::OpenAiProvider;
+use crate::runpod::RunPodClient;
 use crate::transport::{is_loopback_host, parse_url, HostPolicy, HttpTransport};
 use crate::types::ImageProvider;
 
@@ -204,7 +204,12 @@ fn load_comfy(fs: &ProjectFs, cfg: &ProviderConfig, env: &dyn EnvSource, transpo
 
 /// The ComfyUI provider of the user's route, or `None` when the user has chosen none. The project's
 /// `providers.comfyui.workflow` wins over the route's template.
-pub fn comfy_from_route(fs: &ProjectFs, cfg: &ProviderConfig, env: &dyn EnvSource, transport: Arc<dyn HttpTransport>) -> Result<Option<ComfyProvider>, String> {
+pub fn comfy_from_route(
+    fs: &ProjectFs,
+    cfg: &ProviderConfig,
+    env: &dyn EnvSource,
+    transport: Arc<dyn HttpTransport>,
+) -> Result<Option<ComfyProvider>, String> {
     let Some(dir) = comfy_route::route_dir(env) else { return Ok(None) };
     let route = comfy_route::load(&dir)?;
     let template = match cfg.workflow.as_deref() {

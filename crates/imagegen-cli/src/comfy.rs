@@ -103,7 +103,8 @@ fn template(ctx: &Ctx<'_>, route: &RouteFile) -> Result<(ComfyTemplate, Provider
             Some(name) => comfy_route::bundled(name).ok_or_else(|| err("bad_template", format!("there is no bundled workflow '{name}'")))?,
             None => {
                 let fs = ProjectFs::new(ctx.project_root).map_err(|e| err("bad_template", e.to_string()))?;
-                let bytes = fs.read(rel, 4 * 1024 * 1024).map_err(|e| err("bad_template", format!("cannot read the workflow template {rel}: {e}")))?;
+                let bytes =
+                    fs.read(rel, 4 * 1024 * 1024).map_err(|e| err("bad_template", format!("cannot read the workflow template {rel}: {e}")))?;
                 ComfyTemplate::from_json(&String::from_utf8_lossy(&bytes)).map_err(|e| err("bad_template", e))?
             }
         };
@@ -149,7 +150,11 @@ fn local_status(ctx: &Ctx<'_>, dir: &Path, route: &RouteFile) -> Value {
         }
         Err(e) => {
             let reachable = e.status.is_some();
-            let message = if reachable { format!("ComfyUI at {endpoint} answered HTTP {}", e.status.unwrap_or(0)) } else { format!("no ComfyUI server answers at {endpoint}") };
+            let message = if reachable {
+                format!("ComfyUI at {endpoint} answered HTTP {}", e.status.unwrap_or(0))
+            } else {
+                format!("no ComfyUI server answers at {endpoint}")
+            };
             json!({"endpoint": endpoint, "reachable": reachable, "models": [], "missing": [], "message": message})
         }
     }
@@ -169,8 +174,14 @@ fn remote_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
         (Some(_), false) => ("error", 0, "an endpoint is recorded but there is no RunPod API key".to_string()),
         (Some(ep), true) => match runpod_client(ctx) {
             Ok(Some(c)) => match c.with_timeout(Duration::from_secs(10)).health(ep) {
-                Ok(h) if h.running + h.idle > 0 => ("ready", h.running, format!("{} worker(s) up, {} job(s) waiting", h.running + h.idle, h.in_queue)),
-                Ok(h) => ("idle", 0, format!("no worker is up, so nothing is billed. The next job starts one (a cold start). {} job(s) waiting", h.in_queue)),
+                Ok(h) if h.running + h.idle > 0 => {
+                    ("ready", h.running, format!("{} worker(s) up, {} job(s) waiting", h.running + h.idle, h.in_queue))
+                }
+                Ok(h) => (
+                    "idle",
+                    0,
+                    format!("no worker is up, so nothing is billed. The next job starts one (a cold start). {} job(s) waiting", h.in_queue),
+                ),
                 Err(e) => ("error", 0, format!("{} ({})", e.message, comfy_route::error_code(&e, true))),
             },
             Ok(None) => ("error", 0, "no RunPod API key".to_string()),
@@ -272,10 +283,9 @@ pub fn setup(ctx: &Ctx<'_>) -> Value {
     let _ = comfy_route::save(&d, &r);
     let result = (|| -> Result<Value, ProviderError> {
         let catalog = client.gpu_catalog()?;
-        let existing = client
-            .list_endpoints()?
-            .into_iter()
-            .find(|e| e["name"].as_str() == Some(format!("{}{variant}", runpod::ENDPOINT_PREFIX).as_str()) && e["image"].as_str() == Some(image.as_str()));
+        let existing = client.list_endpoints()?.into_iter().find(|e| {
+            e["name"].as_str() == Some(format!("{}{variant}", runpod::ENDPOINT_PREFIX).as_str()) && e["image"].as_str() == Some(image.as_str())
+        });
         let (endpoint, created) = match existing {
             Some(e) => {
                 let id = e["id"].as_str().unwrap_or_default().to_string();
@@ -310,9 +320,14 @@ pub fn setup(ctx: &Ctx<'_>) -> Value {
             )
             .with_code("bad_output")
         })?;
-        let pools: Vec<String> = endpoint.pointer("/gpu/pools").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        let pools: Vec<String> =
+            endpoint.pointer("/gpu/pools").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
         // the dearest pool the endpoint may use bounds the price, from RunPod's own catalogue
-        let price = catalog.iter().filter(|g| pools.contains(&g.pool)).filter_map(|g| g.serverless_usd_per_hour).fold(None, |m: Option<f64>, p| Some(m.map_or(p, |m| m.max(p))));
+        let price = catalog
+            .iter()
+            .filter(|g| pools.contains(&g.pool))
+            .filter_map(|g| g.serverless_usd_per_hour)
+            .fold(None, |m: Option<f64>, p| Some(m.map_or(p, |m| m.max(p))));
         Ok(json!({
             "endpoint_id": id,
             "created": created,
@@ -567,7 +582,12 @@ pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
 /// A short readable summary.
 pub fn text(cmd: &ComfyCommand, v: &Value) -> String {
     let error = |v: &Value| match v["error"].as_object() {
-        Some(e) => format!("\nerror [{}]: {}\nnext: {}", e["code"].as_str().unwrap_or("?"), e["message"].as_str().unwrap_or(""), e["next_step"].as_str().unwrap_or("")),
+        Some(e) => format!(
+            "\nerror [{}]: {}\nnext: {}",
+            e["code"].as_str().unwrap_or("?"),
+            e["message"].as_str().unwrap_or(""),
+            e["next_step"].as_str().unwrap_or("")
+        ),
         None => String::new(),
     };
     match cmd {

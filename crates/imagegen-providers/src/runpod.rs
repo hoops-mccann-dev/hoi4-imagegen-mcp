@@ -59,12 +59,8 @@ pub fn image_models(variant: &str) -> Option<&'static [(&'static str, &'static s
     const SDXL: &[(&str, &str)] =
         &[("checkpoints", "sd_xl_base_1.0.safetensors"), ("vae", "sdxl_vae.safetensors"), ("vae", "sdxl-vae-fp16-fix.safetensors")];
     const SD3: &[(&str, &str)] = &[("checkpoints", "sd3_medium_incl_clips_t5xxlfp8.safetensors")];
-    const SCHNELL: &[(&str, &str)] = &[
-        ("unet", "flux1-schnell.safetensors"),
-        ("clip", "clip_l.safetensors"),
-        ("clip", "t5xxl_fp8_e4m3fn.safetensors"),
-        ("vae", "ae.safetensors"),
-    ];
+    const SCHNELL: &[(&str, &str)] =
+        &[("unet", "flux1-schnell.safetensors"), ("clip", "clip_l.safetensors"), ("clip", "t5xxl_fp8_e4m3fn.safetensors"), ("vae", "ae.safetensors")];
     const DEV: &[(&str, &str)] =
         &[("unet", "flux1-dev.safetensors"), ("clip", "clip_l.safetensors"), ("clip", "t5xxl_fp8_e4m3fn.safetensors"), ("vae", "ae.safetensors")];
     match variant {
@@ -200,12 +196,19 @@ impl RunPodClient {
         let msg = error_message(&resp.body, &self.secrets());
         let status = resp.status;
         let (kind, retry, code, text) = match status {
-            401 | 403 => (ErrorKind::Auth, RetryClass::RequiresAuthorization, "auth_failed", format!("RunPod refused the API key (HTTP {status}): {msg}")),
+            401 | 403 => {
+                (ErrorKind::Auth, RetryClass::RequiresAuthorization, "auth_failed", format!("RunPod refused the API key (HTTP {status}): {msg}"))
+            }
             429 => {
                 let wait = resp.header("retry-after").map(|w| format!(", retry after {w} s")).unwrap_or_default();
                 (ErrorKind::RateLimited, RetryClass::SafeSameInputs, "rate_limited", format!("RunPod rate limit (HTTP 429{wait}): {msg}"))
             }
-            500..=599 => (ErrorKind::ServerError, RetryClass::ReconcileFirst, "runpod_unavailable", format!("RunPod had a server error (HTTP {status}): {msg}")),
+            500..=599 => (
+                ErrorKind::ServerError,
+                RetryClass::ReconcileFirst,
+                "runpod_unavailable",
+                format!("RunPod had a server error (HTTP {status}): {msg}"),
+            ),
             _ => (ErrorKind::BadRequest, RetryClass::Terminal, "runpod_rejected", format!("RunPod rejected the request (HTTP {status}): {msg}")),
         };
         ProviderError::new(kind, retry, text).with_status(status).with_code(code)
@@ -265,7 +268,12 @@ impl RunPodClient {
 
     /// Cancel a job. A job RunPod no longer knows counts as cancelled.
     pub fn cancel(&self, endpoint: &str, job: &str) -> Result<(), ProviderError> {
-        let req = HttpRequest { method: Method::Post, url: self.job_url(endpoint, &format!("/cancel/{}", crate::comfyui::pct(job))), headers: vec![], body: vec![] };
+        let req = HttpRequest {
+            method: Method::Post,
+            url: self.job_url(endpoint, &format!("/cancel/{}", crate::comfyui::pct(job))),
+            headers: vec![],
+            body: vec![],
+        };
         let resp = self.job_call(req)?;
         match resp.status {
             200 | 201 | 202 | 404 => Ok(()),
@@ -277,9 +285,13 @@ impl RunPodClient {
     pub fn health(&self, endpoint: &str) -> Result<Health, ProviderError> {
         let resp = self.job_call(HttpRequest::get(self.job_url(endpoint, "/health")))?;
         if resp.status == 404 {
-            return Err(ProviderError::new(ErrorKind::NotConfigured, RetryClass::RequiresAuthorization, format!("RunPod has no endpoint '{endpoint}'"))
-                .with_status(404)
-                .with_code("no_endpoint"));
+            return Err(ProviderError::new(
+                ErrorKind::NotConfigured,
+                RetryClass::RequiresAuthorization,
+                format!("RunPod has no endpoint '{endpoint}'"),
+            )
+            .with_status(404)
+            .with_code("no_endpoint"));
         }
         if resp.status != 200 {
             return Err(self.error_for(&resp));
@@ -372,7 +384,9 @@ pub fn endpoint_body(variant: &str, pools: &[String]) -> Value {
 /// The cheapest pools with at least `min_vram_gb`, cheapest first, at most three, with the price of the first.
 pub fn choose_pools(catalog: &[GpuType], min_vram_gb: u64) -> (Vec<String>, Option<f64>) {
     let mut fit: Vec<&GpuType> = catalog.iter().filter(|g| g.memory_gb >= min_vram_gb && g.serverless_usd_per_hour.is_some()).collect();
-    fit.sort_by(|a, b| a.serverless_usd_per_hour.partial_cmp(&b.serverless_usd_per_hour).unwrap_or(std::cmp::Ordering::Equal).then(a.pool.cmp(&b.pool)));
+    fit.sort_by(|a, b| {
+        a.serverless_usd_per_hour.partial_cmp(&b.serverless_usd_per_hour).unwrap_or(std::cmp::Ordering::Equal).then(a.pool.cmp(&b.pool))
+    });
     let mut pools: Vec<String> = Vec::new();
     let mut highest = None;
     for g in fit {
@@ -469,7 +483,13 @@ mod tests {
     fn endpoints_are_listed_across_pages_and_created_with_nothing_kept_warm() {
         let f = Arc::new(FixtureTransport::new());
         f.respond(Method::Get, "$/v2/serverless", 200, &[], r#"{"endpoints":[{"id":"a"}],"pagination":{"nextCursor":"c2","hasNextPage":true}}"#);
-        f.respond(Method::Get, "/v2/serverless?cursor=c2", 200, &[], r#"{"endpoints":[{"id":"b"}],"pagination":{"nextCursor":null,"hasNextPage":false}}"#);
+        f.respond(
+            Method::Get,
+            "/v2/serverless?cursor=c2",
+            200,
+            &[],
+            r#"{"endpoints":[{"id":"b"}],"pagination":{"nextCursor":null,"hasNextPage":false}}"#,
+        );
         let c = client(&f);
         let all = c.list_endpoints().unwrap();
         assert_eq!(all.iter().map(|e| e["id"].as_str().unwrap()).collect::<Vec<_>>(), vec!["a", "b"]);
@@ -484,7 +504,14 @@ mod tests {
     #[test]
     fn pools_are_the_cheapest_that_fit() {
         let g = |pool: &str, mem, usd| GpuType { pool: pool.into(), memory_gb: mem, serverless_usd_per_hour: usd };
-        let cat = vec![g("BIG_80", 80, Some(9.0)), g("SMALL_16", 16, Some(1.0)), g("MID_24", 24, Some(2.0)), g("MID_24", 24, Some(2.0)), g("X_48", 48, Some(3.0)), g("NOPRICE_24", 24, None)];
+        let cat = vec![
+            g("BIG_80", 80, Some(9.0)),
+            g("SMALL_16", 16, Some(1.0)),
+            g("MID_24", 24, Some(2.0)),
+            g("MID_24", 24, Some(2.0)),
+            g("X_48", 48, Some(3.0)),
+            g("NOPRICE_24", 24, None),
+        ];
         let (pools, price) = choose_pools(&cat, 24);
         assert_eq!(pools, vec!["MID_24", "X_48", "BIG_80"]);
         assert_eq!(price, Some(9.0));

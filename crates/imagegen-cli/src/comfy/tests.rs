@@ -98,7 +98,13 @@ fn status_with_no_key_and_no_route_says_none_and_spends_nothing() {
 fn status_reads_local_models_in_both_combo_forms_and_names_the_missing_ones() {
     let rig = Rig::new(false);
     rig.route(|r| r.route = Some("local".into()));
-    rig.fixture.respond(Method::Get, "/object_info/CheckpointLoaderSimple", 200, &[], object_info("CheckpointLoaderSimple", "ckpt_name", &["sd_xl_base_1.0.safetensors", "other.safetensors"], false));
+    rig.fixture.respond(
+        Method::Get,
+        "/object_info/CheckpointLoaderSimple",
+        200,
+        &[],
+        object_info("CheckpointLoaderSimple", "ckpt_name", &["sd_xl_base_1.0.safetensors", "other.safetensors"], false),
+    );
     let v = status(&rig.ctx());
     assert_eq!(v["route"], "local");
     assert_eq!(v["local"]["reachable"], true);
@@ -110,7 +116,13 @@ fn status_reads_local_models_in_both_combo_forms_and_names_the_missing_ones() {
         r.route = Some("local".into());
         r.template = Some("flux1-schnell".into());
     });
-    rig.fixture.respond(Method::Get, "/object_info/UNETLoader", 200, &[], object_info("UNETLoader", "unet_name", &["flux1-schnell.safetensors"], true));
+    rig.fixture.respond(
+        Method::Get,
+        "/object_info/UNETLoader",
+        200,
+        &[],
+        object_info("UNETLoader", "unet_name", &["flux1-schnell.safetensors"], true),
+    );
     rig.fixture.respond(Method::Get, "/object_info/DualCLIPLoader", 200, &[], json!({"DualCLIPLoader": {"input": {"required": {"clip_name1": [["t5xxl_fp8_e4m3fn.safetensors"]], "clip_name2": [["t5xxl_fp8_e4m3fn.safetensors"]]}}}}).to_string());
     rig.fixture.respond(Method::Get, "/object_info/VAELoader", 200, &[], object_info("VAELoader", "vae_name", &[], true));
     let v = status(&rig.ctx());
@@ -178,8 +190,15 @@ fn setup_reuses_its_endpoint_and_turns_a_warm_worker_off() {
     catalog(&rig);
     let mine = json!({"id": EP, "name": "hoi4-imagegen-comfyui-sdxl", "image": runpod::worker_image("sdxl"),
         "gpu": {"pools": ["POOL_24"]}, "workers": {"min": 1, "max": 3, "idleTimeout": 60}});
-    rig.fixture.respond(Method::Get, "$/v2/serverless", 200, &[], json!({"endpoints": [{"id": "other", "name": "theirs"}, mine], "pagination": {"hasNextPage": false}}).to_string());
-    let patched = json!({"id": EP, "image": runpod::worker_image("sdxl"), "gpu": {"pools": ["POOL_24"]}, "workers": {"min": 0, "max": 1, "idleTimeout": 5}});
+    rig.fixture.respond(
+        Method::Get,
+        "$/v2/serverless",
+        200,
+        &[],
+        json!({"endpoints": [{"id": "other", "name": "theirs"}, mine], "pagination": {"hasNextPage": false}}).to_string(),
+    );
+    let patched =
+        json!({"id": EP, "image": runpod::worker_image("sdxl"), "gpu": {"pools": ["POOL_24"]}, "workers": {"min": 0, "max": 1, "idleTimeout": 5}});
     rig.fixture.respond(Method::Patch, "/v2/serverless/ep-synthetic-1", 200, &[], patched.to_string());
     let v = setup(&rig.ctx());
     assert_eq!((v["ok"].as_bool(), v["created"].as_bool()), (Some(true), Some(false)), "{v}");
@@ -311,7 +330,14 @@ fn test_with_no_endpoint_sets_one_up_first() {
     rig.route(|r| r.route = Some("remote".into()));
     catalog(&rig);
     rig.fixture.respond(Method::Get, "$/v2/serverless", 200, &[], r#"{"endpoints":[]}"#);
-    rig.fixture.respond(Method::Post, "$/v2/serverless", 201, &[], json!({"id": EP, "image": runpod::worker_image("sdxl"), "gpu": {"pools": ["POOL_16"]}, "workers": {"min": 0, "max": 1, "idleTimeout": 5}}).to_string());
+    rig.fixture.respond(
+        Method::Post,
+        "$/v2/serverless",
+        201,
+        &[],
+        json!({"id": EP, "image": runpod::worker_image("sdxl"), "gpu": {"pools": ["POOL_16"]}, "workers": {"min": 0, "max": 1, "idleTimeout": 5}})
+            .to_string(),
+    );
     rig.fixture.respond(Method::Post, "/v2/ep-synthetic-1/run", 200, &[], r#"{"id":"job-1"}"#);
     rig.fixture.respond(Method::Get, "/status/job-1", 200, &[], completed());
     let v = test(&rig.ctx());
@@ -342,7 +368,13 @@ fn test_local_unreachable_and_local_success() {
     for node in ["CLIPTextEncode", "EmptyLatentImage", "KSampler", "VAEDecode", "SaveImage"] {
         rig.fixture.respond(Method::Get, &format!("/object_info/{node}"), 200, &[], json!({node: {"input": {}}}).to_string());
     }
-    rig.fixture.respond(Method::Get, "/object_info/CheckpointLoaderSimple", 200, &[], object_info("CheckpointLoaderSimple", "ckpt_name", &["sd_xl_base_1.0.safetensors"], false));
+    rig.fixture.respond(
+        Method::Get,
+        "/object_info/CheckpointLoaderSimple",
+        200,
+        &[],
+        object_info("CheckpointLoaderSimple", "ckpt_name", &["sd_xl_base_1.0.safetensors"], false),
+    );
     rig.fixture.respond(Method::Post, "/prompt", 200, &[], r#"{"prompt_id":"pid-1","node_errors":{}}"#);
     rig.fixture.respond(Method::Get, "/history/pid-1", 200, &[], json!({"pid-1": {"status": {"status_str": "success"}, "outputs": {"9": {"images": [{"filename": "a.png", "subfolder": "", "type": "output"}]}}}}).to_string());
     rig.fixture.respond(Method::Get, "/view?filename=a.png", 200, &[], png());

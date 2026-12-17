@@ -143,7 +143,8 @@ impl ComfyTemplate {
         }
         for m in &self.models {
             let loaded = graph.values().any(|n| {
-                n.get("class_type").and_then(Value::as_str) == Some(m.loader.as_str()) && n.pointer(&format!("/inputs/{}", m.input)).and_then(Value::as_str) == Some(m.file.as_str())
+                n.get("class_type").and_then(Value::as_str) == Some(m.loader.as_str())
+                    && n.pointer(&format!("/inputs/{}", m.input)).and_then(Value::as_str) == Some(m.file.as_str())
             });
             if !loaded {
                 return Err(format!("models lists {} for {}.{}, but no such node in the graph loads it", m.file, m.loader, m.input));
@@ -404,7 +405,8 @@ impl ComfyProvider {
                 self.endpoint,
                 missing.join(", "),
                 self.template.name
-            ))).with_code("missing_nodes")
+            )))
+            .with_code("missing_nodes")
         }
     }
 
@@ -564,7 +566,9 @@ impl ComfyProvider {
                 asked.insert(need.loader.clone(), v);
             }
             let info = &asked[&need.loader];
-            let spec = info.pointer(&format!("/{}/input/required/{}", need.loader, need.input)).or_else(|| info.pointer(&format!("/{}/input/optional/{}", need.loader, need.input)));
+            let spec = info
+                .pointer(&format!("/{}/input/required/{}", need.loader, need.input))
+                .or_else(|| info.pointer(&format!("/{}/input/optional/{}", need.loader, need.input)));
             let files = spec.map(combo_options).unwrap_or_default();
             for f in &files {
                 if !offered.contains(f) {
@@ -585,11 +589,14 @@ impl ComfyProvider {
         let t = self.remote.as_ref().ok_or_else(|| ProviderError::unsupported("not the RunPod route"))?;
         let image = t.image.as_deref().unwrap_or("");
         let variant = image_variant(image).ok_or_else(|| {
-            ProviderError::unsupported(format!("the endpoint runs '{image}', not a worker-comfyui image this tool knows. Run `hoi4-imagegen comfy setup`"))
-                .with_code("endpoint_image_mismatch")
+            ProviderError::unsupported(format!(
+                "the endpoint runs '{image}', not a worker-comfyui image this tool knows. Run `hoi4-imagegen comfy setup`"
+            ))
+            .with_code("endpoint_image_mismatch")
         })?;
         let carried = image_models(&variant).ok_or_else(|| {
-            ProviderError::unsupported(format!("this tool does not know which models the worker-comfyui '{variant}' image carries")).with_code("endpoint_image_mismatch")
+            ProviderError::unsupported(format!("this tool does not know which models the worker-comfyui '{variant}' image carries"))
+                .with_code("endpoint_image_mismatch")
         })?;
         if self.template.models.is_empty() {
             return Err(ProviderError::unsupported(format!(
@@ -704,9 +711,13 @@ impl ComfyProvider {
             }
             if polls >= self.max_polls {
                 self.stop_remote(t, client, ep, &id, "poll_budget");
-                return Err(ProviderError::new(ErrorKind::Transport, RetryClass::Terminal, "the polling budget ran out; the RunPod job was cancelled")
-                    .with_code("run_timeout")
-                    .with_job(job));
+                return Err(ProviderError::new(
+                    ErrorKind::Transport,
+                    RetryClass::Terminal,
+                    "the polling budget ran out; the RunPod job was cancelled",
+                )
+                .with_code("run_timeout")
+                .with_job(job));
             }
             polls += 1;
             let st = match client.status(ep, &id) {
@@ -746,19 +757,29 @@ impl ComfyProvider {
                 }
                 "CANCELLED" => {
                     t.ended(&id, "cancelled");
-                    return Err(ProviderError::new(ErrorKind::Cancelled, RetryClass::Terminal, "RunPod cancelled the job").with_code("cancelled").with_job(job));
+                    return Err(ProviderError::new(ErrorKind::Cancelled, RetryClass::Terminal, "RunPod cancelled the job")
+                        .with_code("cancelled")
+                        .with_job(job));
                 }
                 "TIMED_OUT" => {
                     t.ended(&id, "timed_out");
-                    return Err(ProviderError::new(ErrorKind::ServerError, RetryClass::Terminal, "RunPod stopped the job at the endpoint's execution timeout")
-                        .with_code("job_timed_out")
-                        .with_job(job));
+                    return Err(ProviderError::new(
+                        ErrorKind::ServerError,
+                        RetryClass::Terminal,
+                        "RunPod stopped the job at the endpoint's execution timeout",
+                    )
+                    .with_code("job_timed_out")
+                    .with_job(job));
                 }
                 "NOT_FOUND" => {
                     t.ended(&id, "gone");
-                    return Err(ProviderError::new(ErrorKind::ServerError, RetryClass::Terminal, "RunPod no longer knows the job (its time to live ran out)")
-                        .with_code("job_expired")
-                        .with_job(job));
+                    return Err(ProviderError::new(
+                        ErrorKind::ServerError,
+                        RetryClass::Terminal,
+                        "RunPod no longer knows the job (its time to live ran out)",
+                    )
+                    .with_code("job_expired")
+                    .with_job(job));
                 }
                 "IN_PROGRESS" => {
                     running += self.poll_interval;
@@ -1382,7 +1403,13 @@ mod tests {
         let fixture = Arc::new(FixtureTransport::new());
         fixture.respond(Method::Post, "/v2/ep1/run", 200, &[], r#"{"id":"j1","status":"IN_QUEUE"}"#);
         let data = crate::common::b64(&png());
-        fixture.respond(Method::Get, "/status/j1", 200, &[], json!({"status": "COMPLETED", "executionTime": 2000, "output": {"images": [{"type": "base64", "data": data}]}}).to_string());
+        fixture.respond(
+            Method::Get,
+            "/status/j1",
+            200,
+            &[],
+            json!({"status": "COMPLETED", "executionTime": 2000, "output": {"images": [{"type": "base64", "data": data}]}}).to_string(),
+        );
         let dir = tempfile::tempdir().unwrap();
         let p = remote(sdxl_ref_template(), fixture.clone(), "runpod/worker-comfyui:5.11.0-sdxl", Some(dir.path()));
         let mut r = request();
@@ -1413,7 +1440,11 @@ mod tests {
         assert!(e.message.contains("unet/flux1-dev.safetensors"), "{}", e.message);
         assert!(fixture.requests().is_empty());
         let p = remote(plain_template(), fixture.clone(), "runpod/worker-comfyui:5.11.0-sdxl", None);
-        assert_eq!(p.generate(&request(), &CallContext::new()).unwrap_err().code, Some("missing_models"), "a template without a models list cannot be checked");
+        assert_eq!(
+            p.generate(&request(), &CallContext::new()).unwrap_err().code,
+            Some("missing_models"),
+            "a template without a models list cannot be checked"
+        );
         let p = remote(crate::comfy_route::bundled("sdxl").unwrap(), fixture.clone(), "someone/comfy:latest", None);
         let r = ImageRequest { model: "workflow:sdxl".into(), width: 768, height: 768, ..request() };
         assert_eq!(p.generate(&r, &CallContext::new()).unwrap_err().code, Some("endpoint_image_mismatch"));
