@@ -257,7 +257,7 @@ impl JobLog {
                 _ => {}
             }
         }
-        jobs.iter().map(|j| j.2.unwrap_or(j.1)).sum()
+        jobs.iter().map(|j| j.2.unwrap_or(j.1)).sum::<f64>() + 0.0
     }
 
     /// Jobs started and not ended, oldest first.
