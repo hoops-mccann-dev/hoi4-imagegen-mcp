@@ -294,6 +294,8 @@ common/ideas/CSA.txt:8 picture = generic_air_manufacturer_2 -> interface/ideas.g
 hoi4-imagegen call hoi4.image_icon '{"family": "medal", "feature_slug": "gallery", "asset": "star_of_valor", "brief": "A bronze star medal hanging from a red and white ribbon, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-medal-1"}'
 ```
 
+**Frame strips.** The game picks a medal by `icon = GFX_medal_icon_<name>` and `frame = N`, and each frame of a strip is a different medal. Install 2 to 12 approved medals as one strip with the `strip` field of `hoi4.image_install` (frame 1 is the call's `target`, the members follow in order). The install writes `medal_icon_<name>_strip.dds` (28x42 frames) and `medal_icon_<name>_strip_large.dds` (56x84 frames) and the sprites `GFX_medal_icon_<name>` and `GFX_medal_icon_<name>_large` with `noOfFrames` set, so the mod only adds the `unit_medals` entries, each with `frame = k`. Every frame passes the single-install gate, and a medal whose art touches its frame's left or right edge is refused with `GFX-STRIP-BLEED`. See the install section of the [reference](reference.md).
+
 <details><summary>Vanilla evidence for the name</summary>
 
 common/unit_medals/00_default.txt:41 icon = "GFX_medal_icon_nor" with frame = 1; interface/medals.gfx:247 GFX_medal_icon_eng and :253 GFX_medal_icon_eng_large: each of the 21 GFX_medal_icon_* sprites has a _large twin, and no .gui names one
