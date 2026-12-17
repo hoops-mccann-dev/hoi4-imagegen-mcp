@@ -10,7 +10,9 @@ use std::sync::Arc;
 use imagegen_core::config::{Config, EnvSource, ProviderConfig};
 use imagegen_core::fsio::ProjectFs;
 
-use crate::comfyui::{ComfyProvider, ComfyTemplate};
+use crate::comfy_route;
+use crate::comfyui::{ComfyProvider, ComfyTemplate, RemoteTarget};
+use crate::runpod::RunPodClient;
 use crate::fal::FalProvider;
 use crate::gemini::GeminiProvider;
 use crate::openai::OpenAiProvider;
@@ -139,6 +141,13 @@ impl ProviderRegistry {
                     Ok(p) => reg.insert(Arc::new(p)),
                     Err(why) => reg.problem("comfyui", why),
                 }
+            } else {
+                // no endpoint in the project: the user's own route (`hoi4-imagegen comfy use`) decides
+                match comfy_from_route(fs, &cfg, env, transport.clone()) {
+                    Ok(Some(p)) => reg.insert(Arc::new(p)),
+                    Ok(None) => {}
+                    Err(why) => reg.problem("comfyui", why),
+                }
             }
         }
         reg
@@ -176,12 +185,64 @@ impl ProviderRegistry {
     }
 }
 
-fn load_comfy(fs: &ProjectFs, cfg: &ProviderConfig, env: &dyn EnvSource, transport: Arc<dyn HttpTransport>) -> Result<ComfyProvider, String> {
-    let rel = cfg.workflow.as_deref().ok_or("providers.comfyui.workflow is not set (a project-relative workflow template)")?;
+/// The workflow template: `builtin:<name>` for a bundled one, else a project-relative file.
+fn comfy_template(fs: &ProjectFs, rel: &str) -> Result<ComfyTemplate, String> {
+    if let Some(name) = rel.strip_prefix("builtin:") {
+        return comfy_route::bundled(name)
+            .ok_or_else(|| format!("there is no bundled workflow '{name}'. The bundled ones are {}", comfy_route::bundled_names().join(", ")));
+    }
     let bytes = fs.read(rel, 4 * 1024 * 1024).map_err(|e| format!("cannot read the workflow template {rel}: {e}"))?;
     let text = String::from_utf8(bytes).map_err(|_| format!("{rel} is not UTF-8"))?;
-    let template = ComfyTemplate::from_json(&text)?;
+    ComfyTemplate::from_json(&text)
+}
+
+fn load_comfy(fs: &ProjectFs, cfg: &ProviderConfig, env: &dyn EnvSource, transport: Arc<dyn HttpTransport>) -> Result<ComfyProvider, String> {
+    let rel = cfg.workflow.as_deref().ok_or("providers.comfyui.workflow is not set (a project-relative workflow template)")?;
+    let template = comfy_template(fs, rel)?;
     ComfyProvider::new(cfg, template, read_key("comfyui", cfg, env), transport)
+}
+
+/// The ComfyUI provider of the user's route, or `None` when the user has chosen none. The project's
+/// `providers.comfyui.workflow` wins over the route's template.
+pub fn comfy_from_route(fs: &ProjectFs, cfg: &ProviderConfig, env: &dyn EnvSource, transport: Arc<dyn HttpTransport>) -> Result<Option<ComfyProvider>, String> {
+    let Some(dir) = comfy_route::route_dir(env) else { return Ok(None) };
+    let route = comfy_route::load(&dir)?;
+    let template = match cfg.workflow.as_deref() {
+        Some(rel) => comfy_template(fs, rel)?,
+        None => comfy_route::bundled(route.template_name())
+            .ok_or_else(|| format!("the ComfyUI route names template '{}', which is not bundled", route.template_name()))?,
+    };
+    comfy_for_route(&dir, &route, template, cfg, env, transport)
+}
+
+/// Build the provider for a route and a template (shared with `hoi4-imagegen comfy`).
+pub fn comfy_for_route(
+    dir: &std::path::Path,
+    route: &comfy_route::RouteFile,
+    template: ComfyTemplate,
+    cfg: &ProviderConfig,
+    env: &dyn EnvSource,
+    transport: Arc<dyn HttpTransport>,
+) -> Result<Option<ComfyProvider>, String> {
+    match route.route.as_deref() {
+        Some("local") => {
+            let local = ProviderConfig { endpoint: Some(route.local_endpoint().to_string()), ..cfg.clone() };
+            ComfyProvider::new(&local, template, read_key("comfyui", cfg, env), transport).map(Some)
+        }
+        Some("remote") => {
+            // only RUNPOD_API_KEY (or Setup's runpod_api_key) is read here, and it goes only to RunPod's hosts
+            let client = match env.get(comfy_route::RUNPOD_KEY_ENV) {
+                Some(k) => Some(RunPodClient::from_env(k, transport.clone(), env)?),
+                None => None,
+            };
+            let mut target = RemoteTarget::new(client, route.remote.endpoint_id.clone(), route.remote.image.clone());
+            target.price_per_hour_usd = route.remote.price_per_hour_usd;
+            target.jobs = Some(comfy_route::JobLog::in_dir(dir));
+            Ok(Some(ComfyProvider::remote(template, target, transport)))
+        }
+        None => Ok(None),
+        Some(other) => Err(format!("the ComfyUI route file names route '{other}'. Run `hoi4-imagegen comfy use local` or `comfy use remote`")),
+    }
 }
 
 #[cfg(test)]

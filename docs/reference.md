@@ -1,4 +1,5 @@
-# Reference
+| ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
+| ComfyUI on RunPod serverless (not verified on real RunPod) | `RUNPOD_API_KEY` and `hoi4-imagegen comfy use remote`, then `comfy setup`. See [ComfyUI for other programs](#comfyui-for-other-programs) |# Reference
 
 [Documentation index](../README.md#documentation)
 
@@ -16,6 +17,7 @@ The full reference for `hoi4-imagegen-mcp`. The [README](../README.md) is the sh
 * [Review and the vanilla-match check](#review-and-the-vanilla-match-check)
 * [Providers](#providers)
 * [Status for other programs](#status-for-other-programs)
+* [ComfyUI for other programs](#comfyui-for-other-programs)
 * [Install](#install)
 * [Rules the tools enforce](#rules-the-tools-enforce)
 * [Rules and rights](#rules-and-rights)
@@ -642,6 +644,50 @@ A plan-limit hold, which `fallback end` cannot end:
 }
 ```
 
+## ComfyUI for other programs
+
+HOI4 Agentic Setup's ComfyUI panel uses five commands. They need no project. With `--json` each prints exactly one JSON object, schema 1. Fields may be added under schema 1, never removed or changed, and a reader ignores fields it does not know. The [how-to](how-to.md#8-comfyui-local-or-runpod) explains the routes for a person.
+
+```
+hoi4-imagegen comfy status --json
+hoi4-imagegen comfy use local [--endpoint <url>] [--template <name>]
+hoi4-imagegen comfy use remote [--template <name>]
+hoi4-imagegen comfy setup --json
+hoi4-imagegen comfy test --json
+hoi4-imagegen comfy stop --json
+```
+
+**The RunPod route is built from RunPod's documentation and recorded answers. It is not verified on real RunPod**, and every object says `"verified_on_real_runpod": false`.
+
+| Command | Spends money | Network | Exit code |
+|---|---|---|---|
+| `comfy status` | never | the local server's `/object_info`, and RunPod's free `/health` when a key and an endpoint exist | 0 |
+| `comfy use local`, `comfy use remote` | never | as `status`, which they print after saving the route | 0, or 1 for a bad address or template |
+| `comfy setup` | never: the endpoint keeps no worker running | RunPod's catalogue and endpoint list, then one create or update | 0 when the endpoint is ready, else 1 |
+| `comfy test` | on RunPod, one small job | the chosen route | 0 when the picture was made, else 1 |
+| `comfy stop` | never | one cancel per open job, then `/health` | 0 when every open job was cancelled, else 1 |
+
+`comfy status` returns:
+
+* `route`: `local`, `remote` or `none`. `template`: the bundled template in force.
+* `local`: `endpoint`, `reachable`, `models` (the files the template's loaders offer), `missing` (the template's files the server lacks, as `folder/file`) and `message`.
+* `remote`: `provider` (`runpod`), `key_present`, `endpoint_id` or `null`, `image`, `state`, `workers_running`, `price_per_hour_usd`, `verified_on_real_runpod` and `message`. `state` is `none` (no endpoint yet), `creating` (setup is running), `ready` (a worker is up), `idle` (no worker is up, so nothing is billed and the next job has a cold start) or `error` (the message says why).
+
+`comfy test` returns `ok`, `route`, `seconds`, `cost_estimate`, `error` and, on success, `picture` (a file name in the route folder) and `notes`. On RunPod `cost_estimate` has `usd_low` (the run only), `usd_high` (the run and the wait, which holds a cold start), `seconds_waiting`, `seconds_running`, `price_per_hour_usd` and `basis`. The figures come from the seconds RunPod reported and the catalogue price `comfy setup` read, never from a price written into this tool. Locally both are 0. `comfy setup` returns `ok`, `endpoint_id`, `created`, `image`, `template`, `pools`, `workers` (`min`, `max`, `idle_timeout_secs`), `price_per_hour_usd`, `missing_models` and `error`. `comfy stop` returns `ok`, `cancelled`, `failed`, `workers_running`, `jobs_waiting`, `message` and `error`.
+
+Every `error` is `null` or `{code, message, next_step}`. The codes are `no_route`, `missing_key`, `no_endpoint`, `local_unreachable`, `missing_models`, `missing_nodes`, `auth_failed`, `rate_limited`, `runpod_unavailable`, `runpod_unreachable`, `runpod_rejected`, `queue_timeout`, `run_timeout`, `job_failed`, `job_timed_out`, `job_expired`, `cancelled`, `endpoint_image_mismatch`, `input_too_large`, `workflow_rejected`, `bad_output`, `bad_route`, `bad_template` and `bad_endpoint`. The messages hold no key.
+
+One sample per state is in [docs/samples/comfy/](samples/comfy/), each printed by the real binary against recorded answers from a loopback server (`crates/imagegen-cli/tests/comfy_samples.rs`): `status-local-reachable`, `status-local-missing-models`, `status-remote-none`, `status-remote-ready`, `test-ok` and `test-error`. The samples write the loopback port as 8188 and the measured seconds as 1.0.
+
+How the remote route works:
+
+* Jobs go to `https://api.runpod.ai/v2/<endpoint>/run` with the worker-comfyui input, `{"input": {"workflow": <graph>, "images": [{"name", "image"}]}}`. The graph is the same filled template a local server gets, and references travel as base64 images named by their hash. The answer's `output.images[0].data` (base64) is the picture. An S3 upload answer is refused.
+* Progress comes from `/status/<job>`: `IN_QUEUE` (waiting, a cold start included), `IN_PROGRESS`, then `COMPLETED`, `FAILED`, `CANCELLED` or `TIMED_OUT`. A job RunPod no longer knows is `job_expired`. The job id is the provider job, so `hoi4.image_cancel` and reconcile work as for any job.
+* A job that waits more than 10 minutes for a worker, runs more than 10 minutes, or whose status cannot be read three times in a row is cancelled with `/cancel/<job>`. So is a job whose call is cancelled. Nothing of this tool stays queued.
+* Setup lists RunPod's serverless endpoints and reuses the one named `hoi4-imagegen-comfyui-<image>` that runs the same image. If that endpoint keeps a worker running or stops idle workers late, setup sets it to minimum 0, maximum 1 and an idle timeout of 5 seconds. Otherwise it creates one with those settings, the three cheapest catalogue pools with the template's memory, an execution timeout of 600 seconds and FlashBoot off.
+* Before a job runs, the template's model files are checked against the files the endpoint's image carries (from the worker's Dockerfile at release 5.11.0). A template that does not fit is refused with `endpoint_image_mismatch` before any paid work.
+* `HOI4_IMAGEGEN_RUNPOD_BASE_URL` sends every RunPod call to a loopback server instead, for tests. Any other host is refused.
+
 ## Install
 
 The releases are on GitHub: <https://github.com/klimPaskov/hoi4-imagegen-mcp/releases>. Each release has one archive per platform:
@@ -743,8 +789,8 @@ concurrency = 11                     # requests at once on the machine, at least
 concurrency_confirmed = false        # true confirms a concurrency above 11 (HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1 does too)
 
 [providers.comfyui]
-endpoint = "http://127.0.0.1:8188"
-workflow = ".hoi4-imagegen/comfyui/text_to_image.json"
+endpoint = "http://127.0.0.1:8188"       # leave out to use the route chosen with `hoi4-imagegen comfy use`
+workflow = ".hoi4-imagegen/comfyui/text_to_image.json"   # or a bundled one: "builtin:sdxl"
 
 [profiles.focus]                     # per-project canvas override, keyed by family id
 canvas = [94, 86]

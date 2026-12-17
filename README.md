@@ -133,7 +133,8 @@ Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. Th
 | OpenAI API | `OPENAI_API_KEY` |
 | Google Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | fal | `FAL_KEY` |
-| ComfyUI | an endpoint in the project config |
+| ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config |
+| ComfyUI on RunPod serverless | `RUNPOD_API_KEY`, then `hoi4-imagegen comfy use remote` and `comfy setup`. Built from RunPod's documentation and recorded answers, **not verified on real RunPod**. See [the how-to](docs/how-to.md#8-comfyui-local-or-runpod) |
 
 Once you have signed in, the ChatGPT login is the default provider on your machine. A provider named in a plan, a style profile or the project config wins. Keys come from the environment, or from the credential store where HOI4 Agentic Setup saved them, and are never written into a project file.
 

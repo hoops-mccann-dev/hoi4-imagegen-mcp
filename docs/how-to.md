@@ -13,6 +13,7 @@ This is the short practical guide. The [reference](reference.md) has the full de
 * [5. Make a style pack for a mod with its own look](#5-make-a-style-pack-for-a-mod-with-its-own-look)
 * [6. Review a batch of pictures on a page](#6-review-a-batch-of-pictures-on-a-page)
 * [7. Before you publish a mod](#7-before-you-publish-a-mod)
+* [8. ComfyUI, local or RunPod](#8-comfyui-local-or-runpod)
 
 ## 1. Sign in (ChatGPT login)
 
@@ -309,3 +310,62 @@ Give every call of one round the same `batch` name, for example `"batch": "gate_
 * Disclose that AI-generated art was used. The ledger has provider, model, date and prompt for every asset.
 * Do not make likenesses of real people without thinking about personal rights. Prefer stylised or fictional portraits. Portrait and advisor prompts ask for an invented person who resembles no real historical figure, because the ChatGPT backend refuses a brief it reads as a likeness, such as a nation's president in the 1930s.
 * Read [rules and terms](rules-and-terms.md).
+
+## 8. ComfyUI, local or RunPod
+
+ComfyUI runs the same workflow templates on your own computer or on RunPod serverless. The tools see one provider, `comfyui`, either way. Your choice of route decides where the picture is made.
+
+**The RunPod route is built from RunPod's documentation and recorded answers. It is not verified on real RunPod.** Every answer of the `comfy` commands says so with `"verified_on_real_runpod": false`.
+
+### On your own computer
+
+1. Start ComfyUI. Its usual address is `http://127.0.0.1:8188`.
+2. `hoi4-imagegen comfy use local` (add `--endpoint <url>` for another address).
+3. `hoi4-imagegen comfy status` lists the model files ComfyUI offers and the ones the template needs but lacks.
+4. `hoi4-imagegen comfy test` makes one small picture and keeps it as `last-test.png` in the route folder.
+
+### On RunPod
+
+1. Paste your RunPod API key in HOI4 Agentic Setup (it is kept as `runpod_api_key`), or set `RUNPOD_API_KEY`. The key is sent only to `api.runpod.ai` and `api.runpod.io`, over https, and is never printed or written to a file.
+2. `hoi4-imagegen comfy use remote`.
+3. `hoi4-imagegen comfy setup` makes a serverless endpoint from the `runpod/worker-comfyui` image that carries the template's model, or reuses the one it made before. The endpoint keeps no worker running (minimum 0, at most 1) and stops an idle worker after 5 seconds. Setup starts no paid work.
+4. `hoi4-imagegen comfy test` runs one small job. This is the only command that spends money. Its answer shows the seconds the job waited and ran and a cost range from RunPod's catalogue price.
+5. `hoi4-imagegen comfy stop` cancels every RunPod job this tool started that has not ended, and shows the workers still up.
+
+### Templates
+
+One template runs on both routes. Choose it with `--template` on `comfy use`:
+
+| Template | Model | worker-comfyui image | GPU memory |
+|---|---|---|---|
+| `sdxl` (the default) | Stable Diffusion XL base 1.0 | `5.11.0-sdxl` | 16 GB |
+| `sd3` | Stable Diffusion 3 medium | `5.11.0-sd3` | 24 GB |
+| `flux1-schnell` | FLUX.1 schnell, 4 steps | `5.11.0-flux1-schnell` | 24 GB |
+| `flux1-dev` | FLUX.1 dev, 20 steps (non-commercial weights) | `5.11.0-flux1-dev` | 24 GB |
+
+A project can use its own workflow file with `workflow` under `[providers.comfyui]` in `.hoi4-imagegen/config.toml`, or a bundled one with `workflow = "builtin:flux1-schnell"`. A project that sets its own `endpoint` there keeps using that server and ignores the route.
+
+### What RunPod costs
+
+RunPod bills each second a worker runs, at its published price for the endpoint's GPU pool. Setup reads that price per GPU hour from RunPod's catalogue and chooses the cheapest pools with enough memory. A worker's first start (a cold start) is billed too. The plan's estimate is an upper bound: the longest wait plus the longest run on one worker at the dearest chosen pool. The bill on RunPod is the real cost.
+
+### When something fails
+
+Every failure has a code and a next step:
+
+| Code | What to do |
+|---|---|
+| `no_route` | Run `comfy use local` or `comfy use remote` |
+| `missing_key` | Paste the RunPod key in Setup, or set `RUNPOD_API_KEY` |
+| `no_endpoint` | Run `comfy setup` (`comfy test` does it for you) |
+| `local_unreachable` | Start ComfyUI, or set its address with `comfy use local --endpoint <url>` |
+| `missing_models` | Install the listed model files, or choose another template |
+| `auth_failed` | Check the key. It needs serverless read and write and catalogue read |
+| `rate_limited` | Wait the time RunPod named |
+| `queue_timeout` | No worker took the job within 10 minutes. It was cancelled. Try later, or run `comfy setup` again |
+| `job_failed` | The workflow failed on the worker. The message says why |
+| `runpod_unavailable` | RunPod had a server error. Try again later |
+
+After a run, a cancel or an error, no job of this tool stays queued: the tool cancels the job itself. Every job it starts and ends is recorded in `runpod-jobs.jsonl` beside the route file, which is how `comfy stop` finds them.
+
+The route file is `hoi4-imagegen/comfy/route.json` in your user data folder (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.local/share` on Linux). `HOI4_IMAGEGEN_COMFY_DIR` names another folder. It holds no key.

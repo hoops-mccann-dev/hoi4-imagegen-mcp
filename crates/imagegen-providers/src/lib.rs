@@ -10,6 +10,7 @@
 #![allow(clippy::result_large_err)]
 
 pub mod bfl;
+pub mod comfy_route;
 pub mod comfyui;
 pub mod common;
 pub mod fal;
@@ -21,6 +22,7 @@ pub mod openai_compat;
 pub mod recraft;
 pub mod registry;
 pub mod replicate;
+pub mod runpod;
 pub mod sdwebui;
 pub mod sizing;
 pub mod stability;

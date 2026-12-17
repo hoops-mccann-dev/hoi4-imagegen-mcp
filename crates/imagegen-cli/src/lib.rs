@@ -15,6 +15,7 @@ use clap::{Args, Parser, Subcommand};
 use imagegen_mcp::{Engine, EngineError};
 use serde_json::{json, Value};
 
+pub mod comfy;
 pub mod status;
 
 /// Command line.
@@ -91,6 +92,10 @@ pub enum Command {
     /// The ChatGPT-login route for other programs: sign-in, pacing and any fallback, as one JSON object with `--json`
     /// (schema 1). Reads recorded state only: no network call and no prompt, and it exits 0 when signed out.
     Status,
+    /// ComfyUI on this computer or on RunPod serverless, as one route: status, use, setup, test and stop. No project needed.
+    /// The RunPod route is built from RunPod's documentation and recorded answers and is not verified on real RunPod.
+    #[command(subcommand)]
+    Comfy(comfy::ComfyCommand),
     /// The fall back after a ChatGPT-login limit.
     #[command(subcommand)]
     Fallback(FallbackCommand),
@@ -599,6 +604,16 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
         Command::Status | Command::Fallback(_) => {
             let text = status_command(cli, status_action(&cli.command) == Some(true), &*engine.env, &*engine.clock);
             Ok((json!({"result": text}), 0, Some(text)))
+        }
+        Command::Comfy(c) => {
+            let ctx = comfy::Ctx {
+                env: &*engine.env,
+                transport: std::sync::Arc::new(imagegen_providers::UreqTransport::new()),
+                sleeper: engine.sleeper.clone(),
+                project_root: &cli.project_root,
+            };
+            let (text, code) = comfy::run(c, cli.json, &ctx);
+            Ok((json!({"result": text}), code, Some(text)))
         }
         Command::Ledger(_) => {
             let (text, code) = ledger_command(cli, engine.clock.clone()).map_err(EngineError::invalid)?;
