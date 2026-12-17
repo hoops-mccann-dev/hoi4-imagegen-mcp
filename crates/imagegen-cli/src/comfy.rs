@@ -483,7 +483,7 @@ pub fn test(ctx: &Ctx<'_>) -> Value {
         }
         Err(e) => {
             let cost = if remote {
-                json!({"usd_low": null, "usd_high": null, "price_per_hour_usd": price, "basis": "the job did not finish. Any worker time it used is billed by RunPod at its published price, and the job was cancelled so nothing more runs"})
+                json!({"usd_low": null, "usd_high": null, "price_per_hour_usd": price, "basis": "the test did not finish. RunPod bills any worker time a started job used at its published price. A started job is cancelled, so nothing more runs"})
             } else {
                 Value::Null
             };
