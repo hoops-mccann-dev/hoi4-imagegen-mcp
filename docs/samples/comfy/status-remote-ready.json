@@ -1,12 +1,13 @@
 {
   "local": {
     "endpoint": "http://127.0.0.1:8188",
-    "message": "no ComfyUI server answers at http://127.0.0.1:8188",
+    "message": "not checked, because the local route is not chosen. `comfy use local` chooses a ComfyUI server on this computer",
     "missing": [],
     "models": [],
-    "reachable": false
+    "reachable": null
   },
   "remote": {
+    "billed_until_removed": false,
     "cap_usd": 1.0,
     "endpoint_id": "ep-synthetic-1",
     "image": "runpod/worker-comfyui:5.11.0-sdxl",
@@ -14,6 +15,7 @@
     "message": "1 worker(s) up, 0 job(s) waiting. The RunPod route is built from RunPod's documentation and is not verified on real RunPod.",
     "price_per_hour_usd": 1.1,
     "provider": "runpod",
+    "removal": null,
     "spent_usd": 0.0,
     "state": "ready",
     "verified_on_real_runpod": false,
