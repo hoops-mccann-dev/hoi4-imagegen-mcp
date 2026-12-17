@@ -1,0 +1,14 @@
+{
+  "billable_left": [],
+  "billed_until_removed": false,
+  "error": null,
+  "left_running": 0,
+  "ok": true,
+  "removal": null,
+  "removed": {
+    "endpoint": "ep-synthetic-1"
+  },
+  "schema": 1,
+  "skipped": [],
+  "verified_on_real_runpod": false
+}

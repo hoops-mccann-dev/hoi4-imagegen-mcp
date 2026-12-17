@@ -9,8 +9,9 @@
 //! * `api.runpod.ai` runs jobs on one serverless endpoint: `POST /v2/{endpoint}/run`, `GET /v2/{endpoint}/status/{job}`,
 //!   `POST /v2/{endpoint}/cancel/{job}` and `GET /v2/{endpoint}/health`. The documentation sends the key as
 //!   `Authorization: Bearer <key>`.
-//! * `api.runpod.io` manages endpoints (`GET` and `POST /v2/serverless`, `PATCH /v2/serverless/{id}`) and reads the GPU
-//!   catalogue (`GET /v2/catalog/gpus`). The documentation sends the key as `Authorization: Bearer <key>`.
+//! * `api.runpod.io` manages the account: endpoints (`GET` and `POST /v2/serverless`, `PATCH` and `DELETE /v2/serverless/{id}`),
+//!   the lists of templates and pods (read for the account baseline only) and the GPU catalogue (`GET /v2/catalog/gpus`). Every
+//!   list follows `pagination.nextCursor`. The documentation sends the key as `Authorization: Bearer <key>`.
 //!
 //! The job input and output follow `runpod-workers/worker-comfyui`: `{"input": {"workflow": {...}, "images": [{"name",
 //! "image"}]}}` in, `{"output": {"images": [{"filename", "type", "data"}]}}` out.
@@ -105,6 +106,8 @@ pub struct Health {
 /// One GPU type from the catalogue.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GpuType {
+    /// GPU type id, for example `NVIDIA RTX A4000`. Empty when the catalogue gave none.
+    pub id: String,
     /// Serverless pool id, for example `ADA_24`.
     pub pool: String,
     /// VRAM in GB.
@@ -302,11 +305,57 @@ impl RunPodClient {
         Ok(Health { running: n("/workers/running"), idle: n("/workers/idle"), in_queue: n("/jobs/inQueue"), in_progress: n("/jobs/inProgress") })
     }
 
+    /// Map an HTTP error answer of a management call. A 401 or 403 names the API key scope the call needs, because a
+    /// key made with too few permissions is the usual cause, and a bare 403 tells the user nothing.
+    fn scoped_error(&self, resp: &HttpResponse, scope: &str) -> ProviderError {
+        if resp.status == 401 || resp.status == 403 {
+            let msg = error_message(&resp.body, &self.secrets());
+            return ProviderError::new(
+                ErrorKind::Auth,
+                RetryClass::RequiresAuthorization,
+                format!(
+                    "RunPod refused this call (HTTP {}). The API key needs the scope {scope}, or the key is wrong or expired: {msg}",
+                    resp.status
+                ),
+            )
+            .with_status(resp.status)
+            .with_code("key_scope_missing");
+        }
+        self.error_for(resp)
+    }
+
+    /// One page-following list call. `what` names the call in messages, `array` is the field that holds the items.
+    fn list_paged(&self, path: &str, array: &str, scope: &str, what: &str) -> Result<Vec<Value>, ProviderError> {
+        let mut out = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..200 {
+            let url = match &cursor {
+                Some(c) => self.api_url(&format!("{path}?cursor={}", crate::comfyui::pct(c))),
+                None => self.api_url(path),
+            };
+            let resp = self.api_call(HttpRequest::get(url))?;
+            if resp.status != 200 {
+                return Err(self.scoped_error(&resp, scope));
+            }
+            let v = self.json_of(&resp, what)?;
+            out.extend(v.get(array).and_then(Value::as_array).cloned().unwrap_or_default());
+            match v.pointer("/pagination/nextCursor").and_then(Value::as_str) {
+                Some(next) if v.pointer("/pagination/hasNextPage") == Some(&json!(true)) => cursor = Some(next.to_string()),
+                _ => return Ok(out),
+            }
+        }
+        // a list that never ends is not read as complete: callers decide what is safe from it
+        Err(ProviderError::new(ErrorKind::MalformedResponse, RetryClass::Terminal, format!("RunPod's {what} has more than 200 pages"))
+            .with_code("bad_output"))
+    }
+
     /// The serverless GPU catalogue.
+    // https://docs.runpod.io/api-reference-v2/catalog/list-gpu-types.md (scope catalog:read). Fields `id`, `pool`, `memory`
+    // (GB) and `price.serverless` (USD per GPU hour) were read from a real answer on 17 Dec.
     pub fn gpu_catalog(&self) -> Result<Vec<GpuType>, ProviderError> {
         let resp = self.api_call(HttpRequest::get(self.api_url("/catalog/gpus")))?;
         if resp.status != 200 {
-            return Err(self.error_for(&resp));
+            return Err(self.scoped_error(&resp, "catalog:read"));
         }
         let v = self.json_of(&resp, "catalog")?;
         Ok(v.get("gpus")
@@ -315,6 +364,7 @@ impl RunPodClient {
             .flatten()
             .filter_map(|g| {
                 Some(GpuType {
+                    id: g.get("id").and_then(Value::as_str).unwrap_or_default().to_string(),
                     pool: g.get("pool")?.as_str()?.to_string(),
                     memory_gb: g.get("memory")?.as_u64()?,
                     serverless_usd_per_hour: g.pointer("/price/serverless").and_then(Value::as_f64),
@@ -324,46 +374,59 @@ impl RunPodClient {
     }
 
     /// Every serverless endpoint of the account (follows the pages).
+    // https://docs.runpod.io/api-reference-v2/serverless/list-serverless-endpoints.md (scope serverless:read)
     pub fn list_endpoints(&self) -> Result<Vec<Value>, ProviderError> {
-        let mut out = Vec::new();
-        let mut cursor: Option<String> = None;
-        for _ in 0..20 {
-            let url = match &cursor {
-                Some(c) => self.api_url(&format!("/serverless?cursor={}", crate::comfyui::pct(c))),
-                None => self.api_url("/serverless"),
-            };
-            let resp = self.api_call(HttpRequest::get(url))?;
-            if resp.status != 200 {
-                return Err(self.error_for(&resp));
-            }
-            let v = self.json_of(&resp, "endpoint list")?;
-            out.extend(v.get("endpoints").and_then(Value::as_array).cloned().unwrap_or_default());
-            match v.pointer("/pagination/nextCursor").and_then(Value::as_str) {
-                Some(next) if v.pointer("/pagination/hasNextPage") == Some(&json!(true)) => cursor = Some(next.to_string()),
-                _ => break,
-            }
-        }
-        Ok(out)
+        self.list_paged("/serverless", "endpoints", "serverless:read", "endpoint list")
+    }
+
+    /// Every template of the account (follows the pages). Used only for the baseline.
+    // https://docs.runpod.io/api-reference-v2/templates/list-templates.md (scope templates:read)
+    pub fn list_templates(&self) -> Result<Vec<Value>, ProviderError> {
+        self.list_paged("/templates", "templates", "templates:read", "template list")
+    }
+
+    /// Every pod of the account (follows the pages). Used only for the baseline.
+    // https://docs.runpod.io/api-reference-v2/pods/list-pods.md (scope pods:read)
+    pub fn list_pods(&self) -> Result<Vec<Value>, ProviderError> {
+        self.list_paged("/pods", "pods", "pods:read", "pod list")
     }
 
     /// Create an endpoint. Returns RunPod's endpoint object.
+    // https://docs.runpod.io/api-reference-v2/serverless/create-a-serverless-endpoint.md (scope serverless:write, 201)
     pub fn create_endpoint(&self, body: &Value) -> Result<Value, ProviderError> {
         let resp = self.api_call(HttpRequest::post_json(self.api_url("/serverless"), body))?;
         if resp.status != 200 && resp.status != 201 {
-            return Err(self.error_for(&resp));
+            return Err(self.scoped_error(&resp, "serverless:write"));
         }
         self.json_of(&resp, "create endpoint")
     }
 
     /// Change some settings of an endpoint. Returns RunPod's endpoint object.
+    // https://docs.runpod.io/api-reference-v2/serverless/update-a-serverless-endpoint.md (PATCH, scope serverless:write)
     pub fn update_endpoint(&self, id: &str, body: &Value) -> Result<Value, ProviderError> {
         let mut req = HttpRequest::post_json(self.api_url(&format!("/serverless/{}", crate::comfyui::pct(id))), body);
         req.method = Method::Patch;
         let resp = self.api_call(req)?;
         if resp.status != 200 {
-            return Err(self.error_for(&resp));
+            return Err(self.scoped_error(&resp, "serverless:write"));
         }
         self.json_of(&resp, "update endpoint")
+    }
+
+    /// Delete an endpoint. RunPod ends its workers and cancels its jobs. An endpoint RunPod no longer knows counts as deleted.
+    // https://docs.runpod.io/api-reference-v2/serverless/delete-a-serverless-endpoint.md (DELETE, 204, scope serverless:write)
+    pub fn delete_endpoint(&self, id: &str) -> Result<(), ProviderError> {
+        let req = HttpRequest {
+            method: Method::Delete,
+            url: self.api_url(&format!("/serverless/{}", crate::comfyui::pct(id))),
+            headers: vec![],
+            body: vec![],
+        };
+        let resp = self.api_call(req)?;
+        match resp.status {
+            200 | 202 | 204 | 404 => Ok(()),
+            _ => Err(self.scoped_error(&resp, "serverless:write")),
+        }
     }
 }
 
@@ -505,7 +568,7 @@ mod tests {
 
     #[test]
     fn pools_are_the_cheapest_that_fit() {
-        let g = |pool: &str, mem, usd| GpuType { pool: pool.into(), memory_gb: mem, serverless_usd_per_hour: usd };
+        let g = |pool: &str, mem, usd| GpuType { id: format!("GPU {pool}"), pool: pool.into(), memory_gb: mem, serverless_usd_per_hour: usd };
         let cat = vec![
             g("BIG_80", 80, Some(9.0)),
             g("SMALL_16", 16, Some(1.0)),
@@ -521,5 +584,59 @@ mod tests {
         assert_eq!(pools, vec!["SMALL_16", "MID_24", "X_48"]);
         assert_eq!(price, Some(3.0));
         assert!(choose_pools(&cat, 200).0.is_empty());
+    }
+
+    #[test]
+    fn a_refused_management_call_names_the_scope_it_needs() {
+        for (status, call, scope) in [
+            (401u16, "list_endpoints", "serverless:read"),
+            (403, "list_templates", "templates:read"),
+            (401, "list_pods", "pods:read"),
+            (403, "gpu_catalog", "catalog:read"),
+        ] {
+            let f = Arc::new(FixtureTransport::new());
+            f.respond(Method::Get, "/v2/", status, &[], r#"{"detail":"forbidden"}"#);
+            let c = client(&f);
+            let e = match call {
+                "list_endpoints" => c.list_endpoints().unwrap_err(),
+                "list_templates" => c.list_templates().unwrap_err(),
+                "list_pods" => c.list_pods().unwrap_err(),
+                _ => c.gpu_catalog().unwrap_err(),
+            };
+            assert_eq!(e.code, Some("key_scope_missing"), "{call}");
+            assert!(e.message.contains(scope), "{call}: {}", e.message);
+            assert!(!e.message.contains(KEY));
+        }
+    }
+
+    #[test]
+    fn a_list_follows_its_pages_and_a_list_that_never_ends_is_an_error() {
+        let f = Arc::new(FixtureTransport::new());
+        f.respond(
+            Method::Get,
+            "$/v2/serverless",
+            200,
+            &[],
+            r#"{"endpoints":[{"id":"a"}],"pagination":{"nextCursor":"next page","hasNextPage":true}}"#,
+        );
+        f.respond(Method::Get, "?cursor=next%20page", 200, &[], r#"{"endpoints":[{"id":"b"}],"pagination":{"nextCursor":null,"hasNextPage":false}}"#);
+        let all = client(&f).list_endpoints().unwrap();
+        assert_eq!(all.iter().filter_map(|e| e["id"].as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
+        // every page says there is another
+        let f = Arc::new(FixtureTransport::new());
+        f.respond(Method::Get, "/v2/serverless", 200, &[], r#"{"endpoints":[],"pagination":{"nextCursor":"x","hasNextPage":true}}"#);
+        assert_eq!(client(&f).list_endpoints().unwrap_err().code, Some("bad_output"));
+    }
+
+    #[test]
+    fn an_endpoint_delete_accepts_the_documented_answers_and_nothing_else_is_deleted() {
+        let f = Arc::new(FixtureTransport::new());
+        f.respond(Method::Delete, "/v2/serverless/ep1", 204, &[], "");
+        f.respond(Method::Delete, "/v2/serverless/ep2", 404, &[], "{}");
+        f.respond(Method::Delete, "/v2/serverless/ep3", 500, &[], "{}");
+        let c = client(&f);
+        c.delete_endpoint("ep1").unwrap();
+        c.delete_endpoint("ep2").unwrap();
+        assert!(c.delete_endpoint("ep3").is_err());
     }
 }

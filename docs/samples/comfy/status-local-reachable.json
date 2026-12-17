@@ -10,6 +10,7 @@
     "reachable": true
   },
   "remote": {
+    "billed_until_removed": false,
     "cap_usd": 1.0,
     "endpoint_id": null,
     "image": null,
@@ -17,6 +18,7 @@
     "message": "no RunPod API key yet and no endpoint. Paste the key, then run comfy setup. The RunPod route is built from RunPod's documentation and is not verified on real RunPod.",
     "price_per_hour_usd": null,
     "provider": "runpod",
+    "removal": null,
     "spent_usd": 0.0,
     "state": "none",
     "verified_on_real_runpod": false,

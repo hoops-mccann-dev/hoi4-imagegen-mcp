@@ -12,6 +12,9 @@ Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mc
 - `chroma_key` can also key enclosed key-colour regions, for hollow frames (issue 36).
 - For HOI4 Agentic Setup: `hoi4-imagegen status --json` reports the sign-in, pacing and any fallback, and `hoi4-imagegen fallback end --json` ends a rate-limit hold.
 - 26 tools in all.
+- ComfyUI on RunPod, still not verified on real RunPod: `comfy progress`, `comfy cancel` and `comfy remove`. The tool acts only on RunPod ids it created and recorded, so other programs on the same account are never touched. A refused call names the key permission it needs (`key_scope_missing`).
+- ComfyUI route fixes: a local server is looked at only after `comfy use local`, `comfy stop` says it stops nothing on the local route, and `comfy test` prints a start line in text mode.
+- `hoi4-imagegen config set|get setup-keychain` chooses whether the keys that HOI4 Agentic Setup saved are read (not verified on a Mac).
 
 ## 0.4.9 (2026-12-10)
 

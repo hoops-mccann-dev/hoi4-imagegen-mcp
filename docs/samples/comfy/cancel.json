@@ -1,0 +1,6 @@
+{
+  "cancelled": "test",
+  "message": "The job was cancelled",
+  "ok": true,
+  "schema": 1
+}

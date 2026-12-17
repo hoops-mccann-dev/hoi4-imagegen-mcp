@@ -1,0 +1,13 @@
+{
+  "active": true,
+  "cancellable": true,
+  "done": null,
+  "elapsed_seconds": 1.0,
+  "item": null,
+  "percent": null,
+  "route": "remote",
+  "schema": 1,
+  "stage": "sampling",
+  "task": "test",
+  "total": null
+}
