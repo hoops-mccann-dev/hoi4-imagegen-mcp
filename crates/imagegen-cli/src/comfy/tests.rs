@@ -8,6 +8,8 @@ use imagegen_core::config::MapEnv;
 use imagegen_core::pixels::{encode_png, Rgba};
 use imagegen_providers::transport::{FixtureTransport, Method, TransportError};
 
+mod more;
+
 const KEY: &str = "rp-synthetic-key-0123456789";
 const EP: &str = "ep-synthetic-1";
 
@@ -91,7 +93,8 @@ fn status_with_no_key_and_no_route_says_none_and_spends_nothing() {
     assert_eq!(v["remote"]["workers_running"], 0);
     assert_eq!(v["remote"]["verified_on_real_runpod"], false);
     assert_eq!(v["local"]["endpoint"], comfy_route::DEFAULT_LOCAL_ENDPOINT);
-    assert_eq!(v["local"]["reachable"], false, "local unreachable: the fixture has no local server");
+    assert_eq!(v["local"]["reachable"], Value::Null, "the local route is not chosen, so no local server is looked at");
+    assert!(rig.urls().is_empty(), "a fresh status makes no request at all: {:?}", rig.urls());
     assert!(rig.urls().iter().all(|u| !u.contains("runpod")), "no key: no RunPod call at all");
 }
 
@@ -164,7 +167,7 @@ fn setup_creates_an_endpoint_that_keeps_nothing_running() {
     let rig = Rig::new(true);
     rig.route(|r| r.route = Some("remote".into()));
     catalog(&rig);
-    rig.fixture.respond(Method::Get, "$/v2/serverless", 200, &[], r#"{"endpoints":[],"pagination":{"nextCursor":null,"hasNextPage":false}}"#);
+    more::lists(&rig, &[], &[]);
     let created = json!({"id": EP, "name": "hoi4-imagegen-comfyui-sdxl", "image": runpod::worker_image("sdxl"),
         "gpu": {"pools": ["POOL_16", "POOL_24", "POOL_48"], "count": 1}, "workers": {"min": 0, "max": 1, "idleTimeout": 5}});
     rig.fixture.respond(Method::Post, "$/v2/serverless", 201, &[], created.to_string());
@@ -183,21 +186,25 @@ fn setup_creates_an_endpoint_that_keeps_nothing_running() {
     let saved = comfy_route::load(rig.dir.path()).unwrap();
     assert_eq!(saved.remote.endpoint_id.as_deref(), Some(EP));
     assert_eq!(saved.remote.state.as_deref(), Some("ready"));
+    assert_eq!(saved.remote.owned_endpoints, vec![EP.to_string()], "the id is recorded as ours at creation");
+    assert!(comfy_route::load_baseline(rig.dir.path()).is_some(), "the account's ids were saved before the first create");
+    let first_post = reqs.iter().position(|r| r.method == Method::Post).unwrap();
+    let last_list = reqs.iter().rposition(|r| r.method == Method::Get && r.url.contains("/v2/") && !r.url.contains("catalog")).unwrap();
+    assert!(last_list < first_post, "the four account lists were read before anything was created");
 }
 
 #[test]
 fn setup_reuses_its_endpoint_and_turns_a_warm_worker_off() {
     let rig = Rig::new(true);
     catalog(&rig);
+    rig.route(|r| {
+        r.route = Some("remote".into());
+        r.remote.endpoint_id = Some(EP.into());
+        r.own_endpoint(EP);
+    });
     let mine = json!({"id": EP, "name": "hoi4-imagegen-comfyui-sdxl", "image": runpod::worker_image("sdxl"),
         "gpu": {"pools": ["POOL_24"]}, "workers": {"min": 1, "max": 3, "idleTimeout": 60}});
-    rig.fixture.respond(
-        Method::Get,
-        "$/v2/serverless",
-        200,
-        &[],
-        json!({"endpoints": [{"id": "other", "name": "theirs"}, mine], "pagination": {"hasNextPage": false}}).to_string(),
-    );
+    more::lists(&rig, &[json!({"id": "other", "name": "theirs"}), mine], &[]);
     let patched =
         json!({"id": EP, "image": runpod::worker_image("sdxl"), "gpu": {"pools": ["POOL_24"]}, "workers": {"min": 0, "max": 1, "idleTimeout": 5}});
     rig.fixture.respond(Method::Patch, "/v2/serverless/ep-synthetic-1", 200, &[], patched.to_string());
@@ -208,6 +215,7 @@ fn setup_reuses_its_endpoint_and_turns_a_warm_worker_off() {
     let patch = rig.fixture.requests().into_iter().find(|r| r.method == Method::Patch).unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&patch.body).unwrap(), json!({"workers": {"min": 0, "max": 1, "idleTimeout": 5}}));
     assert!(!rig.fixture.requests().iter().any(|r| r.method == Method::Post), "nothing new is created");
+    assert!(!rig.urls().iter().any(|u| u.contains("other")), "a foreign endpoint is never read or changed beyond the list");
 }
 
 #[test]
@@ -219,7 +227,8 @@ fn setup_without_a_key_or_with_a_refused_key() {
     let rig = Rig::new(true);
     rig.fixture.respond(Method::Get, "/v2/catalog/gpus", 401, &[], r#"{"title":"Unauthorized","status":401,"detail":"invalid api key"}"#);
     let v = setup(&rig.ctx());
-    assert_eq!(v["error"]["code"], "auth_failed");
+    assert_eq!(v["error"]["code"], "key_scope_missing");
+    assert!(v["error"]["message"].as_str().unwrap().contains("catalog:read"), "{v}");
     assert!(!v.to_string().contains(KEY));
     assert_eq!(comfy_route::load(rig.dir.path()).unwrap().remote.state.as_deref(), Some("error"));
     assert_eq!(status(&rig.ctx())["remote"]["state"], "error");
@@ -330,7 +339,7 @@ fn test_with_no_endpoint_sets_one_up_first() {
     let rig = Rig::new(true);
     rig.route(|r| r.route = Some("remote".into()));
     catalog(&rig);
-    rig.fixture.respond(Method::Get, "$/v2/serverless", 200, &[], r#"{"endpoints":[]}"#);
+    more::lists(&rig, &[], &[]);
     rig.fixture.respond(
         Method::Post,
         "$/v2/serverless",

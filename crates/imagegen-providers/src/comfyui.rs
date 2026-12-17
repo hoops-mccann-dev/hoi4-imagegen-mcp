@@ -24,7 +24,7 @@ use imagegen_core::hashing::sha256_hex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::comfy_route::JobLog;
+use crate::comfy_route::{JobLog, ProgressWriter};
 use crate::common::{b64, b64_decode, sniff_mime, status_error, ApiKey};
 use crate::runpod::{image_models, image_variant, RunPodClient};
 use crate::sizing::choose_size;
@@ -66,6 +66,15 @@ pub struct ModelNeed {
     pub folder: String,
     /// File name.
     pub file: String,
+    /// Where the start script downloads the file on a RunPod volume, when the worker image does not carry it. https only.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// The file's SHA-256 (lowercase hex), which the start script checks before it moves the file into place.
+    #[serde(default)]
+    pub sha256: Option<String>,
+    /// The file's size in bytes, for the volume size, the spend cap and `comfy models`.
+    #[serde(default)]
+    pub bytes: Option<u64>,
 }
 
 /// A workflow template file.
@@ -178,6 +187,8 @@ pub struct RemoteTarget {
     pub queue_timeout: Duration,
     /// Longest wait for a running job before it is cancelled.
     pub run_timeout: Duration,
+    /// Model files (folder, file) that `comfy install` put on the network volume, besides those the image carries.
+    pub volume_files: Vec<(String, String)>,
 }
 
 impl RemoteTarget {
@@ -193,6 +204,7 @@ impl RemoteTarget {
             cap_usd: crate::comfy_route::DEFAULT_CAP_USD,
             queue_timeout: Duration::from_secs(600),
             run_timeout: Duration::from_millis(crate::runpod::EXECUTION_TIMEOUT_MS),
+            volume_files: Vec::new(),
         }
     }
 
@@ -236,6 +248,17 @@ impl RemoteTarget {
             ProviderError::unsupported("RunPod's price for this endpoint is not known, so the job's worst-case cost cannot be checked against the spend cap. Run `hoi4-imagegen comfy setup` to read it")
                 .with_code("spend_cap_reached")
         })?;
+        self.check_cap(worst)?;
+        Ok(self.jobs.as_ref().map(|log| {
+            let key =
+                format!("r{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+            log.reserve(&key, worst);
+            key
+        }))
+    }
+
+    /// Refuse when `worst` USD more would pass the spend cap. Sends nothing.
+    pub fn check_cap(&self, worst: f64) -> Result<(), ProviderError> {
         let spent = self.jobs.as_ref().map_or(0.0, JobLog::spent_usd);
         if spent + worst > self.cap_usd + 1e-9 {
             return Err(ProviderError::unsupported(format!(
@@ -245,12 +268,7 @@ impl RemoteTarget {
             ))
             .with_code("spend_cap_reached"));
         }
-        Ok(self.jobs.as_ref().map(|log| {
-            let key =
-                format!("r{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
-            log.reserve(&key, worst);
-            key
-        }))
+        Ok(())
     }
 
     /// The upper bound of one job's cost from RunPod's published price: the longest queue wait plus the longest run,
@@ -271,6 +289,7 @@ pub struct ComfyProvider {
     poll_interval: Duration,
     max_polls: u32,
     remote: Option<RemoteTarget>,
+    progress: Option<ProgressWriter>,
 }
 
 impl ComfyProvider {
@@ -290,6 +309,7 @@ impl ComfyProvider {
             poll_interval: Duration::from_secs(2),
             max_polls: 600,
             remote: None,
+            progress: None,
         })
     }
 
@@ -306,6 +326,7 @@ impl ComfyProvider {
             poll_interval: Duration::from_secs(3),
             max_polls: u32::MAX,
             remote: Some(target),
+            progress: None,
         }
     }
 
@@ -398,6 +419,82 @@ impl ComfyProvider {
     /// The RunPod target, on the remote route.
     pub fn remote_target(&self) -> Option<&RemoteTarget> {
         self.remote.as_ref()
+    }
+
+    /// Write the stage of every generation to a progress file, for `hoi4-imagegen comfy progress`.
+    pub fn with_progress(mut self, progress: ProgressWriter) -> Self {
+        self.progress = Some(progress);
+        self
+    }
+
+    fn stage(&self, stage: &str) {
+        if let Some(p) = &self.progress {
+            p.stage(stage);
+        }
+    }
+
+    fn progress_job(&self, endpoint: Option<&str>, id: &str) {
+        if let Some(p) = &self.progress {
+            p.job(endpoint, id);
+        }
+    }
+
+    /// Start one worker so that the start script on the endpoint runs and fills the volume, with a job that cannot make a
+    /// picture. The job's graph holds one loader node for each model in `checks` and nothing that saves an image. The
+    /// worker's own pre-flight (handler.py of worker-comfyui) answers `Node N (Class.field): 'file' not found in ...` for each
+    /// file that is not on the volume, so a model that failed to install is named in the job's error. When every file is
+    /// there, ComfyUI refuses the graph because it has no output, and the job fails, which is the expected end.
+    /// The job is billed like any job (the worker's start and its downloads count), and the spend cap is checked first.
+    /// `stage` is the stage shown by `comfy progress` while it runs.
+    pub fn warm_up(&self, ctx: &CallContext, stage: &str, checks: &[ModelNeed]) -> Result<WarmUp, ProviderError> {
+        let _progress = ProgressGuard(self.progress.clone());
+        let t = self.remote.as_ref().ok_or_else(|| ProviderError::unsupported("not the RunPod route"))?;
+        let (client, ep) = t.ready()?;
+        self.stage(stage);
+        let mut graph = serde_json::Map::new();
+        for (i, m) in checks.iter().enumerate() {
+            let (loader, input_name) = (m.loader.clone(), m.input.clone());
+            graph.insert(format!("m{i}"), json!({"class_type": loader, "inputs": {input_name: m.file}}));
+        }
+        if graph.is_empty() {
+            graph.insert("1".into(), json!({"class_type": "HOI4ImagegenWarmUp", "inputs": {}}));
+        }
+        let input = json!({"workflow": Value::Object(graph)});
+        let (job, st, _) = self.drive_remote(t, client, ep, &input, ctx, true)?;
+        self.stage("verify");
+        let mut text = st.error.clone().unwrap_or_default();
+        if let Some(o) = &st.output {
+            text.push('\n');
+            text.push_str(&o.to_string());
+        }
+        // the error may be JSON text, where the quotes of the worker's message are escaped
+        let flat = text.replace("\\n", "\n").replace("\\'", "'");
+        let failures = crate::startscript::parse_failures(&flat);
+        let mut missing_files = Vec::new();
+        for m in checks {
+            let needle = format!("'{}' not found in", m.file);
+            if let Some(line) = flat.lines().find(|l| l.contains(&needle)) {
+                missing_files.push((m.file.clone(), line.trim().chars().take(300).collect::<String>()));
+            }
+        }
+        Ok(WarmUp { job_id: job.id, state: st.state, delay_ms: st.delay_ms, execution_ms: st.execution_ms, failures, missing_files })
+    }
+
+    /// Cancel one local prompt: take it out of the queue, and interrupt ComfyUI only when that prompt is the one running,
+    /// so a picture somebody else is making on the same server is never stopped.
+    pub fn cancel_local_prompt(&self, id: &str) -> Result<(), ProviderError> {
+        if self.remote.is_some() {
+            return Err(ProviderError::unsupported("not the local route"));
+        }
+        let queue = self.get_json("/queue")?;
+        let running = queue.get("queue_running").and_then(Value::as_array).is_some_and(|rows| rows.iter().any(|r| r.to_string().contains(id)));
+        if running {
+            let interrupt = self.with_key(HttpRequest { method: Method::Post, url: self.url("/interrupt"), headers: vec![], body: vec![] });
+            send(&*self.transport, &self.policy, &interrupt)?;
+        }
+        let delete = self.with_key(HttpRequest::post_json(self.url("/queue"), &json!({"delete": [id]})));
+        send(&*self.transport, &self.policy, &delete)?;
+        Ok(())
     }
 
     fn secrets(&self) -> Vec<String> {
@@ -647,6 +744,7 @@ impl ComfyProvider {
             .models
             .iter()
             .filter(|m| !carried.contains(&(m.folder.as_str(), m.file.as_str())))
+            .filter(|m| !t.volume_files.iter().any(|(d, f)| d == &m.folder && f == &m.file))
             .map(|m| format!("{}/{}", m.folder, m.file))
             .collect())
     }
@@ -731,8 +829,24 @@ impl ComfyProvider {
         if !images.is_empty() {
             input["images"] = Value::Array(images);
         }
+        let (job, st, notes) = self.drive_remote(t, client, ep, &input, ctx, false)?;
+        self.stage("fetching");
+        self.collect_remote(&job, &st, notes)
+    }
+
+    /// Reserve the worst-case cost, submit one job and follow it to the end. A failed job is an error, except that a
+    /// warm-up job (`warmup`) is meant to fail after the worker has started, so its end is returned as it is.
+    fn drive_remote(
+        &self,
+        t: &RemoteTarget,
+        client: &RunPodClient,
+        ep: &str,
+        input: &Value,
+        ctx: &CallContext,
+        warmup: bool,
+    ) -> Result<(JobRef, crate::runpod::JobStatus, Vec<String>), ProviderError> {
         let key = t.reserve()?;
-        let id = match client.submit(ep, &input) {
+        let id = match client.submit(ep, input) {
             Ok(id) => id,
             Err(e) => {
                 // a job that may exist keeps its reservation. One that was refused costs nothing
@@ -750,6 +864,7 @@ impl ComfyProvider {
         }
         let job = self.remote_job(client, ep, &id);
         ctx.notify(&job);
+        self.progress_job(Some(ep), &id);
         let (mut queued, mut running) = (Duration::ZERO, Duration::ZERO);
         let mut failures = 0u32;
         let mut notes = Vec::new();
@@ -795,10 +910,13 @@ impl ComfyProvider {
                     if let Some(d) = st.delay_ms.filter(|d| *d >= 10_000) {
                         notes.push(format!("waited {} s for a RunPod worker (a cold start when no worker was up)", d / 1000));
                     }
-                    return self.collect_remote(&job, &st, notes);
+                    return Ok((job, st, notes));
                 }
                 "FAILED" => {
-                    t.ended_costed(&id, "failed", &st);
+                    t.ended_costed(&id, if warmup { "warmup" } else { "failed" }, &st);
+                    if warmup {
+                        return Ok((job, st, notes));
+                    }
                     return Err(ProviderError::new(
                         ErrorKind::ServerError,
                         RetryClass::Terminal,
@@ -834,6 +952,9 @@ impl ComfyProvider {
                     .with_job(job));
                 }
                 "IN_PROGRESS" => {
+                    if !warmup {
+                        self.stage("sampling");
+                    }
                     running += self.poll_interval;
                     if running > t.run_timeout {
                         self.stop_remote(t, client, ep, &id, "run_timeout");
@@ -848,6 +969,9 @@ impl ComfyProvider {
                 }
                 _ => {
                     // IN_QUEUE: no worker has taken the job yet, which includes a worker's cold start
+                    if !warmup {
+                        self.stage("queued");
+                    }
                     queued += self.poll_interval;
                     if queued > t.queue_timeout {
                         self.stop_remote(t, client, ep, &id, "queue_timeout");
@@ -866,6 +990,8 @@ impl ComfyProvider {
     }
 
     fn run(&self, req: &ImageRequest, ctx: &CallContext) -> Result<ProviderOutput, ProviderError> {
+        let _progress = ProgressGuard(self.progress.clone());
+        self.stage("queued");
         self.validate(req)?;
         let size = self.prepare(req)?;
         if let Some(t) = &self.remote {
@@ -920,6 +1046,8 @@ impl ComfyProvider {
             .to_string();
         let job = self.job_for(id.clone());
         ctx.notify(&job);
+        self.progress_job(None, &id);
+        self.stage("sampling");
         for _ in 0..self.max_polls {
             if ctx.cancel.is_cancelled() {
                 let _ = self.cancel(&job, ctx);
@@ -927,6 +1055,7 @@ impl ComfyProvider {
             }
             // /history only lists a prompt once it has finished (or failed), so presence means done
             if let Some(entry) = self.history(&id).map_err(|e| e.with_job(job.clone()))? {
+                self.stage("fetching");
                 return self.collect(&job, &entry);
             }
             ctx.sleeper.sleep(self.poll_interval);
@@ -937,6 +1066,34 @@ impl ComfyProvider {
             "the workflow is still running after the polling budget; reconcile it by id",
         )
         .with_job(job))
+    }
+}
+
+/// How a warm-up job ended.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WarmUp {
+    /// The RunPod job id.
+    pub job_id: String,
+    /// RunPod's final state of the job (`FAILED` is the expected one).
+    pub state: String,
+    /// Milliseconds the job waited for a worker, the start script included.
+    pub delay_ms: Option<u64>,
+    /// Milliseconds it ran.
+    pub execution_ms: Option<u64>,
+    /// Failures of the start script that the job's output or error carried (usually none: see the module notes).
+    pub failures: Vec<crate::startscript::Failure>,
+    /// Model files the worker's own pre-flight said were not on the volume: file name and the worker's line.
+    pub missing_files: Vec<(String, String)>,
+}
+
+/// Marks the progress file idle when a generation ends, however it ends.
+struct ProgressGuard(Option<ProgressWriter>);
+
+impl Drop for ProgressGuard {
+    fn drop(&mut self) {
+        if let Some(p) = &self.0 {
+            p.finish();
+        }
     }
 }
 

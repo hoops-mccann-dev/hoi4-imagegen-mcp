@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use imagegen_providers::comfy_route::{JobLog, ProgressWriter};
 use serde_json::{json, Value};
 
 type Answers = Arc<Mutex<Vec<(String, String, Vec<(u16, String)>)>>>;
@@ -120,7 +121,46 @@ impl Run {
         Run { dir }
     }
 
-    fn exec(&self, args: &[&str], extra_env: &[(&str, String)]) -> (Value, i32) {
+    /// The folder that holds the route file, the baseline, the job log and the progress file.
+    fn comfy_dir(&self) -> PathBuf {
+        self.dir.path().join("comfy")
+    }
+
+    /// A workflow whose checkpoint the worker image does not carry, so there is a download to install.
+    fn custom_workflow(&self) {
+        let text = imagegen_providers::comfy_route::BUNDLED.iter().find(|(n, _)| *n == "sdxl").unwrap().1;
+        let mut t: Value = serde_json::from_str(text).unwrap();
+        t["name"] = json!("iron_pact");
+        t["models"][0]["file"] = json!("iron_pact_xl.safetensors");
+        t["models"][0]["url"] = json!("https://models.example.test/iron_pact_xl.safetensors");
+        t["models"][0]["sha256"] = json!("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        t["models"][0]["bytes"] = json!(6_000_000_000u64);
+        t["graph"]["4"]["inputs"]["ckpt_name"] = json!("iron_pact_xl.safetensors");
+        let project = self.dir.path().join("mod");
+        std::fs::create_dir_all(project.join(".hoi4-imagegen")).unwrap();
+        std::fs::write(project.join("iron_pact.json"), t.to_string()).unwrap();
+        std::fs::write(project.join(".hoi4-imagegen").join("config.toml"), "[providers.comfyui]\nworkflow = \"iron_pact.json\"\n").unwrap();
+    }
+
+    /// The ids that were on the account before this tool made anything: somebody else's.
+    fn baseline(&self) {
+        let b = imagegen_providers::comfy_route::Baseline {
+            saved_at: "2026-12-17T10:00:00Z".into(),
+            endpoints: vec!["foreign-ep".into()],
+            volumes: vec!["foreign-vol".into()],
+            ..Default::default()
+        };
+        imagegen_providers::comfy_route::save_baseline(&self.comfy_dir(), &b).unwrap();
+    }
+
+    /// Run a command and return its plain stdout.
+    fn exec_text(&self, args: &[&str], extra_env: &[(&str, String)]) -> String {
+        let mut cmd = self.command(extra_env);
+        cmd.arg("--project-root").arg(self.dir.path().join("mod")).args(args);
+        String::from_utf8_lossy(&cmd.output().unwrap().stdout).to_string()
+    }
+
+    fn command(&self, extra_env: &[(&str, String)]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_hoi4-imagegen"));
         cmd.env_clear();
         for keep in ["SystemRoot", "SYSTEMROOT", "PATH"] {
@@ -128,11 +168,16 @@ impl Run {
                 cmd.env(keep, v);
             }
         }
-        cmd.env("HOI4_IMAGEGEN_COMFY_DIR", self.dir.path().join("comfy"));
+        cmd.env("HOI4_IMAGEGEN_COMFY_DIR", self.comfy_dir());
         cmd.env("HOI4_IMAGEGEN_SETUP_KEYCHAIN", "0");
         for (k, v) in extra_env {
             cmd.env(k, v);
         }
+        cmd
+    }
+
+    fn exec(&self, args: &[&str], extra_env: &[(&str, String)]) -> (Value, i32) {
+        let mut cmd = self.command(extra_env);
         cmd.arg("--project-root").arg(self.dir.path().join("mod")).args(args);
         let out = cmd.output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -158,8 +203,10 @@ fn normalize(v: &mut Value) {
             *s = out;
         }
         Value::Object(m) => {
-            if m.contains_key("seconds") {
-                m.insert("seconds".into(), json!(1.0));
+            for key in ["seconds", "elapsed_seconds"] {
+                if m.contains_key(key) {
+                    m.insert(key.into(), json!(1.0));
+                }
             }
             for x in m.values_mut() {
                 normalize(x);
@@ -209,14 +256,28 @@ fn samples_match_what_the_binary_prints() {
         "/object_info/CheckpointLoaderSimple",
         vec![(200, object_info(&["sd_xl_base_1.0.safetensors", "my_style.safetensors"]))],
     )]);
-    let run = Run::new(json!({"schema": 1, "route": "local", "local": {"endpoint": local.url()}}));
+    // (the sample is made after `comfy use local`, because a local server is looked at only when the user chose it)
+    let run = Run::new(json!({"schema": 1}));
+    let url = local.url();
+    let (_, code) = run.exec(&["comfy", "use", "local", "--endpoint", url.as_str(), "--json"], &[]);
+    assert_eq!(code, 0);
     let (v, code) = run.exec(&["comfy", "status", "--json"], &[]);
     assert_eq!((code, v["local"]["reachable"].as_bool()), (0, Some(true)), "{v}");
     check("status-local-reachable", v);
 
-    // status, local route, the model is missing
+    // status, nothing chosen yet while a ComfyUI server answers: a fresh status never reports the local route
+    let local = Server::start(vec![("GET", "/object_info/", vec![(200, object_info(&["sd_xl_base_1.0.safetensors"]))])]);
+    let run = Run::new(json!({"schema": 1, "local": {"endpoint": local.url()}}));
+    let (v, code) = run.exec(&["comfy", "status", "--json"], &[]);
+    assert_eq!((code, v["route"].as_str(), v["local"]["reachable"].clone()), (0, Some("none"), Value::Null), "{v}");
+    check("status-fresh", v);
+
+    // status, local route, the model is missing (after `comfy use local`)
     let local = Server::start(vec![("GET", "/object_info/CheckpointLoaderSimple", vec![(200, object_info(&["my_style.safetensors"]))])]);
-    let run = Run::new(json!({"schema": 1, "route": "local", "local": {"endpoint": local.url()}}));
+    let run = Run::new(json!({"schema": 1}));
+    let url = local.url();
+    let (_, code) = run.exec(&["comfy", "use", "local", "--endpoint", url.as_str(), "--json"], &[]);
+    assert_eq!(code, 0);
     let (v, _) = run.exec(&["comfy", "status", "--json"], &[]);
     assert_eq!(v["local"]["missing"], json!(["checkpoints/sd_xl_base_1.0.safetensors"]), "{v}");
     check("status-local-missing-models", v);
@@ -264,7 +325,137 @@ fn samples_match_what_the_binary_prints() {
     let (v, code) = run.exec(&["comfy", "test", "--json"], &env);
     assert_eq!((code, v["error"]["code"].as_str()), (1, Some("auth_failed")), "{v}");
     check("test-error", v);
+
+    // models, remote route: what a workflow needs that the worker image does not carry, and what the volume costs
+    let run = Run::new(install_route());
+    run.custom_workflow();
+    let (v, code) = run.exec(&["comfy", "models", "--json"], &[]);
+    assert_eq!((code, v["models"][0]["present"].as_bool(), v["volume_gb_needed"].as_u64()), (0, Some(false), Some(10)), "{v}");
+    check("models", v);
+
+    // install, remote route, the volume is made and the start script runs
+    let rp = install_server("Prompt has no outputs");
+    let run = Run::new(install_route());
+    run.custom_workflow();
+    run.baseline();
+    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    let (v, code) = run.exec(&["comfy", "install", "--yes-volume", "--json"], &env);
+    assert_eq!((code, v["ok"].as_bool(), v["volume"]["id"].as_str()), (0, Some(true), Some("vol-synthetic-1")), "{v}");
+    assert!(!v.to_string().contains(KEY));
+    check("install-ok", v);
+
+    // install, remote route, the downloaded file does not match its SHA-256
+    let rp = install_server("HOI4IMG_FAIL|model|iron_pact_xl.safetensors|hash_mismatch|the downloaded file does not match its SHA-256");
+    let run = Run::new(install_route());
+    run.custom_workflow();
+    run.baseline();
+    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    let (v, code) = run.exec(&["comfy", "install", "--yes-volume", "--json"], &env);
+    assert_eq!((code, v["failed"][0]["code"].as_str(), v["error"]["code"].as_str()), (1, Some("hash_mismatch"), Some("hash_mismatch")), "{v}");
+    check("install-hash-mismatch", v);
+
+    // progress: nothing runs, an install downloads, a test samples
+    let run = Run::new(install_route());
+    let (v, code) = run.exec(&["comfy", "progress", "--json"], &[]);
+    assert_eq!((code, v["active"].as_bool()), (0, Some(false)), "{v}");
+    check("progress-idle", v);
+    let w = ProgressWriter::new(&run.comfy_dir(), "install", "remote");
+    w.stage("download");
+    w.item(Some("iron_pact_xl.safetensors"));
+    w.counts(Some(3_200_000_000), Some(6_000_000_000));
+    w.job(Some(EP), "job-synthetic-2");
+    let (v, code) = run.exec(&["comfy", "progress", "--json"], &[]);
+    assert_eq!((code, v["stage"].as_str(), v["percent"].as_f64()), (0, Some("download"), Some(53.3)), "{v}");
+    check("progress-download", v);
+    let w = ProgressWriter::new(&run.comfy_dir(), "test", "remote");
+    w.stage("sampling");
+    w.job(Some(EP), "job-synthetic-1");
+    let (v, code) = run.exec(&["comfy", "progress", "--json"], &[]);
+    assert_eq!((code, v["stage"].as_str(), v["done"].is_null(), v["total"].is_null()), (0, Some("sampling"), true, true), "{v}");
+    check("progress-sampling", v);
+
+    // cancel: the RunPod job of the install that runs
+    let rp = Server::start(vec![(
+        "POST",
+        "/v2/ep-synthetic-1/cancel/job-synthetic-2",
+        vec![(200, r#"{"id":"job-synthetic-2","status":"CANCELLED"}"#.into())],
+    )]);
+    let run = Run::new(install_route());
+    JobLog::in_dir(&run.comfy_dir()).started(EP, "job-synthetic-2");
+    let w = ProgressWriter::new(&run.comfy_dir(), "install", "remote");
+    w.stage("download");
+    w.job(Some(EP), "job-synthetic-2");
+    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    let (v, code) = run.exec(&["comfy", "cancel", "--json"], &env);
+    assert_eq!((code, v["cancelled"].as_str()), (0, Some("install")), "{v}");
+    check("cancel", v);
+
+    // remove: stop, then the endpoint, then the volume. A foreign endpoint and volume on the account stay
+    let rp = Server::start(vec![
+        ("DELETE", "/v2/serverless/ep-synthetic-1", vec![(204, String::new())]),
+        ("DELETE", "/v2/network-volumes/vol-synthetic-1", vec![(204, String::new())]),
+        ("GET", "/v2/serverless", vec![(200, r#"{"endpoints":[{"id":"foreign-ep"}],"pagination":{"hasNextPage":false,"nextCursor":null}}"#.into())]),
+        (
+            "GET",
+            "/v2/network-volumes",
+            vec![(200, r#"{"networkVolumes":[{"id":"foreign-vol"}],"pagination":{"hasNextPage":false,"nextCursor":null}}"#.into())],
+        ),
+    ]);
+    let mut route = install_route();
+    route["remote"]["volume_id"] = json!("vol-synthetic-1");
+    route["remote"]["volume_gb"] = json!(10);
+    route["remote"]["data_center"] = json!("EU-RO-1");
+    route["remote"]["owned_volumes"] = json!(["vol-synthetic-1"]);
+    let run = Run::new(route);
+    run.baseline();
+    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    let (v, code) = run.exec(&["comfy", "remove", "--json"], &env);
+    assert_eq!((code, v["removed"]["volume"].as_str(), v["billable_left"].clone()), (0, Some("vol-synthetic-1"), json!([])), "{v}");
+    check("remove", v);
     assert_samples_match();
+}
+
+/// A remote route with an endpoint this tool made.
+fn install_route() -> Value {
+    json!({"schema": 1, "route": "remote",
+        "remote": {"endpoint_id": EP, "owned_endpoints": [EP], "image": "runpod/worker-comfyui:5.11.0-sdxl", "pools": ["POOL_24"],
+            "price_per_hour_usd": 0.72, "price_checked_at": "2026-12-17T10:00:00Z", "state": "ready"}})
+}
+
+/// The RunPod answers of an install: the catalogue, a volume, the endpoint change, and one job that ends with `error`.
+fn install_server(error: &str) -> Server {
+    let failed = json!({"id": "job-synthetic-2", "status": "FAILED", "error": error, "delayTime": 95_000, "executionTime": 1_200});
+    Server::start(vec![
+        ("GET", "/v2/catalog/gpus", vec![(200, r#"{"gpus":[{"id":"GPU B","pool":"POOL_24","memory":24,"price":{"serverless":0.72}}]}"#.into())]),
+        (
+            "GET",
+            "/v2/catalog/datacenters",
+            vec![(
+                200,
+                r#"{"dataCenters":[{"id":"EU-RO-1","name":"Europe","networkVolumeTypes":["NETWORK_VOLUME"],"gpuAvailability":[{"id":"GPU B","name":"B","availability":"HIGH"}]}]}"#.into(),
+            )],
+        ),
+        ("POST", "/v2/network-volumes", vec![(201, r#"{"id":"vol-synthetic-1","name":"hoi4-imagegen-models","size":10,"dataCenter":"EU-RO-1"}"#.into())]),
+        ("PATCH", "/v2/serverless/ep-synthetic-1", vec![(200, r#"{"id":"ep-synthetic-1"}"#.into())]),
+        ("POST", "/v2/ep-synthetic-1/run", vec![(200, r#"{"id":"job-synthetic-2","status":"IN_QUEUE"}"#.into())]),
+        ("GET", "/v2/ep-synthetic-1/status/job-synthetic-2", vec![(200, failed.to_string())]),
+    ])
+}
+
+#[test]
+fn a_text_mode_test_says_at_once_that_it_has_started() {
+    let done = json!({"id": "job-synthetic-1", "status": "COMPLETED", "delayTime": 38_000, "executionTime": 7_500,
+        "output": {"images": [{"filename": "hoi4_00001_.png", "type": "base64", "data": b64(&png())}]}});
+    let rp = Server::start(vec![
+        ("POST", "/v2/ep-synthetic-1/run", vec![(200, r#"{"id":"job-synthetic-1","status":"IN_QUEUE"}"#.into())]),
+        ("GET", "/v2/ep-synthetic-1/status/job-synthetic-1", vec![(200, done.to_string())]),
+    ]);
+    let run = Run::new(install_route());
+    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    let out = run.exec_text(&["comfy", "test"], &env);
+    let first = out.lines().next().unwrap_or("");
+    assert!(first.starts_with("Making a test picture on RunPod"), "the first line of the text output is the start line: {out}");
+    assert!(out.lines().count() >= 2, "the result follows the start line: {out}");
 }
 
 #[test]

@@ -20,12 +20,9 @@ use imagegen_core::config::EnvSource;
 pub const SETUP_KEYCHAIN_ENV: &str = "HOI4_IMAGEGEN_SETUP_KEYCHAIN";
 
 /// Whether Setup's credential store is read for provider keys: off on macOS unless asked for, on elsewhere unless turned off.
+/// The environment wins, then the `setup-keychain` setting that `hoi4-imagegen config set` saves, then the platform default.
 pub fn setup_store_enabled(env: &dyn EnvSource, macos: bool) -> bool {
-    match env.get(SETUP_KEYCHAIN_ENV).as_deref().map(str::trim) {
-        Some("1") => true,
-        Some("0") => false,
-        _ => !macos,
-    }
+    imagegen_providers::comfy_route::setup_keychain(env, macos).value == "on"
 }
 
 /// Setup's credential-store service name.

@@ -26,6 +26,7 @@ pub mod runpod;
 pub mod sdwebui;
 pub mod sizing;
 pub mod stability;
+pub mod startscript;
 pub mod transport;
 pub mod types;
 

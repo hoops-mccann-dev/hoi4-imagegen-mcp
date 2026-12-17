@@ -27,6 +27,8 @@ pub enum Method {
     Put,
     /// PATCH
     Patch,
+    /// DELETE
+    Delete,
 }
 
 /// A request.
@@ -319,6 +321,13 @@ impl HttpTransport for UreqTransport {
         let result = match req.method {
             Method::Get => {
                 let mut r = self.agent.get(&req.url).config().timeout_global(Some(timeout)).build();
+                for (k, v) in &req.headers {
+                    r = r.header(k, v);
+                }
+                r.call()
+            }
+            Method::Delete => {
+                let mut r = self.agent.delete(&req.url).config().timeout_global(Some(timeout)).build();
                 for (k, v) in &req.headers {
                     r = r.header(k, v);
                 }

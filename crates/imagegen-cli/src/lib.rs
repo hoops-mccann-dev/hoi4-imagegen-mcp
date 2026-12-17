@@ -16,6 +16,7 @@ use imagegen_mcp::{Engine, EngineError};
 use serde_json::{json, Value};
 
 pub mod comfy;
+pub mod config_cmd;
 pub mod status;
 
 /// Command line.
@@ -96,6 +97,9 @@ pub enum Command {
     /// The RunPod route is built from RunPod's documentation and is not verified on real RunPod.
     #[command(subcommand)]
     Comfy(comfy::ComfyCommand),
+    /// Per-user settings: `config set setup-keychain on|off` and `config get setup-keychain`. No project needed.
+    #[command(subcommand)]
+    Config(config_cmd::ConfigCommand),
     /// The fall back after a ChatGPT-login limit.
     #[command(subcommand)]
     Fallback(FallbackCommand),
@@ -613,6 +617,10 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
                 project_root: &cli.project_root,
             };
             let (text, code) = comfy::run(c, cli.json, &ctx);
+            Ok((json!({"result": text}), code, Some(text)))
+        }
+        Command::Config(c) => {
+            let (text, code) = config_cmd::run(c, cli.json, &*engine.env);
             Ok((json!({"result": text}), code, Some(text)))
         }
         Command::Ledger(_) => {
