@@ -28,6 +28,7 @@ Evidence kinds stay separate. Nothing marked synthetic is provider evidence.
 |---|---|
 | L4 real-provider end to end for OpenAI, Gemini, fal and ComfyUI; recordings for their L1 | No provider key with balance was available. The ChatGPT-login route had one signed-in probe (`docs/evidence/2026-11-01-luna-probe.json`) |
 | L5 in game, including the `_shine` question | Needs a user-operated game session |
+| L6 ChatGPT sign-in on macOS since 0.4.0 | Since 0.4.0 the sign-in is a private file on macOS, not a Keychain item, so the MCP server should no longer ask for the Keychain password. No person has run the issue 2 steps on a Mac with a 0.4.0 or later release, so this is not verified |
 | L6 keychain behaviour on Linux | CI runs the test suite on Linux, but the real Secret Service was not exercised by a person |
 | L7 HOI4 Factory gates | Hosted-mode tests on the Factory side belong to that repository |
 | L9 model-id drift | A scheduled job comparing the tables with provider model lists; not built |

@@ -709,6 +709,9 @@ pub struct ReskinParams {
     /// Confirm that calls above the project's per-call cost limit are intended.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// File every piece of the set under this batch (see `hoi4.image_batch`).
+    #[serde(default)]
+    pub batch: Option<String>,
     /// Check a made set instead of planning: processed `interface_skin` artifact ids. Each is checked as a 9-slice piece where vanilla draws it so, and against the set's palette (the anchor's, from `references`, or the set's median).
     #[serde(default)]
     pub check: Option<Vec<String>>,

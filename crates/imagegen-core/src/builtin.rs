@@ -646,7 +646,6 @@ const SPIN_RULES: &[&str] = &[
     "Real transparent background, nothing outside the round subject: the whole picture turns a full circle, so anything at the corners would swing in and out.",
 ];
 
-
 /// Ace portraits. Measured on the 83 vanilla ace textures (HOI4 1.20.1.0): 80 are 42x46 with a
 /// transparent surround (a median of 23 percent of the pixels fully transparent and 25 percent soft shadow), a tight
 /// cut around a head in a flying helmet, goggles or a service cap with the shoulders running off the bottom.
@@ -673,7 +672,8 @@ const LOADING_SCREEN_RULES: &[&str] = &[
     "It is enlarged slightly after it is made, so paint soft, large forms and smooth tones: no hairlines, no fine mesh, no sharp text-like detail that would turn to mush.",
     "Edge to edge: no letterbox bars, no border, no frame, no logo and no interface.",
 ];
-const LOADING_SCREEN_NEGATIVE: &[&str] = &["text, captions or headlines", "watermark or signature", "a frame, border or black bars", "a logo or a game interface"];
+const LOADING_SCREEN_NEGATIVE: &[&str] =
+    &["text, captions or headlines", "watermark or signature", "a frame, border or black bars", "a logo or a game interface"];
 /// Game rule icons. Measured on the 17 vanilla `gfx/game_rules` files (HOI4 1.20.1.0): 16 are 29x30.
 const GAME_RULE_ICON_RULES: &[&str] = &[
     "The Hearts of Iron IV game rule icon form: one object (a parachute, a megaphone, a shield, a flag, a tank, a document, a building) in grey, softly lit metal and paper, usually on a small round disc of dark olive-brown. Bold and simple, with a thin dark outline and a soft dark shadow, readable at {w}x{h} pixels.",
