@@ -715,11 +715,10 @@ mod tests {
             let files = final_files(&prof, canvas, "iron_pact", asset).unwrap();
             let Some((_, entries)) = sprite_entries(&prof, "iron_pact", asset, &files, number).unwrap() else { continue };
             for e in &entries {
-                // vanilla: 201 of 201 unit text icons, 455 of 456 sprites in gfx/texticons and 2,930 of 2,930 focus shines
-                // have the line, no other kind reaches 2%. On 1.20.1.0 so do 371 of 371 designer blueprints, 404 of 404
-                // tank slot highlights and 249 of 250 GFX_EMI_ module icons
+                // vanilla: 201 of 201 unit text icons and 455 of 456 sprites in gfx/texticons have the line, no other
+                // kind reaches 2% (on 1.20.3.0 none of the 3,230 focus shines has it). On 1.20.1.0 so do 371 of 371
+                // designer blueprints, 404 of 404 tank slot highlights and 249 of 250 GFX_EMI_ module icons
                 let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_")
-                    || e.name.ends_with("_shine")
                     || matches!(f, Family::Texticon | Family::TankBlueprint | Family::AirframeBlueprint | Family::EquipmentModuleIcon);
                 assert_eq!(
                     e.text.contains("legacy_lazy_load = no"),
