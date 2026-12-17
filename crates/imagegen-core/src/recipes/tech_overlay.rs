@@ -381,7 +381,9 @@ mod tests {
         let top = out.px(40, 26);
         let bottom = out.px(40, 38);
         assert!(top[1] > 200 && bottom[1] < 100 && bottom[0] > 150, "{top:?} {bottom:?}");
-        assert!(out.px(36, 32)[0] < 40, "shadow left of the numeral: {:?}", out.px(36, 32));
+        // vanilla's dark shadow beside the glyphs: pixels darker than the steel under them
+        let dark = (34..50).flat_map(|x| (24..42).map(move |y| (x, y))).filter(|(x, y)| out.px(*x, *y)[2] < 60).count();
+        assert!(dark > 10, "the numeral casts vanilla's dark shadow: {dark} dark pixels");
         assert!(stamp_module(&steel(56, 42), &overlay(1, true)).is_err(), "no gem on a module icon");
     }
 

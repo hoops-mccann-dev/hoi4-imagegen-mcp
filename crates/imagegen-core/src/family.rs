@@ -274,8 +274,8 @@ mod tests {
             total += fams.len();
         }
         assert_eq!(total, Family::ALL.len());
-        assert_eq!(Group::Icon.families().len(), 22);
-        assert_eq!(Group::Picture.families().len(), 8);
+        assert_eq!(Group::Icon.families().len(), 23);
+        assert_eq!(Group::Picture.families().len(), 12);
         assert_eq!(Group::Portrait.families().len(), 6);
         assert_eq!(Group::Flag.families(), vec![Family::Flag]);
         assert_eq!(Group::Unit.families().len(), 6);

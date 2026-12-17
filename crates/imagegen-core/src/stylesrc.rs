@@ -1392,8 +1392,18 @@ spriteTypes = {
         for f in Family::ALL {
             // animated strips have no reference shelf: their style is the interface element they sit on. A model
             // reference is not game art and takes only the caller's anchors
-            let none =
-                matches!(f, Family::GuiTexture | Family::InterfaceSkin | Family::ModelReference) || f.group() == crate::family::Group::Animation;
+            // the equipment designer art has no shelf in the kit: its references come from the game folders only
+            let none = matches!(
+                f,
+                Family::GuiTexture
+                    | Family::InterfaceSkin
+                    | Family::ModelReference
+                    | Family::EquipmentModuleIcon
+                    | Family::TankBlueprint
+                    | Family::AirframeBlueprint
+                    | Family::ShipHullTopview
+                    | Family::ShipModulePiece
+            ) || f.group() == crate::family::Group::Animation;
             assert_eq!(shelf_folder(*f).is_none(), none, "{f}");
         }
         assert_eq!(shelf_folder(Family::Focus), Some("icons/national_focus"));

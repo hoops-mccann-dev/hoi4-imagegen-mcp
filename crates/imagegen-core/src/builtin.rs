@@ -907,7 +907,9 @@ fn rows() -> Vec<Row> {
             ..base(Doctrine, [64, 64], &[[64, 64]], "gfx/interface/doctrines/{feature_slug}", "doctrine_", "interface/{feature_slug}_doctrines.gfx")
         },
         Row {
-            margin: 1,
+            // vanilla's parts run to the right and bottom edges (median margins 7, 3, 0 and 0 px), and so does the
+            // tier numeral's shadow
+            margin: 0,
             rules: MODULE_ICON_RULES,
             negative: MODULE_ICON_NEGATIVE,
             sprite: Some(("interface/{feature_slug}_equipment_designer.gfx", "GFX_EMI_{asset}", &[])),
@@ -1438,6 +1440,12 @@ mod tests {
             let Some(id) = m::entries_of(f).first() else { continue };
             let s = strip(&p);
             let (dom, dom_n) = meas.dominant(id).unwrap();
+            // a ship module piece takes its width from the plan (vanilla's are 12 to 137 px wide), and its height is
+            // the one every vanilla piece has, which the plan requires
+            if f == Family::ShipModulePiece {
+                assert_eq!((p.canvas, dom[1]), ([0, 0], 248), "{f}");
+                continue;
+            }
             if NOT_DOMINANT.contains(&f) {
                 let n = meas.count_at(id, s).unwrap_or_else(|| panic!("{f}: {}x{} is not among the measured sizes of {id}", s[0], s[1]));
                 if f == Family::Medal {

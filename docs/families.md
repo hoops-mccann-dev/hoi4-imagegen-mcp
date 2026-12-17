@@ -209,7 +209,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Names the game looks up | the engine builds the name from the module key: `GFX_EMI_<module key>`, then `GFX_EMI_<module gfx>`. The asset name is the module key. The example installs `GFX_EMI_iron_pact_heavy_cannon` |
 | Script | name the equipment module iron_pact_heavy_cannon in common/units/equipment/modules |
 | Installed files (example) | `gfx/interface/equipmentdesigner/iron_pact/modules/module_iron_pact_heavy_cannon.dds`, registered in `interface/iron_pact_equipment_designer.gfx` with `legacy_lazy_load = no` like all 249 of vanilla's tank and plane module icons but one |
-| Processing | recipe `module_icon` v1: `defringe` when needed, `trim_to_subject`, `fit_subject` (margin 1), then `steel_tint`: the part's luminance is stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel takes vanilla's steel colour for its luminance. With `overlay`, `module_numeral` follows. An imported finished icon at an accepted size is kept (`conform`) |
+| Processing | recipe `module_icon` v1: `defringe` when needed, `trim_to_subject`, `fit_subject` (margin 0, as vanilla's parts run to the right and bottom edges), then `steel_tint`: the part's luminance is stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel takes vanilla's steel colour for its luminance. With `overlay`, `module_numeral` follows. An imported finished icon at an accepted size is kept (`conform`) |
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
