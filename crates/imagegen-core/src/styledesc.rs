@@ -605,7 +605,7 @@ pub const SHADING_WORDS: &[&str] = &["shad", "surface", "texture", "fill"];
 ///
 /// * `special_project_icon` is redrawn as line art: the paragraph speaks of line weight, line colour and empty
 ///   interiors, and never of shading or surfaces (no word of [`SHADING_WORDS`]).
-/// * `tank_blueprint` is redrawn as white line art too, with thicker lines, and `equipment_module_icon` is
+/// * `tank_blueprint` and `airframe_blueprint` are redrawn as white line art too, with thicker lines, and `equipment_module_icon` is
 ///   recoloured on vanilla's steel-blue ramp, so neither paragraph names the references' colours.
 /// * `raid` is recoloured in vanilla's gold gradient with a black outline, and `doctrine` gets black units with a pale
 ///   outline and glow: the paragraph says so instead of describing the references' outline and surfaces, which the
@@ -621,7 +621,7 @@ pub fn style_paragraph_for(subject: &str, s: &StyleStats, family: Option<Family>
                 s.images
             );
         }
-        Some(Family::TankBlueprint) => {
+        Some(Family::TankBlueprint | Family::AirframeBlueprint) => {
             return format!(
                 "Match {subject}: line art only, a technical side view in pale white lines a few pixels wide, partly transparent; the outline, wheels, hatches and panel lines carry the drawing and the interiors stay empty; about {:.0}% of the canvas inked (measured on {} images).",
                 s.alpha_coverage * 100.0,

@@ -581,7 +581,7 @@ pub fn validate_image(img: &Rgba, profile: &Profile, checks: &[String], opts: &O
                     fitted = b[0].min(b[1]);
                 }
                 // a designer blueprint and a hull top view sit in vanilla's box, well inside the wide canvas
-                if profile.family == crate::family::Family::TankBlueprint {
+                if matches!(profile.family, crate::family::Family::TankBlueprint | crate::family::Family::AirframeBlueprint) {
                     let b = crate::recipes::designer::PLANE_STYLE.fit_box.map(|v| v.min(crate::recipes::designer::TANK_STYLE.fit_box[0]));
                     fitted = b[0].min(b[1]);
                 }

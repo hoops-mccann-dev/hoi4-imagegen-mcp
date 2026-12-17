@@ -278,7 +278,8 @@ impl Profile {
     /// Empty for every other family.
     pub fn canvas_choices(&self) -> &'static [[u32; 2]] {
         match self.family {
-            Family::Technology => &crate::lookup::TECH_BOX_CANVASES,
+            Family::Technology => &crate::lookup::TECHNOLOGY_CANVASES,
+            Family::EquipmentModuleIcon => &crate::lookup::MODULE_ICON_CANVASES,
             Family::EquipmentArchetype => &crate::lookup::ARCHETYPE_CANVASES,
             _ => &[],
         }

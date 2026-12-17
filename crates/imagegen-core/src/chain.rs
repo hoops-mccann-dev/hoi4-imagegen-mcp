@@ -172,6 +172,8 @@ pub enum Recipe {
     ModuleIcon,
     /// A ship hull top view: the hull fitted into vanilla's box with its black drop shadow.
     HullTopview,
+    /// A ship module piece: the mount fitted to its strip and laid on the hull's centreline, with its highlight.
+    ModulePiece,
     /// An interface skin piece: the plate stretched to vanilla's frame, then any further states at vanilla's brightness.
     SkinPiece,
 }
@@ -209,6 +211,7 @@ impl Recipe {
             Recipe::Blueprint => "blueprint",
             Recipe::ModuleIcon => "module_icon",
             Recipe::HullTopview => "hull_topview",
+            Recipe::ModulePiece => "module_piece",
             Recipe::SkinPiece => "skin_piece",
         }
     }
@@ -227,7 +230,7 @@ impl Recipe {
             // v2 (0.3.6): the pack's palette snap and edge glow
             Recipe::KeptUnitArt => 2,
             Recipe::BopSide => crate::recipes::bop::RECIPE_VERSION,
-            Recipe::Blueprint | Recipe::ModuleIcon | Recipe::HullTopview => crate::recipes::designer::RECIPE_VERSION,
+            Recipe::Blueprint | Recipe::ModuleIcon | Recipe::HullTopview | Recipe::ModulePiece => crate::recipes::designer::RECIPE_VERSION,
             _ => 1,
         }
     }
@@ -257,7 +260,8 @@ pub fn recipe_of(profile: &Profile) -> Recipe {
         Family::CounterLarge | Family::CounterSmall => Recipe::UnitCounter,
         Family::DivisionEmblem => Recipe::DivisionSymbol,
         Family::SpecialProjectIcon => Recipe::LineArt,
-        Family::TankBlueprint => Recipe::Blueprint,
+        Family::TankBlueprint | Family::AirframeBlueprint => Recipe::Blueprint,
+        Family::ShipModulePiece => Recipe::ModulePiece,
         Family::EquipmentModuleIcon => Recipe::ModuleIcon,
         Family::ShipHullTopview => Recipe::HullTopview,
         Family::Raid => Recipe::Raid,
@@ -630,7 +634,7 @@ pub fn plan_finishing_with(
             } else {
                 // like line_art, the recipe reads the subject from alpha or from a flat background and redraws every
                 // line in white; a tank chassis stands on vanilla's ground line, an airframe is centred
-                let ground = crate::recipes::designer::is_ground_vehicle(opts.asset.as_deref().unwrap_or(""));
+                let ground = profile.family == Family::TankBlueprint;
                 ops.push(Op::Blueprint { width: canvas[0], height: canvas[1], ground });
             }
         }
@@ -656,7 +660,18 @@ pub fn plan_finishing_with(
             } else {
                 let b = crate::recipes::designer::hull_box(canvas);
                 ops = subject_fit_ops(img, canvas, b, keyed, crisp)?;
+                ops.push(Op::Centreline);
                 ops.push(Op::HullShadow);
+            }
+        }
+        Recipe::ModulePiece => {
+            if imported && size == canvas {
+                ops.push(Op::Conform { width: size[0], height: size[1] });
+            } else {
+                // the mount from above, as wide as its strip less vanilla's 2 px sides, its middle on the centreline
+                let b = crate::recipes::designer::piece_box(canvas);
+                ops = subject_fit_ops(img, canvas, b, keyed, crisp)?;
+                ops.push(Op::Centreline);
             }
         }
         Recipe::Portrait => {
@@ -924,7 +939,8 @@ pub fn required_stages(profile: &Profile) -> Vec<Vec<&'static str>> {
         Recipe::LineArt => vec![vec!["line_art", "conform"]],
         Recipe::Blueprint => vec![vec!["blueprint", "conform"]],
         Recipe::ModuleIcon => vec![vec!["fit_subject", "conform"], vec!["steel_tint", "conform"]],
-        Recipe::HullTopview => vec![vec!["fit_in_box", "area_fit", "conform"], vec!["hull_shadow", "conform"]],
+        Recipe::HullTopview => vec![vec!["fit_in_box", "area_fit", "conform"], vec!["centreline", "conform"], vec!["hull_shadow", "conform"]],
+        Recipe::ModulePiece => vec![vec!["fit_in_box", "area_fit", "conform"], vec!["centreline", "conform"]],
         Recipe::Raid if profile.processing().keep_colours => vec![vec!["fit_subject", "conform"]],
         Recipe::Raid => vec![vec!["fit_subject", "conform"], vec!["gold_gradient", "conform"]],
         Recipe::Doctrine => vec![vec!["fit_subject", "conform"], vec!["doctrine_look", "conform"]],

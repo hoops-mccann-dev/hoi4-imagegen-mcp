@@ -176,7 +176,12 @@ impl Engine {
             // companion the game looks up (small emblem, text icon, miniature, small strip) at its own frames and margin
             for c in &rec.companions {
                 let data = self.fs.read(&c.path, 64 * 1024 * 1024)?;
-                let (cprofile, csize) = match imagegen_core::lookup::derived_companion(profile.family, &c.key) {
+                // a companion of the main's own size (a slot or piece highlight) is looked up at the artifact's canvas
+                let derived = imagegen_core::lookup::derived_companions(profile.family, artifact.canvas)
+                    .into_iter()
+                    .find(|d| d.key == c.key)
+                    .or_else(|| imagegen_core::lookup::derived_companion(profile.family, &c.key));
+                let (cprofile, csize) = match derived {
                     Some(d) => {
                         let mut p2 = profile.clone();
                         p2.frames = d.frames;
@@ -194,8 +199,13 @@ impl Engine {
                     None => (profile.clone(), c.size),
                 };
                 // the style model describes the main image only: companion states (grey, smaller sizes) skip it
-                let cchecks: Vec<String> =
-                    checks.iter().filter(|k| !imagegen_core::validate::MAIN_IMAGE_ONLY_CHECKS.contains(&k.as_str())).cloned().collect();
+                // a slot highlight covers one part of the drawing, so it is not held to the drawing's fill
+                let part = derived.is_some_and(|d| imagegen_core::lookup::is_part_highlight(d.kind));
+                let cchecks: Vec<String> = checks
+                    .iter()
+                    .filter(|k| !imagegen_core::validate::MAIN_IMAGE_ONLY_CHECKS.contains(&k.as_str()) && !(part && k.as_str() == "fill"))
+                    .cloned()
+                    .collect();
                 let (_, more, _) = run_checks(&data, &c.path, &cprofile, &cchecks, Some(csize), None);
                 findings.extend(more.into_iter().map(|mut f| {
                     f.message = format!("[{}] {}", c.key, f.message);

@@ -86,6 +86,14 @@ impl Engine {
             }
         };
 
+        // a ship module piece is laid over the hull top view at y 0, so it is as tall as the hull's picture
+        if req.family == Family::ShipModulePiece && canvas[1] != 248 {
+            return Err(EngineError::invalid(format!(
+                "a ship module piece is 248 px tall like the hull top view it lies on (all 86 vanilla pieces are), so pass canvas [width, 248], not {}x{}. Vanilla's pieces are 12 to 137 px wide, 21 px for a light battery",
+                canvas[0], canvas[1]
+            )));
+        }
+
         // only a GUI texture has kinds
         if req.texture_kind.is_some() && req.family != Family::GuiTexture {
             return Err(EngineError::invalid(format!("texture_kind is for gui_texture, not {}", req.family)));

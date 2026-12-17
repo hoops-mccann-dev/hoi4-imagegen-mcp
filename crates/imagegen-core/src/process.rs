@@ -184,6 +184,9 @@ pub enum Op {
     SteelTint,
     /// Ship hull top views: vanilla's black drop shadow laid under the hull. See `recipes::designer`.
     HullShadow,
+    /// Ship designer pictures: the subject moved up or down onto vanilla's centreline row, where the pieces and the
+    /// hull meet. See `recipes::designer`.
+    Centreline,
     /// Raid icons: the fitted subject recoloured on vanilla's gold ramp, light at the top and dark at the bottom, with
     /// the black outline on its edge. See `recipes::raid`.
     GoldGradient,
@@ -337,6 +340,7 @@ impl Op {
             Op::Blueprint { .. } => "blueprint",
             Op::SteelTint => "steel_tint",
             Op::HullShadow => "hull_shadow",
+            Op::Centreline => "centreline",
             Op::GoldGradient => "gold_gradient",
             Op::DoctrineLook => "doctrine_look",
             Op::RoundVignette => "round_vignette",
@@ -436,6 +440,7 @@ pub fn apply(img: &Rgba, op: &Op) -> Result<Rgba> {
         Op::Blueprint { width, height, ground } => crate::recipes::designer::blueprint(img, *width, *height, *ground),
         Op::SteelTint => crate::recipes::designer::steel_tint(img),
         Op::HullShadow => crate::recipes::designer::hull_shadow(img),
+        Op::Centreline => crate::recipes::designer::on_centreline(img),
         Op::GoldGradient => crate::recipes::raid::gold_gradient(img),
         Op::DoctrineLook => crate::recipes::doctrine::doctrine_look(img),
         Op::RoundVignette => crate::recipes::vignette::round_vignette(img),
@@ -1169,6 +1174,7 @@ mod tests {
             Op::ModuleNumeral { overlay: crate::recipes::tech_overlay::TechOverlay { tier: 2, gem: false, position: None } },
             Op::SteelTint,
             Op::HullShadow,
+            Op::Centreline,
             Op::FrameOf { frames: 2, index: 0 },
         ] {
             let tag = serde_json::to_value(&op).unwrap()["op"].as_str().unwrap().to_string();

@@ -91,6 +91,8 @@ pub fn lookup_of(family: Family) -> Lookup {
         CommanderTrait | PersonalTrait => l(EngineKey, "name the unit leader trait {asset} in common/unit_leader (its icon is GFX_trait_<trait key>)", "common/unit_leader/*.txt: 189 of 196 leader traits have GFX_trait_<key>; traits have no icon field; hoi4.exe has GFX_trait_; interface/aat_traits.gfx:10 GFX_trait_jaeger", Some("jaeger")),
         EquipmentModuleIcon => l(EngineKey, "name the equipment module {asset} in common/units/equipment/modules (its designer icon is GFX_EMI_<module key>, or GFX_EMI_<module gfx> when no sprite has the key)", "interface/equipmentdesignermoduleicons.gfx:6 naming rule \"GFX_EMI_\" MODULE_KEY, and common/units/equipment/modules/00_tank_modules.txt:782 tank_anti_air_cannon -> interface/tank_modules_icons.gfx:5 GFX_EMI_tank_anti_air_cannon", Some("tank_anti_air_cannon")),
         TankBlueprint => l(FullName, "a .gui window in interface/equipmentdesigner named equipment_designer_<equipment type or archetype>, size 508x248, with iconType = { name = \"equipment_image_overlay\" spriteType = \"{sprite}\" position = { x=0 y=0 } } and a containerWindowType named module_slots (the game picks the window by equipment type, then archetype, with an optional _<TAG>)", "interface/equipmentdesigner/_documentation.info:7 window lookup order, and interface/equipmentdesigner/tanks/tank_chassis_light_tank.gui:3 equipment_designer_light_tank_chassis and :10 spriteType = \"GFX_TC_light_tank_chassis\" -> interface/tank_modules_blueprint_overlay.gfx:8 (508x248)", Some("light_tank_chassis")),
+        AirframeBlueprint => l(FullName, "a .gui window in interface/equipmentdesigner named equipment_designer_<airframe type>, size 508x248, with iconType = { name = \"equipment_image_overlay\" spriteType = \"{sprite}\" position = { x=0 y=0 } }", "interface/equipmentdesigner/planes/plane_blueprints_generic.gui:6 equipment_designer_small_plane_airframe_0 and :12 spriteType = \"GFX_TC_small_plane_airframe_0\" -> interface/plane_modules_blueprint_overlay.gfx (508x248)", Some("small_plane_airframe_0")),
+        ShipModulePiece => l(FullName, "an iconType named image with spriteType = \"{sprite}\" and position = { x=<x> y=0 } in a module window of the hull's .gui (its @highlight twin in the module's @highlight window at the same x)", "interface/equipmentdesigner/ships/ship_hull_light.gui:41 spriteType = \"GFX_SM_light_hull_light_battery\" position = { x=360 y=0 } -> interface/equipmentdesignermodules.gfx GFX_SM_light_hull_light_battery (36x248) and GFX_SM_light_hull_light_battery@highlight", Some("light_hull_light_battery")),
         ShipHullTopview => l(FullName, "a .gui window in interface/equipmentdesigner named equipment_designer_<hull archetype>, size 512x260, with iconType = { name = \"equipment_image\" spriteType = \"{sprite}\" position = { x=0 y=0 } } and a containerWindowType named module_slots that places the module pieces", "interface/equipmentdesigner/ships/ship_hull_light.gui:7 equipment_designer_ship_hull_light with spriteType = \"GFX_SD_tv_light\" -> interface/equipmentdesignerview.gfx:97 (508x248)", Some("light")),
         Doctrine => l(FullName, "doctrine: icon = {sprite}", "common/doctrines/subdoctrines/land/combat_support_subdoctrines.txt:282 icon = GFX_doctrine_air_cavalry_medium", None),
         GameRuleIcon => l(FullName, "game rule option: icon = {sprite}", "common/game_rules/00_game_rules.txt:305 icon = \"GFX_coups\" -> interface/game_rules.gfx:12 GFX_coups (29x30); the 17 sprites of interface/game_rules.gfx are named in full by option icons", None),
@@ -125,7 +127,8 @@ pub fn lookup_of(family: Family) -> Lookup {
 /// sprites of which 4,840 have the line, counting every `*SpriteType` block by its `name`). The install writes the
 /// line wherever vanilla uses it for most of a family's sprites: only the text icon (201 of 201) and the focus
 /// `_shine` companion (2,930 of 2,930, written by [`crate::recipes::focus_shine`]), and on HOI4 1.20.1.0 the designer
-/// blueprint (`GFX_TC_`, 371 of 371) and the module icon (`GFX_EMI_`, 249 of 250). Every other family is below 1%
+/// blueprints (`GFX_TC_`, 81 of 81 tanks and 290 of 290 planes), the tank slot highlights (`GFX_TM_`, 404 of 404)
+/// and the module icon (`GFX_EMI_`, 249 of 250). Every other family is below 1%
 /// (focus 46 of 3,070, national spirit and idea 2 of 3,742, trait 20 of 231, technology 6 of 2,892) or has none.
 pub const VANILLA_LEGACY_LAZY_LOAD: &[(&str, u32, u32)] = &[
     ("focus", 46, 3070),
@@ -164,7 +167,10 @@ pub const VANILLA_LEGACY_LAZY_LOAD: &[(&str, u32, u32)] = &[
     ("modifier_stat_icon", 0, 47),
     ("equipment_module_icon (GFX_EMI_, 1.20.1.0)", 249, 250),
     ("equipment_module_icon (GFX_SMI_, 1.20.1.0)", 0, 154),
-    ("tank_blueprint (1.20.1.0)", 371, 371),
+    ("tank_blueprint (1.20.1.0)", 81, 81),
+    ("tank_blueprint slot highlights (GFX_TM_, 1.20.1.0)", 404, 404),
+    ("airframe_blueprint (1.20.1.0)", 290, 290),
+    ("ship_module_piece and its @highlight (GFX_SM_, 1.20.1.0)", 0, 246),
     ("ship_hull_topview (1.20.1.0)", 0, 6),
 ];
 
@@ -233,6 +239,15 @@ pub const ARCHETYPE_CANVASES: [[u32; 2]; 21] = [
     [144, 29],
 ];
 
+/// The canvases a technology plan may pick: the three tree boxes of [`TECH_BOXES`] and 131x52, the size of the 1,269
+/// tank pictures of the tank designer (`gfx/interface/equipmentdesigner/tanks/designer`, HOI4 1.20.1.0) that a
+/// pool of `gfx/interface/equipmentdesigner/graphic_db` lists by sprite name, as it lists vanilla's own technology
+/// pictures (`GFX_GER_basic_light_tank_medium`).
+pub const TECHNOLOGY_CANVASES: [[u32; 2]; 4] = [TECH_BOXES[0].canvas, TECH_BOXES[1].canvas, TECH_BOXES[2].canvas, [131, 52]];
+
+/// The canvases a module icon plan may pick besides 56x42: the ship modules' 76x42 (135 files) and 70x43 (57 files).
+pub const MODULE_ICON_CANVASES: [[u32; 2]; 2] = [[76, 42], [70, 43]];
+
 /// The canvases of [`TECH_BOXES`].
 pub const TECH_BOX_CANVASES: [[u32; 2]; 3] = [TECH_BOXES[0].canvas, TECH_BOXES[1].canvas, TECH_BOXES[2].canvas];
 
@@ -244,6 +259,7 @@ pub fn tech_box_note(canvas: [u32; 2]) -> String {
             "This picture is {}x{}, sized for the {}x{} tech tree item that a technology gets when it {}.",
             canvas[0], canvas[1], b.item[0], b.item[1], b.when
         ),
+        None if canvas == [131, 52] => "This picture is 131x52, the size of the tank designer's tank pictures: list its sprite in an icons pool of a file in gfx/interface/equipmentdesigner/graphic_db (see that folder's _documentation.info) for a chassis or tank type. In a tech tree it is not one of vanilla's item sizes.".to_string(),
         None => format!("This picture is {}x{}, which is not one of vanilla's tech tree item sizes.", canvas[0], canvas[1]),
     };
     s.push_str(" The game picks the item from the technology, not from the picture: one that enables equipment or sub-units gets the large item of its folder (183x84 or 204x72), any other gets the small 72x72 item. A picture wider than its item overflows it. Make the picture with the canvas option that matches the technology (equipment 146x54, small 64x64, equipment_wide 285x56).");
@@ -293,7 +309,7 @@ pub fn derived_companions(family: Family, canvas: [u32; 2]) -> Vec<DerivedCompan
         folder,
         file,
         sprite,
-        legacy_lazy_load_no: kind == DeriveKind::TextIcon,
+        legacy_lazy_load_no: matches!(kind, DeriveKind::TextIcon | DeriveKind::SlotTurret | DeriveKind::SlotGun | DeriveKind::SlotSuspension),
     };
     match family {
         Family::CounterSmall => vec![c(
@@ -325,6 +341,18 @@ pub fn derived_companions(family: Family, canvas: [u32; 2]) -> Vec<DerivedCompan
         Family::LoadingScreen => {
             vec![c("small", DeriveKind::TenthSize, [192, 144], 1, 0, None, "{prefix}{asset}_small", "GFX_{prefix}{asset}_small")]
         }
+        // vanilla gives every chassis its own turret, gun and suspension highlight, drawn over its blueprint (404
+        // GFX_TM_ sprites of interface/tank_modules_blueprint_overlay.gfx, all with legacy_lazy_load = no); the
+        // armour and engine highlights are the same short pointer lines on every chassis and are reused
+        Family::TankBlueprint => vec![
+            c("turret_slot", DeriveKind::SlotTurret, canvas, 1, 0, None, "{prefix}{asset}_turret", "GFX_TM_{asset}_turret_type_slot"),
+            c("gun_slot", DeriveKind::SlotGun, canvas, 1, 0, None, "{prefix}{asset}_gun", "GFX_TM_{asset}_main_armament_slot"),
+            c("suspension_slot", DeriveKind::SlotSuspension, canvas, 1, 0, None, "{prefix}{asset}_suspension", "GFX_TM_{asset}_suspension_type_slot"),
+        ],
+        // every GFX_SM_ piece has an @highlight twin of its own size (interface/equipmentdesignermodules.gfx)
+        Family::ShipModulePiece if canvas[0] > 0 => {
+            vec![c("highlight", DeriveKind::PieceHighlight, canvas, 1, 0, None, "{prefix}{asset}@highlight", "GFX_SM_{asset}@highlight")]
+        }
         Family::Medal => vec![c("small", DeriveKind::HalfSize, [28, 42], 1, 1, None, "{prefix}{asset}_small", "GFX_medal_icon_{asset}")],
         Family::OperationIcon => vec![c(
             "map",
@@ -348,6 +376,11 @@ pub fn derived_companions(family: Family, canvas: [u32; 2]) -> Vec<DerivedCompan
         )],
         _ => Vec::new(),
     }
+}
+
+/// True for a companion that highlights one part of its main drawing (a tank slot), so it fills only that part.
+pub fn is_part_highlight(kind: DeriveKind) -> bool {
+    matches!(kind, DeriveKind::SlotTurret | DeriveKind::SlotGun | DeriveKind::SlotSuspension)
 }
 
 /// The derived companion of a family with this key, if any (at any canvas).
@@ -430,17 +463,27 @@ mod tests {
     }
 
     #[test]
-    fn only_the_text_icon_companion_writes_legacy_lazy_load() {
+    fn only_the_text_icon_and_slot_companions_write_legacy_lazy_load() {
         for f in Family::ALL.iter().copied() {
             for canvas in [[64, 64], [0, 0]] {
                 for d in derived_companions(f, canvas) {
-                    assert_eq!(d.legacy_lazy_load_no, d.key == "text_icon", "{f} {}", d.key);
+                    assert_eq!(d.legacy_lazy_load_no, d.key == "text_icon" || d.key.ends_with("_slot"), "{f} {}", d.key);
                 }
             }
         }
         // the measurement behind it: the line is vanilla's practice (at least half) for the text icon and the shine only
         let majority: Vec<&str> = VANILLA_LEGACY_LAZY_LOAD.iter().filter(|(_, with, all)| with * 2 > *all).map(|(n, _, _)| *n).collect();
-        assert_eq!(majority, vec!["focus_shine", "counter_small text icon"]);
+        assert_eq!(
+            majority,
+            vec![
+                "focus_shine",
+                "counter_small text icon",
+                "equipment_module_icon (GFX_EMI_, 1.20.1.0)",
+                "tank_blueprint (1.20.1.0)",
+                "tank_blueprint slot highlights (GFX_TM_, 1.20.1.0)",
+                "airframe_blueprint (1.20.1.0)"
+            ]
+        );
     }
 
     #[test]

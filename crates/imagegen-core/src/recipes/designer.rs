@@ -63,13 +63,6 @@ pub const PLANE_STYLE: LineStyle = LineStyle {
     thin_px: 2.0,
 };
 
-/// Whether an equipment type key names a tank chassis (its drawing stands on the ground line) rather than an airframe
-/// (centred). Vanilla's tank types are all `*_chassis` (`light_tank_chassis`, `modern_tank_destroyer_chassis`).
-pub fn is_ground_vehicle(asset: &str) -> bool {
-    let a = asset.to_ascii_lowercase();
-    a.contains("chassis") || a.contains("tank")
-}
-
 /// The style of a blueprint.
 pub fn blueprint_style(ground: bool) -> &'static LineStyle {
     if ground {
@@ -246,6 +239,267 @@ pub fn hull_shadow(img: &Rgba) -> Result<Rgba> {
     Ok(out)
 }
 
+/// The row a hull's centreline lies on in vanilla's 248 px tall ship designer pictures: the middle of the opaque
+/// hull of the five surface top views (118.5 to 122.5, median 121) and of the 86 module pieces (median 120 to 123
+/// per hull class).
+pub const CENTRELINE_ROW: u32 = 121;
+
+/// The centreline row on a canvas `height` tall.
+pub fn centreline_row(height: u32) -> i64 {
+    (f64::from(CENTRELINE_ROW) * f64::from(height) / f64::from(BLUEPRINT_CANVAS[1])).round() as i64
+}
+
+/// Ship designer pictures (hull top views and module pieces): move the picture up or down so the middle of its
+/// subject (alpha 128 and up) lies on the centreline row, where the .gui lays the pieces over the hull.
+pub fn on_centreline(img: &Rgba) -> Result<Rgba> {
+    let b = img.alpha_bbox(128).or_else(|| img.alpha_bbox(16)).ok_or_else(|| Error::Image("the picture has no visible subject".into()))?;
+    // twice the middle, so an odd height keeps its half row
+    let mid2 = i64::from(b[1]) + i64::from(b[3]) - 1;
+    let dy = (2 * centreline_row(img.height) - mid2).div_euclid(2);
+    let dy = dy.clamp(-i64::from(b[1]), i64::from(img.height) - i64::from(b[3]));
+    Ok(shift_rows(img, dy))
+}
+
+/// The box a module piece is fitted into: 2 px inside each side (vanilla's median side margins) and at most 30
+/// percent of the height (a hull's beam on vanilla's top views).
+pub fn piece_box(canvas: [u32; 2]) -> [u32; 2] {
+    [canvas[0].saturating_sub(4).max(1), ((f64::from(canvas[1]) * HULL_BOX[1]).round() as u32).max(1)]
+}
+
+/// Vanilla's piece highlight (the `@highlight` twin of every `GFX_SM_` piece): the piece's silhouette grown by 2 px
+/// (76 of 85 vanilla pairs, 3 px in the rest), in cyan at alpha 221 (medians 66, 171, 177 and 221).
+pub const PIECE_HIGHLIGHT: [u8; 4] = [66, 171, 177, 221];
+/// How far the highlight reaches past the piece.
+pub const PIECE_HIGHLIGHT_GROW: u32 = 2;
+
+/// Vanilla's tank slot highlight colour: the turret, gun and suspension overlays of every chassis are flat
+/// (149, 157, 240) at alpha 128.
+pub const SLOT_HIGHLIGHT: [u8; 4] = [149, 157, 240, 128];
+/// Where the slots of a tank divide, as shares of the height of the drawing's solid parts (its antennas left out),
+/// from the top: the turret band ends at 0.38 (vanilla 0.37 to 0.39) and the running gear starts at 0.48 (0.46 to
+/// 0.50). A column of the turret band with at most 0.13 of that height filled ahead of the turret's middle is gun.
+pub const SLOT_SPLIT: [f64; 3] = [0.38, 0.48, 0.13];
+
+/// A tank designer slot with a highlight of its own on every chassis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TankSlot {
+    /// `turret_type_slot`.
+    Turret,
+    /// `main_armament_slot`.
+    Gun,
+    /// `suspension_type_slot`.
+    Suspension,
+}
+
+struct Mask {
+    w: usize,
+    h: usize,
+    v: Vec<bool>,
+}
+
+impl Mask {
+    fn new(w: usize, h: usize) -> Mask {
+        Mask { w, h, v: vec![false; w * h] }
+    }
+    fn of(img: &Rgba, min_alpha: u8) -> Mask {
+        Mask { w: img.width as usize, h: img.height as usize, v: img.data.chunks_exact(4).map(|p| p[3] >= min_alpha).collect() }
+    }
+    fn at(&self, x: usize, y: usize) -> bool {
+        self.v[y * self.w + x]
+    }
+    fn map2(&self, o: &Mask, f: impl Fn(bool, bool) -> bool) -> Mask {
+        Mask { w: self.w, h: self.h, v: self.v.iter().zip(&o.v).map(|(a, b)| f(*a, *b)).collect() }
+    }
+    /// Grown by `n` steps to the four neighbours.
+    fn dilate(&self, n: u32) -> Mask {
+        let mut m = Mask { w: self.w, h: self.h, v: self.v.clone() };
+        for _ in 0..n {
+            let mut o = m.v.clone();
+            for y in 0..m.h {
+                for x in 0..m.w {
+                    if m.at(x, y) {
+                        continue;
+                    }
+                    let i = y * m.w + x;
+                    o[i] = (x > 0 && m.v[i - 1]) || (x + 1 < m.w && m.v[i + 1]) || (y > 0 && m.v[i - m.w]) || (y + 1 < m.h && m.v[i + m.w]);
+                }
+            }
+            m.v = o;
+        }
+        m
+    }
+    fn erode(&self, n: u32) -> Mask {
+        let inv = Mask { w: self.w, h: self.h, v: self.v.iter().map(|b| !b).collect() };
+        let d = inv.dilate(n);
+        Mask { w: self.w, h: self.h, v: d.v.iter().map(|b| !b).collect() }
+    }
+    /// Thin lines removed: eroded, then grown back inside the mask.
+    fn open(&self, n: u32) -> Mask {
+        self.erode(n).dilate(n).map2(self, |a, b| a && b)
+    }
+    /// The pixels of the mask joined to `seed` through the four neighbours.
+    fn component(&self, seed: (usize, usize)) -> Mask {
+        let mut out = Mask::new(self.w, self.h);
+        if !self.at(seed.0, seed.1) {
+            return out;
+        }
+        let mut stack = vec![seed];
+        out.v[seed.1 * self.w + seed.0] = true;
+        while let Some((x, y)) = stack.pop() {
+            let mut visit = |xx: usize, yy: usize| {
+                let i = yy * self.w + xx;
+                if self.v[i] && !out.v[i] {
+                    out.v[i] = true;
+                    stack.push((xx, yy));
+                }
+            };
+            if x > 0 {
+                visit(x - 1, y);
+            }
+            if x + 1 < self.w {
+                visit(x + 1, y);
+            }
+            if y > 0 {
+                visit(x, y - 1);
+            }
+            if y + 1 < self.h {
+                visit(x, y + 1);
+            }
+        }
+        out
+    }
+    /// The pixels not reachable from the border through free (false) pixels: the filled outline.
+    fn filled(&self) -> Mask {
+        let free = Mask { w: self.w, h: self.h, v: self.v.iter().map(|b| !b).collect() };
+        let mut outside = Mask::new(self.w, self.h);
+        let mut stack = Vec::new();
+        for x in 0..self.w {
+            stack.push((x, 0));
+            stack.push((x, self.h - 1));
+        }
+        for y in 0..self.h {
+            stack.push((0, y));
+            stack.push((self.w - 1, y));
+        }
+        while let Some((x, y)) = stack.pop() {
+            let i = y * self.w + x;
+            if !free.v[i] || outside.v[i] {
+                continue;
+            }
+            outside.v[i] = true;
+            if x > 0 {
+                stack.push((x - 1, y));
+            }
+            if x + 1 < self.w {
+                stack.push((x + 1, y));
+            }
+            if y > 0 {
+                stack.push((x, y - 1));
+            }
+            if y + 1 < self.h {
+                stack.push((x, y + 1));
+            }
+        }
+        Mask { w: self.w, h: self.h, v: outside.v.iter().map(|b| !b).collect() }
+    }
+    fn paint(&self, rgba: [u8; 4]) -> Rgba {
+        let mut out = Rgba::new(self.w as u32, self.h as u32);
+        for (i, on) in self.v.iter().enumerate() {
+            if *on {
+                out.data[i * 4..i * 4 + 4].copy_from_slice(&rgba);
+            }
+        }
+        out
+    }
+}
+
+/// The three slot masks of a tank blueprint (turret, gun, suspension), all from its own lines.
+fn slot_masks(blueprint: &Rgba) -> Result<[Mask; 3]> {
+    let ink = Mask::of(blueprint, 24);
+    // the outline closed over small gaps, filled, and brought back to the lines' own edge
+    let solid = ink.dilate(2).filled().erode(2).map2(&ink, |a, b| a || b);
+    let thick = solid.open(2);
+    let (w, h) = (solid.w, solid.h);
+    let rows: Vec<usize> = (0..h).filter(|y| (0..w).any(|x| thick.at(x, *y))).collect();
+    let (Some(&top), Some(&bottom)) = (rows.first(), rows.last()) else {
+        return Err(Error::Image("the blueprint has no solid part to divide into slots".into()));
+    };
+    let span = (bottom - top) as f64;
+    let turret_end = top as f64 + SLOT_SPLIT[0] * span;
+    let running_gear = top as f64 + SLOT_SPLIT[1] * span;
+    let mut suspension = Mask::new(w, h);
+    let mut band = Mask::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            suspension.v[i] = solid.v[i] && y as f64 >= running_gear;
+            band.v[i] = solid.v[i] && (y as f64) < turret_end;
+        }
+    }
+    let opened = band.open(2);
+    let count: Vec<usize> = (0..w).map(|x| (0..h).filter(|y| opened.at(x, *y)).count()).collect();
+    let thin: Vec<bool> = count.iter().map(|c| (*c as f64) <= SLOT_SPLIT[2] * span).collect();
+    let mut body = Mask::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            body.v[y * w + x] = opened.at(x, y) && !thin[x];
+        }
+    }
+    // the turret: the bulkiest part of the band (column counts smoothed over 15 px)
+    let col: Vec<usize> = (0..w).map(|x| (0..h).filter(|y| body.at(x, *y)).count()).collect();
+    let smooth = |x: usize| -> usize { col[x.saturating_sub(7)..(x + 8).min(w)].iter().sum() };
+    let seed_x = (0..w).max_by_key(|x| (smooth(*x), std::cmp::Reverse(*x))).unwrap_or(0);
+    let mut turret = match (0..h).rev().find(|y| body.at(seed_x, *y)) {
+        Some(y) => body.component((seed_x, y)),
+        None => body.map2(&body, |a, _| a),
+    };
+    let near = turret.dilate(3);
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            turret.v[i] = turret.v[i] || (near.v[i] && band.v[i] && !thin[x]);
+        }
+    }
+    let cols: Vec<usize> = (0..w).filter(|x| (0..h).any(|y| turret.at(*x, y))).collect();
+    let cols = if cols.is_empty() { (0..w).filter(|x| (0..h).any(|y| band.at(*x, y))).collect() } else { cols };
+    let mid = match (cols.first(), cols.last()) {
+        (Some(a), Some(b)) => (*a + *b) as f64 / 2.0,
+        _ => w as f64 / 2.0,
+    };
+    let mut gun = Mask::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            gun.v[i] = band.v[i] && thin[x] && x as f64 > mid && !turret.v[i];
+        }
+    }
+    Ok([turret, gun, suspension])
+}
+
+/// One slot highlight of a tank blueprint, on its canvas, in vanilla's flat blue-violet: the drawing's own outline
+/// closed and filled, then divided by [`SLOT_SPLIT`]. It lines up with the blueprint because it is made from it.
+pub fn slot_highlight(blueprint: &Rgba, slot: TankSlot) -> Result<Rgba> {
+    let [turret, gun, suspension] = slot_masks(blueprint)?;
+    let m = match slot {
+        TankSlot::Turret => turret,
+        TankSlot::Gun => gun,
+        TankSlot::Suspension => suspension,
+    };
+    if !m.v.iter().any(|b| *b) {
+        return Err(Error::Image(format!("the blueprint has no {slot:?} part to highlight: draw it clearly in the source")));
+    }
+    Ok(m.paint(SLOT_HIGHLIGHT))
+}
+
+/// The `@highlight` twin of a ship module piece: its silhouette grown by [`PIECE_HIGHLIGHT_GROW`], in vanilla's cyan.
+pub fn piece_highlight(piece: &Rgba) -> Result<Rgba> {
+    let m = Mask::of(piece, 16);
+    if !m.v.iter().any(|b| *b) {
+        return Err(Error::Image("the piece has no visible mount to highlight".into()));
+    }
+    Ok(m.dilate(PIECE_HIGHLIGHT_GROW).paint(PIECE_HIGHLIGHT))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,7 +627,6 @@ mod tests {
         let plane = blueprint(&synthetic_tank(), 508, 248, false).unwrap();
         let p = plane.alpha_bbox(16).unwrap();
         assert!(((p[1] + p[3]) as i64 - 248).abs() <= 3, "centred: {p:?}");
-        assert!(is_ground_vehicle("iron_pact_heavy_tank_chassis") && !is_ground_vehicle("iron_pact_medium_plane_airframe"));
     }
 
     #[test]
