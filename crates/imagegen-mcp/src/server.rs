@@ -89,7 +89,7 @@ impl ImageServer {
 
     #[tool(
         name = "hoi4.image_picture",
-        description = "Make pictures and card art: report_event, news_event, decision_category_picture, operation_picture, technology, achievement, tank_blueprint, ship_hull_topview. family is required and its schema lists only this tool's families: it alone selects canvas, frames, naming, references, processing and validation, and is fixed from here on. Without approve it is a free dry run that returns a plan_id (prompt, references by hash, provider, model, size, cost, output paths). With approve = true and an idempotency_key it plans and generates in one call, one paid call per variant, each stored unchanged as a new versioned candidate. Another group's family is refused.",
+        description = "Make pictures and card art: report_event, news_event, decision_category_picture, operation_picture, technology, achievement, tank_blueprint, airframe_blueprint, ship_hull_topview, ship_module_piece. family is required and its schema lists only this tool's families: it alone selects canvas, frames, naming, references, processing and validation, and is fixed from here on. Without approve it is a free dry run that returns a plan_id (prompt, references by hash, provider, model, size, cost, output paths). With approve = true and an idempotency_key it plans and generates in one call, one paid call per variant, each stored unchanged as a new versioned candidate. Another group's family is refused.",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
     )]
     async fn image_picture(&self, Parameters(p): Parameters<PictureRequest>) -> Result<CallToolResult, ErrorData> {

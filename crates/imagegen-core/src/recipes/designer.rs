@@ -547,7 +547,8 @@ mod tests {
             for y in 0..h {
                 for x in 0..w {
                     let i = y * w + x;
-                    grown[i] = prev[i] || (x > 0 && prev[i - 1]) || (x + 1 < w && prev[i + 1]) || (y > 0 && prev[i - w]) || (y + 1 < h && prev[i + w]);
+                    grown[i] =
+                        prev[i] || (x > 0 && prev[i - 1]) || (x + 1 < w && prev[i + 1]) || (y > 0 && prev[i - w]) || (y + 1 < h && prev[i + w]);
                 }
             }
         }
@@ -709,7 +710,8 @@ mod tests {
             }
             assert!(ours.iter().all(|s| s.off_white == 0.0));
             if ground {
-                let bottoms: Vec<f64> = files.iter().map(|(_, f)| f64::from(blueprint(&as_render(f), 508, 248, true).unwrap().alpha_bbox(16).unwrap()[3] - 1)).collect();
+                let bottoms: Vec<f64> =
+                    files.iter().map(|(_, f)| f64::from(blueprint(&as_render(f), 508, 248, true).unwrap().alpha_bbox(16).unwrap()[3] - 1)).collect();
                 assert!(bottoms.iter().all(|b| *b == f64::from(GROUND_ROW)), "{bottoms:?}");
             }
         }
@@ -764,5 +766,44 @@ mod tests {
             eprintln!("{name}: shadow pixels ours / vanilla {ratio:.2}");
             assert!((0.6..=1.6).contains(&ratio), "{name}: {ratio}");
         }
+    }
+
+    /// The slot split on vanilla's own chassis blueprints, against vanilla's own turret, gun and suspension
+    /// highlights (`tanks/generic/generic_<chassis>_<slot>.dds`): the median overlap (intersection over union).
+    #[test]
+    fn slot_highlights_overlap_vanillas_on_vanillas_blueprints() {
+        let dir = game().join("gfx/interface/equipmentdesigner/tanks/generic");
+        let Ok(rd) = std::fs::read_dir(&dir) else { return };
+        let mut names: Vec<String> =
+            rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.ends_with("_blueprint.dds")).collect();
+        names.sort();
+        let read = |n: &str| crate::dds::decode(&std::fs::read(dir.join(n)).ok()?).ok();
+        let mut scores: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for n in &names {
+            let base = n.trim_end_matches("_blueprint.dds");
+            let Some(bp) = read(n) else { continue };
+            for (i, (slot, file)) in
+                [(TankSlot::Turret, "turret"), (TankSlot::Gun, "gun"), (TankSlot::Suspension, "suspension")].into_iter().enumerate()
+            {
+                let Some(v) = read(&format!("{base}_{file}.dds")) else { continue };
+                let Ok(ours) = slot_highlight(&bp, slot) else {
+                    scores[i].push(0.0);
+                    continue;
+                };
+                let (mut both, mut any) = (0u32, 0u32);
+                for (a, b) in ours.data.chunks_exact(4).zip(v.data.chunks_exact(4)) {
+                    let (a, b) = (a[3] > 0, b[3] > 16);
+                    both += u32::from(a && b);
+                    any += u32::from(a || b);
+                }
+                scores[i].push(f64::from(both) / f64::from(any.max(1)));
+            }
+        }
+        if scores[0].is_empty() {
+            return;
+        }
+        let m = scores.map(median);
+        eprintln!("median overlap with vanilla: turret {:.2}, gun {:.2}, suspension {:.2} ({} chassis)", m[0], m[1], m[2], scores[0].len());
+        assert!(m[0] >= 0.70 && m[1] >= 0.50 && m[2] >= 0.75, "{m:?}");
     }
 }

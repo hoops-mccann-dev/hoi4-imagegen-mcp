@@ -233,7 +233,9 @@ pub fn sprite_entries(
         None if profile.frames > 1 => framed_sprite(&name, &main.rel, profile.frames),
         None if profile.family == Family::Texticon => eager_sprite(&name, &main.rel),
         // vanilla registers every blueprint and tank or plane module icon with legacy_lazy_load = no
-        None if matches!(profile.family, Family::TankBlueprint | Family::AirframeBlueprint | Family::EquipmentModuleIcon) => eager_sprite(&name, &main.rel),
+        None if matches!(profile.family, Family::TankBlueprint | Family::AirframeBlueprint | Family::EquipmentModuleIcon) => {
+            eager_sprite(&name, &main.rel)
+        }
         None => plain_sprite(&name, &main.rel),
     }];
     for companion in &spec.companions {
@@ -462,22 +464,41 @@ mod tests {
                 None,
                 vec![
                     ("GFX_TC_iron_pact_tank_chassis", "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis.dds", 1),
-                    ("GFX_TM_iron_pact_tank_chassis_turret_type_slot", "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_turret.dds", 1),
-                    ("GFX_TM_iron_pact_tank_chassis_main_armament_slot", "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_gun.dds", 1),
-                    ("GFX_TM_iron_pact_tank_chassis_suspension_type_slot", "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_suspension.dds", 1),
+                    (
+                        "GFX_TM_iron_pact_tank_chassis_turret_type_slot",
+                        "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_turret.dds",
+                        1,
+                    ),
+                    (
+                        "GFX_TM_iron_pact_tank_chassis_main_armament_slot",
+                        "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_gun.dds",
+                        1,
+                    ),
+                    (
+                        "GFX_TM_iron_pact_tank_chassis_suspension_type_slot",
+                        "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_suspension.dds",
+                        1,
+                    ),
                 ],
             ),
             AirframeBlueprint => (
                 "iron_pact_fighter_airframe",
                 None,
-                one("GFX_TC_iron_pact_fighter_airframe", "gfx/interface/equipmentdesigner/iron_pact/airframes/blueprint_iron_pact_fighter_airframe.dds"),
+                one(
+                    "GFX_TC_iron_pact_fighter_airframe",
+                    "gfx/interface/equipmentdesigner/iron_pact/airframes/blueprint_iron_pact_fighter_airframe.dds",
+                ),
             ),
             ShipModulePiece => (
                 "iron_pact_hull_light_battery",
                 None,
                 vec![
                     ("GFX_SM_iron_pact_hull_light_battery", "gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery.dds", 1),
-                    ("GFX_SM_iron_pact_hull_light_battery@highlight", "gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery@highlight.dds", 1),
+                    (
+                        "GFX_SM_iron_pact_hull_light_battery@highlight",
+                        "gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery@highlight.dds",
+                        1,
+                    ),
                 ],
             ),
             ShipHullTopview => (

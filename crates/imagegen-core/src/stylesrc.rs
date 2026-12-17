@@ -473,9 +473,9 @@ fn texture_dirs(f: Family, gui_kind: Option<GuiTextureKind>) -> Vec<Dir> {
         // the plane airframes of every country folder
         AirframeBlueprint => vec![dir("gfx/interface/equipmentdesigner/planes", true).not_has(&["background", "popup", "icon", "niche"])],
         // the mounts in the hull folders under topviews, not their highlights, the hulls or the 508x248 callouts
-        ShipModulePiece => vec![dir("gfx/interface/equipmentdesigner/naval/topviews", true)
-            .not_pre(&["topview_", "module_blueprint"])
-            .not_has(&["@highlight"])],
+        ShipModulePiece => {
+            vec![dir("gfx/interface/equipmentdesigner/naval/topviews", true).not_pre(&["topview_", "module_blueprint"]).not_has(&["@highlight"])]
+        }
         ShipHullTopview => vec![dir("gfx/interface/equipmentdesigner/naval/topviews", false).pre(&["topview_"])],
         Raid => vec![dir("gfx/interface/military_raids", true).pre(&["raid_target_", "raid_type_", "raid_unit_"])],
         MioDepartment => vec![dir("gfx/interface/military_industrial_organization/department_icons", true)],

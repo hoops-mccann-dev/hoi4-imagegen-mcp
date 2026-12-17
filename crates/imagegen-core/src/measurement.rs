@@ -211,7 +211,11 @@ mod tests {
     fn the_embedded_measurement_is_the_1_19_5_0_run() {
         let m = data();
         assert!(m.game_version().starts_with("1.19.5.0"), "{}", m.game_version());
-        assert_eq!(m.entry_ids().len(), 57, "45 of the full run, the 6 added families, the loading screen small picture and the 5 equipment designer entries");
+        assert_eq!(
+            m.entry_ids().len(),
+            57,
+            "45 of the full run, the 6 added families, the loading screen small picture and the 5 equipment designer entries"
+        );
         for id in ["ace_portrait", "loading_screen", "game_rule_icon", "ideology_icon", "texticon", "equipment_archetype", "loading_screen_small"] {
             assert!(m.entry_game_version(id).starts_with("1.20.1.0"), "{id}");
         }
