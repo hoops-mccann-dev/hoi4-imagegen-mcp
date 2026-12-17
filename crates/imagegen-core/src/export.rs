@@ -232,6 +232,10 @@ pub fn sprite_entries(
         Some(anim) => animated_sprite(&name, &main.rel, frames, anim)?,
         None if profile.frames > 1 => framed_sprite(&name, &main.rel, profile.frames),
         None if profile.family == Family::Texticon => eager_sprite(&name, &main.rel),
+        // vanilla registers every blueprint and tank or plane module icon with legacy_lazy_load = no
+        None if matches!(profile.family, Family::TankBlueprint | Family::AirframeBlueprint | Family::EquipmentModuleIcon) => {
+            eager_sprite(&name, &main.rel)
+        }
         None => plain_sprite(&name, &main.rel),
     }];
     for companion in &spec.companions {
@@ -253,7 +257,9 @@ pub fn sprite_entries(
             .find(|f| f.variant.as_deref() == Some(d.key))
             .ok_or_else(|| Error::Invalid(format!("the {} companion file of {asset} is missing", d.key)))?;
         let cname = expand(&with_number(d.sprite, number)?, feature_slug, asset, &prefix)?;
-        entries.push(if d.legacy_lazy_load_no {
+        entries.push(if d.legacy_lazy_load_no && d.frames <= 1 {
+            eager_sprite(&cname, &file.rel)
+        } else if d.legacy_lazy_load_no {
             framed_sprite_eager(&cname, &file.rel, d.frames)
         } else if d.frames > 1 {
             framed_sprite(&cname, &file.rel, d.frames)
@@ -448,6 +454,58 @@ mod tests {
             ),
             StateModifier => ("bunkers", None, one("GFX_modifiers_bunkers", "gfx/interface/state_modifiers/iron_pact/modifiers_bunkers.dds")),
             SpecialProjectIcon => ("rail_gun", None, one("GFX_sp_rail_gun", "gfx/interface/special_project/project_icons/iron_pact/sp_rail_gun.dds")),
+            EquipmentModuleIcon => (
+                "iron_pact_heavy_cannon",
+                None,
+                one("GFX_EMI_iron_pact_heavy_cannon", "gfx/interface/equipmentdesigner/iron_pact/modules/module_iron_pact_heavy_cannon.dds"),
+            ),
+            TankBlueprint => (
+                "iron_pact_tank_chassis",
+                None,
+                vec![
+                    ("GFX_TC_iron_pact_tank_chassis", "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis.dds", 1),
+                    (
+                        "GFX_TM_iron_pact_tank_chassis_turret_type_slot",
+                        "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_turret.dds",
+                        1,
+                    ),
+                    (
+                        "GFX_TM_iron_pact_tank_chassis_main_armament_slot",
+                        "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_gun.dds",
+                        1,
+                    ),
+                    (
+                        "GFX_TM_iron_pact_tank_chassis_suspension_type_slot",
+                        "gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis_suspension.dds",
+                        1,
+                    ),
+                ],
+            ),
+            AirframeBlueprint => (
+                "iron_pact_fighter_airframe",
+                None,
+                one(
+                    "GFX_TC_iron_pact_fighter_airframe",
+                    "gfx/interface/equipmentdesigner/iron_pact/airframes/blueprint_iron_pact_fighter_airframe.dds",
+                ),
+            ),
+            ShipModulePiece => (
+                "iron_pact_hull_light_battery",
+                None,
+                vec![
+                    ("GFX_SM_iron_pact_hull_light_battery", "gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery.dds", 1),
+                    (
+                        "GFX_SM_iron_pact_hull_light_battery@highlight",
+                        "gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery@highlight.dds",
+                        1,
+                    ),
+                ],
+            ),
+            ShipHullTopview => (
+                "iron_pact_hull",
+                None,
+                one("GFX_SD_tv_iron_pact_hull", "gfx/interface/equipmentdesigner/iron_pact/topviews/topview_iron_pact_hull.dds"),
+            ),
             Raid => {
                 ("bridge_raid", None, one("GFX_raid_type_icon_bridge_raid", "gfx/interface/military_raids/iron_pact/raid_type_icon_bridge_raid.dds"))
             }
@@ -658,8 +716,11 @@ mod tests {
             let Some((_, entries)) = sprite_entries(&prof, "iron_pact", asset, &files, number).unwrap() else { continue };
             for e in &entries {
                 // vanilla: 201 of 201 unit text icons, 455 of 456 sprites in gfx/texticons and 2,930 of 2,930 focus shines
-                // have the line, no other kind reaches 2%
-                let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_") || e.name.ends_with("_shine") || f == Family::Texticon;
+                // have the line, no other kind reaches 2%. On 1.20.1.0 so do 371 of 371 designer blueprints, 404 of 404
+                // tank slot highlights and 249 of 250 GFX_EMI_ module icons
+                let want = e.name.ends_with("_icon_small") && e.name.starts_with("GFX_unit_")
+                    || e.name.ends_with("_shine")
+                    || matches!(f, Family::Texticon | Family::TankBlueprint | Family::AirframeBlueprint | Family::EquipmentModuleIcon);
                 assert_eq!(
                     e.text.contains("legacy_lazy_load = no"),
                     want,

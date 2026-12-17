@@ -431,6 +431,8 @@ pub fn shelf_folder(f: Family) -> Option<&'static str> {
         ModifierStatIcon => "icons/modifiers",
         SuperEvent => "event_art/super_event",
         GuiTexture | InterfaceSkin | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => return None,
+        // not on the kit's shelf: the references come from the game folders only
+        EquipmentModuleIcon | TankBlueprint | AirframeBlueprint | ShipHullTopview | ShipModulePiece => return None,
     })
 }
 
@@ -460,6 +462,21 @@ fn texture_dirs(f: Family, gui_kind: Option<GuiTextureKind>) -> Vec<Dir> {
         DecisionCategoryIcon => vec![dir("gfx/interface/decisions", true).pre(&["decision_category"]).not_pre(&["decision_cat_"])],
         StateModifier => vec![dir("gfx/interface/state_modifiers", true)],
         SpecialProjectIcon => vec![dir("gfx/interface/special_project/project_icons", true)],
+        // tank and plane modules (56x42) and ship modules (76x42); the size filter keeps the canvas asked for
+        EquipmentModuleIcon => vec![
+            dir("gfx/interface/equipmentdesigner/tanks/modules", false),
+            dir("gfx/interface/equipmentdesigner/planes/modules", false),
+            dir("gfx/interface/equipmentdesigner/naval/modules/icons", false),
+        ],
+        // the tank chassis blueprints of every country folder (not their slot overlays)
+        TankBlueprint => vec![dir("gfx/interface/equipmentdesigner/tanks", true).end(&["_blueprint"])],
+        // the plane airframes of every country folder
+        AirframeBlueprint => vec![dir("gfx/interface/equipmentdesigner/planes", true).not_has(&["background", "popup", "icon", "niche"])],
+        // the mounts in the hull folders under topviews, not their highlights, the hulls or the 508x248 callouts
+        ShipModulePiece => {
+            vec![dir("gfx/interface/equipmentdesigner/naval/topviews", true).not_pre(&["topview_", "module_blueprint"]).not_has(&["@highlight"])]
+        }
+        ShipHullTopview => vec![dir("gfx/interface/equipmentdesigner/naval/topviews", false).pre(&["topview_"])],
         Raid => vec![dir("gfx/interface/military_raids", true).pre(&["raid_target_", "raid_type_", "raid_unit_"])],
         MioDepartment => vec![dir("gfx/interface/military_industrial_organization/department_icons", true)],
         MioTrait => vec![dir("gfx/interface/military_industrial_organization/trait_icons", true)],
@@ -1375,8 +1392,18 @@ spriteTypes = {
         for f in Family::ALL {
             // animated strips have no reference shelf: their style is the interface element they sit on. A model
             // reference is not game art and takes only the caller's anchors
-            let none =
-                matches!(f, Family::GuiTexture | Family::InterfaceSkin | Family::ModelReference) || f.group() == crate::family::Group::Animation;
+            // the equipment designer art has no shelf in the kit: its references come from the game folders only
+            let none = matches!(
+                f,
+                Family::GuiTexture
+                    | Family::InterfaceSkin
+                    | Family::ModelReference
+                    | Family::EquipmentModuleIcon
+                    | Family::TankBlueprint
+                    | Family::AirframeBlueprint
+                    | Family::ShipHullTopview
+                    | Family::ShipModulePiece
+            ) || f.group() == crate::family::Group::Animation;
             assert_eq!(shelf_folder(*f).is_none(), none, "{f}");
         }
         assert_eq!(shelf_folder(Family::Focus), Some("icons/national_focus"));

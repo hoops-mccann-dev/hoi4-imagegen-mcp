@@ -459,6 +459,8 @@ pub struct ProcessParams {
     /// the blue gem vanilla puts before it on battleship, cruiser and carrier pictures. Vanilla bakes these marks into
     /// the texture (no GUI layer or sprite draws them), so the overlay is part of the processed pixels: vanilla's serif
     /// glyphs, gold and shadow, in vanilla's place (top right) unless `position` gives the badge's top-left corner.
+    /// `equipment_module_icon` takes the same `tier` for vanilla's orange numeral in the bottom right of the module
+    /// icon (no gem).
     #[serde(default)]
     pub overlay: Option<imagegen_core::recipes::tech_overlay::TechOverlay>,
     /// `bop_side` only: also make the weakened pair vanilla draws for a bad side: the same emblem cracked, grey with no glow and

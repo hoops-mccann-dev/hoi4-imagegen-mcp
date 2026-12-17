@@ -15,6 +15,7 @@
 
 use crate::error::{Error, Result};
 use crate::pixels::{over, Rgba};
+use crate::recipes::designer::{self, TankSlot};
 use crate::resize::resize_lanczos3;
 
 /// Size of a small division emblem.
@@ -50,6 +51,14 @@ pub enum DeriveKind {
     MapMedallion,
     /// The 59x58 round phase icon of an operation phase picture.
     PhaseSmall,
+    /// A tank blueprint's turret slot highlight (`GFX_TM_<chassis>_turret_type_slot`).
+    SlotTurret,
+    /// A tank blueprint's main armament slot highlight.
+    SlotGun,
+    /// A tank blueprint's suspension slot highlight.
+    SlotSuspension,
+    /// A ship module piece's `@highlight` twin.
+    PieceHighlight,
 }
 
 impl DeriveKind {
@@ -64,6 +73,10 @@ impl DeriveKind {
             DeriveKind::LandmarkSmall => "landmark_small",
             DeriveKind::MapMedallion => "map_medallion",
             DeriveKind::PhaseSmall => "phase_small",
+            DeriveKind::SlotTurret => "slot_turret",
+            DeriveKind::SlotGun => "slot_gun",
+            DeriveKind::SlotSuspension => "slot_suspension",
+            DeriveKind::PieceHighlight => "piece_highlight",
         }
     }
 }
@@ -79,6 +92,10 @@ pub fn derive(kind: DeriveKind, main: &Rgba, frames: u32) -> Result<Rgba> {
         DeriveKind::LandmarkSmall => landmark_small(main, frames),
         DeriveKind::MapMedallion => crate::recipes::operation_card::map_medallion(main),
         DeriveKind::PhaseSmall => phase_small(main),
+        DeriveKind::SlotTurret => designer::slot_highlight(main, TankSlot::Turret),
+        DeriveKind::SlotGun => designer::slot_highlight(main, TankSlot::Gun),
+        DeriveKind::SlotSuspension => designer::slot_highlight(main, TankSlot::Suspension),
+        DeriveKind::PieceHighlight => designer::piece_highlight(main),
     }
 }
 

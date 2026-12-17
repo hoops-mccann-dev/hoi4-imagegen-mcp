@@ -33,7 +33,8 @@ pub fn plain_sprite(name: &str, texture_path: &str) -> SpriteEntry {
 }
 
 /// A single-frame sprite with `legacy_lazy_load = no`, in vanilla's field order (name, texture, the line). Vanilla's
-/// text icons (all 455 sprites of `interface/texticons.gfx`) have it.
+/// text icons (all 455 sprites of `interface/texticons.gfx`), equipment designer blueprints (`GFX_TC_`, 371 of 371) and
+/// tank and plane module icons (`GFX_EMI_`, 249 of 250) have it.
 pub fn eager_sprite(name: &str, texture_path: &str) -> SpriteEntry {
     SpriteEntry {
         name: name.to_string(),

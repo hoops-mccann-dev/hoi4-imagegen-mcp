@@ -17,8 +17,8 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 
 ## Contents
 
-* [Icons](#icons) (`hoi4.image_icon`): [`agency_upgrade`](#agency_upgrade), [`bop_side`](#bop_side), [`commander_trait`](#commander_trait), [`decision`](#decision), [`decision_category_icon`](#decision_category_icon), [`doctrine`](#doctrine), [`focus`](#focus), [`game_rule_icon`](#game_rule_icon), [`idea_concern`](#idea_concern), [`idea_spirit`](#idea_spirit), [`ideology_icon`](#ideology_icon), [`medal`](#medal), [`mio_department`](#mio_department), [`mio_policy`](#mio_policy), [`mio_trait`](#mio_trait), [`officer_corps_spirit`](#officer_corps_spirit), [`operation_icon`](#operation_icon), [`personal_trait`](#personal_trait), [`raid`](#raid), [`special_project_icon`](#special_project_icon), [`state_modifier`](#state_modifier), [`texticon`](#texticon)
-* [Pictures](#pictures) (`hoi4.image_picture`): [`achievement`](#achievement), [`decision_category_picture`](#decision_category_picture), [`equipment_archetype`](#equipment_archetype), [`loading_screen`](#loading_screen), [`news_event`](#news_event), [`operation_picture`](#operation_picture), [`report_event`](#report_event), [`technology`](#technology)
+* [Icons](#icons) (`hoi4.image_icon`): [`agency_upgrade`](#agency_upgrade), [`bop_side`](#bop_side), [`commander_trait`](#commander_trait), [`decision`](#decision), [`decision_category_icon`](#decision_category_icon), [`doctrine`](#doctrine), [`equipment_module_icon`](#equipment_module_icon), [`focus`](#focus), [`game_rule_icon`](#game_rule_icon), [`idea_concern`](#idea_concern), [`idea_spirit`](#idea_spirit), [`ideology_icon`](#ideology_icon), [`medal`](#medal), [`mio_department`](#mio_department), [`mio_policy`](#mio_policy), [`mio_trait`](#mio_trait), [`officer_corps_spirit`](#officer_corps_spirit), [`operation_icon`](#operation_icon), [`personal_trait`](#personal_trait), [`raid`](#raid), [`special_project_icon`](#special_project_icon), [`state_modifier`](#state_modifier), [`texticon`](#texticon)
+* [Pictures](#pictures) (`hoi4.image_picture`): [`achievement`](#achievement), [`airframe_blueprint`](#airframe_blueprint), [`decision_category_picture`](#decision_category_picture), [`equipment_archetype`](#equipment_archetype), [`loading_screen`](#loading_screen), [`news_event`](#news_event), [`operation_picture`](#operation_picture), [`report_event`](#report_event), [`ship_hull_topview`](#ship_hull_topview), [`ship_module_piece`](#ship_module_piece), [`tank_blueprint`](#tank_blueprint), [`technology`](#technology)
 * [Portraits](#portraits) (`hoi4.image_portrait`): [`ace_portrait`](#ace_portrait), [`advisor_card`](#advisor_card), [`commander_portrait`](#commander_portrait), [`leader_portrait`](#leader_portrait), [`operative_portrait`](#operative_portrait), [`scientist_portrait`](#scientist_portrait)
 * [Flags](#flags) (`hoi4.image_flag`): [`flag`](#flag)
 * [Units, logos and buildings](#units-logos-and-buildings) (`hoi4.image_unit`): [`agency_logo`](#agency_logo), [`building`](#building), [`counter_large`](#counter_large), [`counter_small`](#counter_small), [`division_emblem`](#division_emblem), [`faction_logo`](#faction_logo)
@@ -191,6 +191,34 @@ hoi4-imagegen call hoi4.image_icon '{"family": "doctrine", "feature_slug": "gall
 <details><summary>Vanilla evidence for the name</summary>
 
 common/doctrines/subdoctrines/land/combat_support_subdoctrines.txt:282 icon = GFX_doctrine_air_cavalry_medium
+
+</details>
+
+### equipment_module_icon
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on HOI4 1.20.1.0, all 331 module icons of `gfx/interface/equipmentdesigner/{tanks,planes}/modules` and `naval/modules/icons`: one military part (a gun, a turret, an engine, a radio set, an armour plate) as a cold steel-blue metal render that fills the canvas, median margins 7, 3, 0 and 0 px (left, top, right, bottom). An opaque pixel's colour is a fixed function of its luminance: blue minus red is about 44 through the middle tones (luminance 96 to 111 is RGB 83, 110, 128), and the luminance runs from 5 (5th percentile) through 94 (median) to 210 (95th percentile).
+
+**Tier numeral.** 94 of the 331 icons carry an orange Roman tier numeral. It uses the same serif glyphs as the technology numeral (13 px tall), in a warmer ramp from pale yellow (253, 241, 118) at the top to brown (171, 76, 32) at the bottom, with a dark shadow of alpha 203, 153 and 75 at 1, 2 and 3 px. Pass `overlay` `{"tier": 2}` to `hoi4.process` and the `module_numeral` step stamps it last, where vanilla puts it: left edge at x 37 and top at y 26 on a 56x42 icon, right edge at x 72 and top 26 on 76x42, right edge at x 66 and top 27 on 70x43. Module icons have no gem. Vanilla's other badges (an engine's fuel letter, a turret's small crew marks) are part of the drawing, so ask for them in the brief.
+
+| | |
+|---|---|
+| Group and tool | icon, `hoi4.image_icon` |
+| Canvas and frames | 56x42 (tank and plane modules, 139 files), 1 frame, DDS. Pass `canvas` `[76, 42]` for a ship module (135 files) or `[70, 43]` (57 files) |
+| Names the game looks up | the engine builds the name from the module key: `GFX_EMI_<module key>`, then `GFX_EMI_<module gfx>`. The asset name is the module key. The example installs `GFX_EMI_iron_pact_heavy_cannon` |
+| Script | name the equipment module iron_pact_heavy_cannon in common/units/equipment/modules |
+| Installed files (example) | `gfx/interface/equipmentdesigner/iron_pact/modules/module_iron_pact_heavy_cannon.dds`, registered in `interface/iron_pact_equipment_designer.gfx` with `legacy_lazy_load = no` like all 249 of vanilla's tank and plane module icons but one |
+| Processing | recipe `module_icon` v1: `defringe` when needed, `trim_to_subject`, `fit_subject` (margin 0, as vanilla's parts run to the right and bottom edges), then `steel_tint`: the part's luminance is stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel takes vanilla's steel colour for its luminance. With `overlay`, `module_numeral` follows. An imported finished icon at an accepted size is kept (`conform`) |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_icon '{"family": "equipment_module_icon", "feature_slug": "iron_pact", "asset": "iron_pact_heavy_cannon", "brief": "a long tank cannon with its mantlet and recoil cylinders, seen from the side", "approve": true, "idempotency_key": "iron_pact-equipment_module_icon-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/equipmentdesignermoduleicons.gfx:6 naming rule "GFX_EMI_" MODULE_KEY, and common/units/equipment/modules/00_tank_modules.txt:782 tank_anti_air_cannon -> interface/tank_modules_icons.gfx:5 GFX_EMI_tank_anti_air_cannon
 
 </details>
 
@@ -658,6 +686,32 @@ gfx/achievements: 292 achievement keys have <key>.dds, <key>_grey.dds and (291) 
 
 </details>
 
+### airframe_blueprint
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on HOI4 1.20.1.0, all 290 `GFX_TC_` airframe blueprints of `interface/plane_modules_blueprint_overlay.gfx`, every one 508x248: the line drawing of the whole plane seen from the side, facing right, behind the plane designer's module slots. Every visible pixel is pure white, and the alpha makes the lines pale (median 138). The lines are about 2.8 px wide. The plane is centred near (254, 123) in a box of 80 by 55 percent of the canvas, with summed alpha 4.5 percent of it. The plane windows have no slot highlights.
+
+| | |
+|---|---|
+| Group and tool | picture, `hoi4.image_picture` |
+| Canvas and frames | 508x248, 1 frame, DDS |
+| Names the game looks up | a `.gui` window names the sprite in full, so the name is free. The tool names it like vanilla, `GFX_TC_<airframe type>`. The asset name is the airframe type key. The example installs `GFX_TC_iron_pact_fighter_airframe` |
+| Script | a `.gui` window in `interface/equipmentdesigner` named `equipment_designer_<airframe type>`, 508x248, with an `iconType` named `equipment_image_overlay` whose `spriteType` is the sprite |
+| Installed files (example) | `gfx/interface/equipmentdesigner/iron_pact/airframes/blueprint_iron_pact_fighter_airframe.dds`, registered in `interface/iron_pact_equipment_designer.gfx` with `legacy_lazy_load = no` like all 290 vanilla airframes |
+| Processing | recipe `blueprint` v1: the subject is read from alpha or from a flat background, fitted into vanilla's box, reduced to its outline and inner edges and drawn as pure white lines whose alpha follows vanilla's, as sparse as vanilla's planes, centred. An imported finished drawing at 508x248 is kept (`conform`) |
+| Checks | `size`, `alpha`, `opaque_canvas`, `margin`, `fill`, `checker`, `style`, `dds`. There is no `fringe` check, because the lines are white |
+
+```sh
+hoi4-imagegen call hoi4.image_picture '{"family": "airframe_blueprint", "feature_slug": "iron_pact", "asset": "iron_pact_fighter_airframe", "brief": "a single-engine fighter with a closed canopy and a tail wheel, as a technical side view", "approve": true, "idempotency_key": "iron_pact-airframe_blueprint-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/equipmentdesigner/planes/plane_blueprints_generic.gui:6 equipment_designer_small_plane_airframe_0 and :12 spriteType = "GFX_TC_small_plane_airframe_0" -> interface/plane_modules_blueprint_overlay.gfx (508x248)
+
+</details>
+
 ### decision_category_picture
 
 *No current image of this family passes the vanilla-match check yet, so the 0.2.x example was removed. One follows as the runs go on.*
@@ -818,13 +872,97 @@ events/*.txt: 830 of 833 picture values are full GFX_ names (interface/eventpict
 
 </details>
 
+### ship_hull_topview
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form (low confidence).** Measured on HOI4 1.20.1.0, the 6 `GFX_SD_tv_` top views (destroyer, cruiser, battleship, super battleship, carrier, submarine), all 508x248: the hull seen from straight above, bow to the right, painted in muted naval greys and browns, with a bare deck. The turrets and other mounts are separate module pieces (see `ship_module_piece`). The opaque hull spans 79 to 96 percent of the width and 20 to 30 percent of the height. The middle of the five surface hulls lies on rows 118.5 to 122.5 (median 121). A pure black drop shadow lies under it, alpha about 135 on its plateau, reaching about 10 px below the hull and a few pixels to the right. Only six vanilla files exist, so the box and the shadow rest on few samples.
+
+| | |
+|---|---|
+| Group and tool | picture, `hoi4.image_picture` |
+| Canvas and frames | 508x248, 1 frame, DDS |
+| Names the game looks up | a `.gui` window names the sprite in full, so the name is free. The tool names it like vanilla, `GFX_SD_tv_<asset>`. The example installs `GFX_SD_tv_iron_pact_hull` |
+| Script | a `.gui` window in `interface/equipmentdesigner` named `equipment_designer_<hull archetype>`, 512x260, with an `iconType` named `equipment_image` whose `spriteType` is the sprite, and a `containerWindowType` named `module_slots` that places the module pieces |
+| Installed files (example) | `gfx/interface/equipmentdesigner/iron_pact/topviews/topview_iron_pact_hull.dds` |
+| Processing | recipe `hull_topview` v1: `defringe` when needed, `trim_to_subject`, `fit_in_box` (vanilla's box, 457x74), `centreline` (the hull's middle moved onto row 121, where the pieces lie), then `hull_shadow`: the hull's alpha moved 3 px right and 7 px down, blurred and laid under it in black at alpha 135. An imported finished top view at 508x248 is kept (`conform`) |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_picture '{"family": "ship_hull_topview", "feature_slug": "iron_pact", "asset": "iron_pact_hull", "brief": "a light cruiser seen from straight above, bow to the right, grey deck, two funnels and a bare deck where the mounts go", "approve": true, "idempotency_key": "iron_pact-ship_hull_topview-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/equipmentdesigner/ships/ship_hull_light.gui:7 equipment_designer_ship_hull_light with spriteType = "GFX_SD_tv_light" -> interface/equipmentdesignerview.gfx:97 (508x248)
+
+</details>
+
+### ship_module_piece
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on HOI4 1.20.1.0, the 86 module pieces (`GFX_SM_`) of `interface/equipmentdesignermodules.gfx` in the hull folders of `gfx/interface/equipmentdesigner/naval/topviews`: one mount (a gun turret, a torpedo tube, an anti-air mount) seen from above on a transparent picture 248 px tall and as wide as the mount, 12 to 137 px (21 px is the most common), about 2 px inside the sides. The `.gui` lays each piece over the hull top view at its own x position and y 0, and one piece serves several places (the light hull's light battery stands at x 170, 360 and 385). So a piece lines up with the hull through one row: the middle of the mount lies on the hull's centreline (per hull class, the pieces' median middle row is 120 to 123 and the hull's 118.5 to 122.5). Every piece has an `@highlight` twin of its size that the designer shows when the slot is pointed at: the mount's silhouette grown by 2 px (76 of 85 pairs) in cyan (66, 171, 177) at alpha 221.
+
+**How it lines up.** The tool puts the middle of every piece and of every `ship_hull_topview` hull on row 121, so a piece placed at y 0 sits on the hull's centreline within 1 px. A test checks this on a made hull and piece. The x position is the mod's choice in the `.gui`, as in vanilla. The hull is drawn with a bare deck, like vanilla's, and the mounts come from this family, not cut out of the hull.
+
+| | |
+|---|---|
+| Group and tool | picture, `hoi4.image_picture` |
+| Canvas and frames | no fixed canvas: pass `canvas` `[width, 248]`, the width of the mount (21 for a light battery). The height must be 248. 1 frame, DDS |
+| Names the game looks up | a `.gui` module window names the sprite in full, so the name is free. The tool names it like vanilla, `GFX_SM_<asset>` and `GFX_SM_<asset>@highlight`. The example installs `GFX_SM_iron_pact_hull_light_battery` |
+| Script | an `iconType` named `image` with `spriteType = "GFX_SM_iron_pact_hull_light_battery"` and `position = { x=<x> y=0 }` in a module window of the hull's `.gui`, and the `@highlight` sprite in the module's `@highlight` window at the same x |
+| Installed files (example) | `gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery.dds`<br>`gfx/interface/equipmentdesigner/iron_pact/pieces/iron_pact_hull_light_battery@highlight.dds` |
+| Processing | recipe `module_piece` v1: `defringe` when needed, `trim_to_subject`, `fit_in_box` (the width less 2 px on each side, at most 30 percent of the height), then `centreline` (the mount's middle onto row 121). The finishing derives the `@highlight` twin. An imported finished piece at the plan's canvas is kept (`conform`) |
+| Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_picture '{"family": "ship_module_piece", "feature_slug": "iron_pact", "asset": "iron_pact_hull_light_battery", "canvas": [21, 248], "brief": "a small twin gun turret seen from straight above, barrels to the right", "approve": true, "idempotency_key": "iron_pact-ship_module_piece-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/equipmentdesigner/ships/ship_hull_light.gui:41 spriteType = "GFX_SM_light_hull_light_battery" position = { x=360 y=0 } -> interface/equipmentdesignermodules.gfx GFX_SM_light_hull_light_battery (36x248) and GFX_SM_light_hull_light_battery@highlight
+
+</details>
+
+### tank_blueprint
+
+No gallery image yet: this family was added after the gallery was made, and its first example is still to come.
+
+**Vanilla form.** Measured on HOI4 1.20.1.0, all 81 `GFX_TC_` tank blueprints of `interface/tank_modules_blueprint_overlay.gfx`, every one 508x248: the line drawing of the whole vehicle seen from the side, facing right, behind the tank designer's module slots. Every visible pixel is pure white, and the alpha makes the lines pale (median 160). The lines are about 3.5 px wide and wheels, tracks and hatches are drawn densely. A tank stands on one ground line: its lowest line is row 210 in the median, and the drawing spans 68 by 60 percent of the canvas with summed alpha 8.0 percent of it.
+
+**Slot highlights.** Vanilla gives each chassis five highlights in the same file (404 `GFX_TM_<chassis>_<slot>` sprites, all with `legacy_lazy_load = no`), shown in the slot's `@highlight` window. Three are the chassis's own: the turret (`turret_type_slot`), the gun (`main_armament_slot`) and the running gear (`suspension_type_slot`) as flat blue-violet (149, 157, 240) silhouettes at alpha 128, drawn over the blueprint. The tool makes these three from the finished blueprint: the outline is closed and filled, then split where vanilla's are. The turret band ends at 38 percent of the solid height (vanilla 37 to 39), the running gear starts at 48 percent (46 to 50), and a thin column of the turret band ahead of the turret is the gun. They line up with the blueprint because they are made from it. On vanilla's own blueprints the split gives a median overlap with vanilla's highlights of 0.78 (turret), 0.60 (gun) and 0.83 (running gear). The armour and engine highlights are short white pointer lines that are nearly the same on every chassis (`generic_<chassis>_armor.dds` and `_engine.dds`, and the generic `GFX_TM_tank_armor` and `GFX_TM_tank_engine` used by 252 slot windows each). A new chassis names those vanilla sprites in its `armor_type_slot@highlight` and `engine_type_slot@highlight` windows.
+
+| | |
+|---|---|
+| Group and tool | picture, `hoi4.image_picture` |
+| Canvas and frames | 508x248, 1 frame, DDS |
+| Names the game looks up | a `.gui` window names the sprites in full, so the names are free. The tool names them like vanilla, `GFX_TC_<chassis>` and `GFX_TM_<chassis>_turret_type_slot`, `_main_armament_slot` and `_suspension_type_slot`. The asset name is the chassis key. The example installs `GFX_TC_iron_pact_tank_chassis` |
+| Script | a `.gui` window in `interface/equipmentdesigner` named `equipment_designer_<equipment type or archetype>`, 508x248, with an `iconType` named `equipment_image_overlay` whose `spriteType` is the blueprint, and a `containerWindowType` named `module_slots` whose `<slot>@highlight` windows show the slot sprites. The game picks the window by equipment type, then archetype, each with an optional `_<TAG>` first |
+| Installed files (example) | `gfx/interface/equipmentdesigner/iron_pact/blueprints/blueprint_iron_pact_tank_chassis.dds`, and `_turret`, `_gun` and `_suspension` beside it, registered in `interface/iron_pact_equipment_designer.gfx` with `legacy_lazy_load = no` like all of vanilla's |
+| Processing | recipe `blueprint` v1: the subject is read from alpha or from a flat background, fitted into vanilla's box, reduced to its outline and inner edges and drawn as pure white lines whose alpha follows vanilla's, as dense as vanilla's tanks, and moved so its lowest line is row 210. The finishing derives the three slot highlights. An imported finished drawing at 508x248 is kept (`conform`) |
+| Checks | `size`, `alpha`, `opaque_canvas`, `margin`, `fill`, `checker`, `style`, `dds`. There is no `fringe` check (the lines are white) and no `line_art` check, because vanilla's wheels and tracks are dense filled areas. The highlights are checked without `fill`, since each covers one part |
+
+**Tank designer pictures.** The 131x52 tank pictures of the tank designer (1,269 files in `gfx/interface/equipmentdesigner/tanks/designer`, registered in `interface/tank_profiles.gfx`) are side views like the technology pictures. The designer takes them from the `icons` pools of `gfx/interface/equipmentdesigner/graphic_db`, which list any sprite by name, vanilla's technology pictures too. Make one with the `technology` family and `canvas` `[131, 52]`, and list its sprite in a pool.
+
+```sh
+hoi4-imagegen call hoi4.image_picture '{"family": "tank_blueprint", "feature_slug": "iron_pact", "asset": "iron_pact_tank_chassis", "brief": "a heavy tank with a long main armament, a wide turret, seven road wheels and side skirts, as a technical side view", "approve": true, "idempotency_key": "iron_pact-tank_blueprint-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/equipmentdesigner/_documentation.info:7 window lookup order, and interface/equipmentdesigner/tanks/tank_chassis_light_tank.gui:3 equipment_designer_light_tank_chassis and :10 spriteType = "GFX_TC_light_tank_chassis" -> interface/tank_modules_blueprint_overlay.gfx:8 (508x248), and :64 spriteType = "GFX_TM_light_tank_chassis_turret_type_slot" in the turret_type_slot@highlight window
+
+</details>
+
 ### technology
 
 <img src="gallery/technology.webp" alt="Example technology asset made by hoi4-imagegen" width="292">
 
 **Tree box (since 0.3.5).** The install writes the picture sprite only. The technology also needs a box in a tree, or the game logs "Found no grid box for tech <key>" and never draws it: a `path` from an existing vanilla technology (with a mod copy of that technology file), or the mod's own gridbox in a copy of `interface/countrytechtreeview.gui` (vanilla names its gridboxes like `tech_support_tree`). The install output, the handoff note and the receipt carry this note.
 
-**Picture size (since 0.3.5).** The game picks the tree item from the technology, not from the picture. Pass `canvas` `[146, 54]` (default) for a technology that enables equipment or sub-units in the land and air folders (183x84 item), `[64, 64]` for any other technology (the small 72x72 item) and `[285, 56]` for naval, artillery and electronics equipment (204x72 item). The sizes are vanilla's most common for each kind, measured on 1.19.5.0 (see the reference). The install note names the item the art is sized for.
+**Picture size (since 0.3.5).** The game picks the tree item from the technology, not from the picture. Pass `canvas` `[146, 54]` (default) for a technology that enables equipment or sub-units in the land and air folders (183x84 item), `[64, 64]` for any other technology (the small 72x72 item) and `[285, 56]` for naval, artillery and electronics equipment (204x72 item). `[131, 52]` is the size of the tank designer's tank pictures (see `tank_blueprint`). The sizes are vanilla's most common for each kind, measured on 1.19.5.0 (see the reference). The install note names the item the art is sized for.
 
 | | |
 |---|---|
