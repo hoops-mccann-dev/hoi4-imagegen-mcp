@@ -112,6 +112,67 @@ pub fn final_files(profile: &Profile, canvas: [u32; 2], feature_slug: &str, asse
     Ok(files)
 }
 
+/// Fewest and most frames of a medal strip: the range of vanilla's `GFX_medal_icon_*` strips.
+pub const MEDAL_STRIP_FRAMES: std::ops::RangeInclusive<u32> = 2..=12;
+
+/// The two files of a medal frame strip: the large strip (56x84 frames, variant `None`) and the small strip
+/// (28x42 frames, variant `small`), in the medal family's folder under `<prefix><name>_strip_large` and
+/// `<prefix><name>_strip`.
+pub fn medal_strip_files(profile: &Profile, feature_slug: &str, name: &str, frames: u32) -> Result<Vec<FinalFile>> {
+    if profile.family != Family::Medal {
+        return Err(Error::Invalid(format!("frame strips are made for the medal family, not {}", profile.family)));
+    }
+    if !MEDAL_STRIP_FRAMES.contains(&frames) {
+        return Err(Error::Invalid(format!("a medal strip has {}-{} frames, not {frames}", MEDAL_STRIP_FRAMES.start(), MEDAL_STRIP_FRAMES.end())));
+    }
+    validate_snake("feature slug", feature_slug)?;
+    validate_asset_name(profile.family, name)?;
+    let prefix = resolved_prefix(profile, feature_slug, name)?;
+    let folder = expand(&profile.imagegen.folder, feature_slug, name, &prefix)?;
+    let folder = folder.trim_end_matches('/');
+    let ext = profile.imagegen.container.ext();
+    let large = profile.canvas;
+    let small = derived_companions(profile.family, large).first().map(|d| d.frame).unwrap_or([large[0] / 2, large[1] / 2]);
+    Ok(vec![
+        FinalFile {
+            rel: format!("{folder}/{prefix}{name}_strip_large.{ext}"),
+            variant: None,
+            canvas: [large[0] * frames, large[1]],
+            container: profile.imagegen.container,
+        },
+        FinalFile {
+            rel: format!("{folder}/{prefix}{name}_strip.{ext}"),
+            variant: Some("small".into()),
+            canvas: [small[0] * frames, small[1]],
+            container: profile.imagegen.container,
+        },
+    ])
+}
+
+/// The suggested `.gfx` file and the two sprites of a medal strip, `GFX_medal_icon_<name>_large` and
+/// `GFX_medal_icon_<name>`, each with `noOfFrames`. `files` is [`medal_strip_files`].
+pub fn medal_strip_sprites(
+    profile: &Profile,
+    feature_slug: &str,
+    name: &str,
+    files: &[FinalFile],
+    frames: u32,
+) -> Result<(String, Vec<SpriteEntry>)> {
+    let spec = profile.imagegen.sprite.as_ref().ok_or_else(|| Error::Config("the medal family has no sprite".into()))?;
+    let prefix = resolved_prefix(profile, feature_slug, name)?;
+    let gfx_file = expand(&spec.gfx_file, feature_slug, name, &prefix)?;
+    let large_name = main_sprite_name(profile, profile.canvas, feature_slug, name, None)?.unwrap_or_default();
+    let small = derived_companions(profile.family, profile.canvas)
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Invalid("the medal family has no small companion".into()))?;
+    let small_name = expand(small.sprite, feature_slug, name, &prefix)?;
+    let large_file = files.iter().find(|f| f.variant.is_none()).ok_or_else(|| Error::Invalid("the large strip file is missing".into()))?;
+    let small_file =
+        files.iter().find(|f| f.variant.as_deref() == Some("small")).ok_or_else(|| Error::Invalid("the small strip file is missing".into()))?;
+    Ok((gfx_file, vec![framed_sprite(&large_name, &large_file.rel, frames), framed_sprite(&small_name, &small_file.rel, frames)]))
+}
+
 /// Replace `{n}` (the division template symbol number) in a pattern.
 fn with_number(pattern: &str, number: Option<u32>) -> Result<String> {
     if !pattern.contains("{n}") {
@@ -655,5 +716,31 @@ mod tests {
             assert!(final_files(&prof, prof.canvas, "f", bad).is_err(), "{bad}");
         }
         assert!(final_files(&prof, prof.canvas, "Bad Slug", "a").is_err());
+    }
+}
+
+#[cfg(test)]
+mod medal_strip_tests {
+    use super::*;
+    use crate::profile::ProfileSet;
+
+    #[test]
+    fn a_medal_strip_has_two_files_and_two_framed_sprites() {
+        let set = ProfileSet::builtin();
+        let prof = set.get("medal").unwrap().clone();
+        let files = medal_strip_files(&prof, "iron_pact", "valour", 5).unwrap();
+        assert_eq!(files[0].rel, "gfx/interface/medals/iron_pact/medal_icon_valour_strip_large.dds");
+        assert_eq!(files[0].canvas, [280, 84]);
+        assert_eq!(files[1].rel, "gfx/interface/medals/iron_pact/medal_icon_valour_strip.dds");
+        assert_eq!(files[1].canvas, [140, 42]);
+        let (gfx, sprites) = medal_strip_sprites(&prof, "iron_pact", "valour", &files, 5).unwrap();
+        assert_eq!(gfx, "interface/iron_pact_medals.gfx");
+        let names: Vec<&str> = sprites.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["GFX_medal_icon_valour_large", "GFX_medal_icon_valour"]);
+        assert!(sprites.iter().all(|s| s.text.contains("noOfFrames = 5")));
+        assert!(sprites[1].text.contains("medal_icon_valour_strip.dds"));
+        assert!(medal_strip_files(&prof, "iron_pact", "valour", 13).is_err());
+        assert!(medal_strip_files(&prof, "iron_pact", "valour", 1).is_err());
+        assert!(medal_strip_files(set.get("focus").unwrap(), "iron_pact", "valour", 3).is_err());
     }
 }

@@ -336,6 +336,29 @@ pub struct InstalledRecord {
     /// What the mod's script writes so the game finds the art, with the names filled in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
+    /// Set when the install assembled a medal frame strip: the strip's name and the artifact of every frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripRecord>,
+}
+
+/// A medal frame strip an install assembled.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StripRecord {
+    /// Strip name: `GFX_medal_icon_<name>` is the sprite, `frame = k` picks a member.
+    pub name: String,
+    /// Members in frame order.
+    pub frames: Vec<StripFrameRecord>,
+}
+
+/// One frame of an installed strip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StripFrameRecord {
+    /// Frame number the unit medal script uses (`frame = k`), counted from 1.
+    pub frame: u32,
+    /// Processed artifact of this frame.
+    pub target: String,
+    /// Approval the frame was installed under.
+    pub approval_id: String,
 }
 
 /// A file that an approved replace overwrote.

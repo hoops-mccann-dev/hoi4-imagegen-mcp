@@ -42,9 +42,36 @@ pub fn split_strip(strip: &Rgba, frames: u32) -> Result<Vec<Rgba>> {
     strip.split_frames(frames)
 }
 
+/// Alpha above which a pixel counts as art when a strip frame is checked against its own edges.
+pub const EDGE_ALPHA: u8 = 4;
+
+/// True when any pixel of the frame's left or right outer column has alpha above [`EDGE_ALPHA`]: the art would
+/// spill into the neighbouring frame of a strip, or be cut at the strip's end.
+pub fn touches_side_edges(frame: &Rgba) -> bool {
+    if frame.width == 0 {
+        return false;
+    }
+    (0..frame.height).any(|y| frame.px(0, y)[3] > EDGE_ALPHA || frame.px(frame.width - 1, y)[3] > EDGE_ALPHA)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn side_edges_are_found() {
+        let mut f = Rgba::new(6, 4);
+        assert!(!touches_side_edges(&f));
+        f.set_px(2, 1, [9, 9, 9, 255]);
+        assert!(!touches_side_edges(&f));
+        f.set_px(5, 3, [9, 9, 9, 200]);
+        assert!(touches_side_edges(&f));
+        let mut g = Rgba::new(6, 4);
+        g.set_px(0, 0, [9, 9, 9, 3]);
+        assert!(!touches_side_edges(&g), "noise is not art");
+        g.set_px(0, 0, [9, 9, 9, 10]);
+        assert!(touches_side_edges(&g));
+    }
 
     fn solid(v: u8) -> Rgba {
         Rgba::filled(6, 4, [v, v, v, 255])

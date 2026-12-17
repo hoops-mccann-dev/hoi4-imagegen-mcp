@@ -233,7 +233,7 @@ impl ImageServer {
 
     #[tool(
         name = "hoi4.image_install",
-        description = "Write the final DDS (uncompressed A8R8G8B8, one mip) or TGA files and the sprite snippet. Refuses unless validation passed, the review approved this exact file under the given approval_id, and the file, its raw candidate and its plan are unchanged. Never overwrites a file it did not install. mode handoff writes the sprite into gfx_handoff.md; register inserts it into the .gfx file.",
+        description = "Write the final DDS (uncompressed A8R8G8B8, one mip) or TGA files and the sprite snippet. Refuses unless validation passed, the review approved this exact file under the given approval_id, and the file, its raw candidate and its plan are unchanged. Never overwrites a file it did not install. mode handoff writes the sprite into gfx_handoff.md; register inserts it into the .gfx file. Medal family only: strip {name, members} assembles a frame strip of 2 to 12 approved medals (target is frame 1, members follow in order) as medal_icon_<name>_strip.dds (28x42 frames) and medal_icon_<name>_strip_large.dds (56x84 frames) with the sprites GFX_medal_icon_<name> and GFX_medal_icon_<name>_large and noOfFrames set; every frame passes the same gate, and a medal whose art touches its frame edge is refused (GFX-STRIP-BLEED). The mod then writes icon = GFX_medal_icon_<name> and frame = k in common/unit_medals.",
         annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = false)
     )]
     async fn install(&self, Parameters(p): Parameters<InstallParams>) -> Result<CallToolResult, ErrorData> {

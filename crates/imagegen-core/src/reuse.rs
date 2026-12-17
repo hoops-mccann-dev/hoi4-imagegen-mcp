@@ -267,6 +267,7 @@ mod tests {
             approval_id: "apr".into(),
             division_template_number: None,
             script: None,
+            strip: None,
         };
         ledger.append(kind::INSTALLED, Some("f.a"), Some("f.a-v1-p1"), &rec).unwrap();
         let hits = find_cross_family_reuse(&fs, Family::Decision, &pixel_hash(&img)).unwrap();

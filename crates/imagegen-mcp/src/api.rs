@@ -498,6 +498,29 @@ pub struct InstallParams {
     pub on_exists: OnExists,
     /// Approval id returned by an approving `hoi4.image_review` of this exact file.
     pub approval_id: String,
+    /// Medal family only: assemble a frame strip. `target` and `approval_id` are frame 1 and `members` follow in order.
+    #[serde(default)]
+    pub strip: Option<StripParams>,
+}
+
+/// The frame strip of a medal install: `common/unit_medals` entries pick a frame of one sprite with `frame = N`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StripParams {
+    /// Strip name (lowercase snake_case). The sprites are `GFX_medal_icon_<name>` (28x42 frames) and `GFX_medal_icon_<name>_large` (56x84 frames).
+    pub name: String,
+    /// Frames 2 and up, in order. The whole strip has 2 to 12 frames, the range of vanilla's strips, so 1 to 11 members.
+    pub members: Vec<StripMember>,
+}
+
+/// One further frame of a medal strip. It passes the same gate as a single install.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StripMember {
+    /// Processed medal artifact of this frame.
+    pub target: String,
+    /// Approval id of an approving `hoi4.image_review` of this exact file.
+    pub approval_id: String,
 }
 
 /// `hoi4.image_ledger`
