@@ -1,7 +1,8 @@
-//! The `docs/samples/comfy/*.json` objects, each made by the real `hoi4-imagegen` binary against recorded answers from a
+//! The `docs/samples/comfy/*.json` objects, each made by the real `hoi4-imagegen` binary against synthetic answers from a
 //! loopback server. HOI4 Agentic Setup's tests copy these files, so they must match what the binary prints.
 //!
-//! The answers are SYNTHETIC, written from RunPod's and ComfyUI's documented shapes. RunPod calls reach the loopback
+//! The answers are SYNTHETIC, written from RunPod's and ComfyUI's documented shapes, not recorded from RunPod, and they are replaced by recorded real answers after the first real run.
+//! RunPod calls reach the loopback
 //! server through `HOI4_IMAGEGEN_RUNPOD_BASE_URL`, which accepts only a loopback address. Nothing leaves the machine.
 //!
 //! The port of the loopback server and the measured seconds change from run to run, so they are written as 8188 and

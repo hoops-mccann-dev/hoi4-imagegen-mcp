@@ -1,13 +1,14 @@
 //! RunPod serverless client for the remote ComfyUI route.
 //!
-//! Built from RunPod's public documentation and recorded answers only. It has **not** been run against a real RunPod
-//! account, and every public text says so.
+//! Built from RunPod's public documentation only. The answers in its tests are synthetic, written from the documented
+//! shapes, and are replaced by recorded real answers after the first real run. It has **not** been run against a real
+//! RunPod account, and every public text says so.
 //!
 //! Two hosts are used, both https only and nothing else:
 //!
 //! * `api.runpod.ai` runs jobs on one serverless endpoint: `POST /v2/{endpoint}/run`, `GET /v2/{endpoint}/status/{job}`,
 //!   `POST /v2/{endpoint}/cancel/{job}` and `GET /v2/{endpoint}/health`. The documentation sends the key as
-//!   `authorization: <key>`.
+//!   `Authorization: Bearer <key>`.
 //! * `api.runpod.io` manages endpoints (`GET` and `POST /v2/serverless`, `PATCH /v2/serverless/{id}`) and reads the GPU
 //!   catalogue (`GET /v2/catalog/gpus`). The documentation sends the key as `Authorization: Bearer <key>`.
 //!
@@ -175,7 +176,7 @@ impl RunPodClient {
     }
 
     fn job_call(&self, mut req: HttpRequest) -> Result<HttpResponse, ProviderError> {
-        req.headers.push(("authorization".into(), self.key.expose().to_string()));
+        req.headers.push(("Authorization".into(), format!("Bearer {}", self.key.expose())));
         send(&*self.transport, &self.policy, &req).map_err(|e| self.transport_code(e))
     }
 
@@ -408,7 +409,8 @@ mod tests {
     use crate::transport::FixtureTransport;
     use std::sync::Arc;
 
-    // SYNTHETIC answers written from RunPod's documented shapes, not recorded from RunPod.
+    // SYNTHETIC answers written from RunPod's documented shapes, not recorded from RunPod. They are replaced by recorded
+    // real answers after the first real run.
 
     const KEY: &str = "rp-synthetic-key-0123456789";
 
@@ -435,7 +437,7 @@ mod tests {
         c.gpu_catalog().unwrap();
         let reqs = f.requests();
         assert_eq!(reqs[0].url, "https://api.runpod.ai/v2/ep1/health");
-        assert!(reqs[0].headers.iter().any(|(k, v)| k == "authorization" && v == KEY));
+        assert!(reqs[0].headers.iter().any(|(k, v)| k == "Authorization" && v == &format!("Bearer {KEY}")));
         assert_eq!(reqs[1].url, "https://api.runpod.io/v2/catalog/gpus");
         assert!(reqs[1].headers.iter().any(|(k, v)| k == "Authorization" && v == &format!("Bearer {KEY}")));
         // the policy refuses any other host before a byte leaves
