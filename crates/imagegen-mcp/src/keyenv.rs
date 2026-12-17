@@ -38,6 +38,7 @@ pub fn setup_field(var: &str) -> Option<&'static str> {
         "GEMINI_API_KEY" | "GOOGLE_API_KEY" => Some("gemini_api_key"),
         "FAL_KEY" => Some("fal_key"),
         "COMFYUI_API_KEY" => Some("comfyui_api_key"),
+        "RUNPOD_API_KEY" => Some("runpod_api_key"),
         "REPLICATE_API_TOKEN" => Some("replicate_api_token"),
         "BFL_API_KEY" => Some("bfl_api_key"),
         "STABILITY_API_KEY" => Some("stability_api_key"),
@@ -101,6 +102,7 @@ mod tests {
         assert_eq!(setup_field("GOOGLE_API_KEY"), Some("gemini_api_key"));
         assert_eq!(setup_field("FAL_KEY"), Some("fal_key"));
         assert_eq!(setup_field("COMFYUI_API_KEY"), Some("comfyui_api_key"));
+        assert_eq!(setup_field("RUNPOD_API_KEY"), Some("runpod_api_key"));
         assert_eq!(setup_field("REPLICATE_API_TOKEN"), Some("replicate_api_token"));
         assert_eq!(setup_field("AWS_SECRET_ACCESS_KEY"), None, "Bedrock is deferred");
         assert_eq!(setup_field("HF_TOKEN"), Some("hf_token"));

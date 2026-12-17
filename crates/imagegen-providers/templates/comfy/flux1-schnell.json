@@ -1,0 +1,32 @@
+{
+  "name": "flux1-schnell",
+  "version": 1,
+  "description": "FLUX.1 schnell in four steps, text to image. Runs locally or on RunPod with the worker-comfyui flux1-schnell image. The weights are Apache 2.0. FLUX ignores the negative prompt at CFG 1, so the template has no negative slot.",
+  "runpod_image": "flux1-schnell",
+  "min_vram_gb": 24,
+  "models": [
+    {"loader": "UNETLoader", "input": "unet_name", "folder": "unet", "file": "flux1-schnell.safetensors"},
+    {"loader": "DualCLIPLoader", "input": "clip_name1", "folder": "clip", "file": "t5xxl_fp8_e4m3fn.safetensors"},
+    {"loader": "DualCLIPLoader", "input": "clip_name2", "folder": "clip", "file": "clip_l.safetensors"},
+    {"loader": "VAELoader", "input": "vae_name", "folder": "vae", "file": "ae.safetensors"}
+  ],
+  "required_nodes": ["UNETLoader", "DualCLIPLoader", "VAELoader", "CLIPTextEncode", "EmptySD3LatentImage", "KSampler", "VAEDecode", "SaveImage"],
+  "slots": {
+    "prompt": {"node": "6", "input": "text"},
+    "width": {"node": "5", "input": "width"},
+    "height": {"node": "5", "input": "height"},
+    "seed": {"node": "3", "input": "seed"}
+  },
+  "output_node": "9",
+  "graph": {
+    "10": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux1-schnell.safetensors", "weight_dtype": "fp8_e4m3fn"}},
+    "11": {"class_type": "DualCLIPLoader", "inputs": {"clip_name1": "t5xxl_fp8_e4m3fn.safetensors", "clip_name2": "clip_l.safetensors", "type": "flux"}},
+    "12": {"class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}},
+    "5": {"class_type": "EmptySD3LatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
+    "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["11", 0]}},
+    "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["11", 0]}},
+    "3": {"class_type": "KSampler", "inputs": {"seed": 0, "steps": 4, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0, "model": ["10", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}},
+    "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["12", 0]}},
+    "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "hoi4", "images": ["8", 0]}}
+  }
+}

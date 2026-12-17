@@ -42,7 +42,8 @@ impl Engine {
             providers.push(json!({
                 "id": id,
                 "configured": p.is_configured(),
-                "key_env": key_env_names(&id, &cfg),
+                // the ComfyUI route names its own key: COMFYUI_API_KEY for a local server, RUNPOD_API_KEY for RunPod
+                "key_env": if id == "comfyui" { desc.env_vars.clone() } else { key_env_names(&id, &cfg) },
                 "default_model": p.default_model(false),
                 "default_edit_model": p.default_model(true),
                 "models": desc.models.iter().map(|m| json!({"id": m.id, "status": m.status, "recommended": m.recommended, "alpha": m.alpha, "max_refs": m.max_refs})).collect::<Vec<_>>(),

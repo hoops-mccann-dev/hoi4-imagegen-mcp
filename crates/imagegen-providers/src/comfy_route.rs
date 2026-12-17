@@ -1,0 +1,342 @@
+//! Where ComfyUI runs for this user: a local server or RunPod serverless (the "route").
+//!
+//! The route is a per-user setting, kept outside every mod in `<data dir>/hoi4-imagegen/comfy/route.json` (the data
+//! dir is `%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or `~/.local/share`
+//! elsewhere, and `HOI4_IMAGEGEN_COMFY_DIR` names another folder). `hoi4-imagegen comfy use` writes it, and the MCP
+//! server reads it when the project names no ComfyUI endpoint of its own. The file holds no key: the RunPod key comes
+//! from `RUNPOD_API_KEY` or HOI4 Agentic Setup's credential store.
+//!
+//! Beside it, `runpod-jobs.jsonl` records every RunPod job this tool starts and ends, one line per event, so
+//! `hoi4-imagegen comfy stop` can cancel every job still open.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use imagegen_core::config::EnvSource;
+use imagegen_core::hashing::rfc3339_utc;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::comfyui::ComfyTemplate;
+use crate::types::{ErrorKind, ProviderError};
+
+/// Variable that names the route folder.
+pub const DIR_ENV: &str = "HOI4_IMAGEGEN_COMFY_DIR";
+/// The address of a local ComfyUI server when none is given.
+pub const DEFAULT_LOCAL_ENDPOINT: &str = "http://127.0.0.1:8188";
+/// The bundled template used when none is chosen.
+pub const DEFAULT_TEMPLATE: &str = "sdxl";
+/// The key variable of the remote route.
+pub const RUNPOD_KEY_ENV: &str = "RUNPOD_API_KEY";
+
+/// The bundled templates, one per model a worker-comfyui image carries.
+pub const BUNDLED: &[(&str, &str)] = &[
+    ("sdxl", include_str!("../templates/comfy/sdxl.json")),
+    ("sd3", include_str!("../templates/comfy/sd3.json")),
+    ("flux1-schnell", include_str!("../templates/comfy/flux1-schnell.json")),
+    ("flux1-dev", include_str!("../templates/comfy/flux1-dev.json")),
+];
+
+/// A bundled template by name.
+pub fn bundled(name: &str) -> Option<ComfyTemplate> {
+    BUNDLED.iter().find(|(n, _)| *n == name).map(|(_, text)| ComfyTemplate::from_json(text).expect("bundled template is valid"))
+}
+
+/// The names of the bundled templates.
+pub fn bundled_names() -> Vec<&'static str> {
+    BUNDLED.iter().map(|(n, _)| *n).collect()
+}
+
+/// The local part of the route.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LocalRoute {
+    /// The server's address.
+    pub endpoint: Option<String>,
+}
+
+/// The remote part of the route. Written by `comfy setup`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RemoteRoute {
+    /// RunPod endpoint id.
+    pub endpoint_id: Option<String>,
+    /// The worker image of that endpoint.
+    pub image: Option<String>,
+    /// GPU pools the endpoint may use.
+    pub pools: Vec<String>,
+    /// RunPod's catalogue price per GPU hour of the dearest chosen pool, when setup read it.
+    pub price_per_hour_usd: Option<f64>,
+    /// When setup read that price.
+    pub price_checked_at: Option<String>,
+    /// `creating`, `ready` or `error`, as setup left it.
+    pub state: Option<String>,
+    /// The last setup error, redacted.
+    pub last_error: Option<String>,
+}
+
+/// The route file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RouteFile {
+    /// Shape version.
+    pub schema: u32,
+    /// `local` or `remote`; `None` when the user has not chosen.
+    pub route: Option<String>,
+    /// Bundled template name (`sdxl`...). The project's `providers.comfyui.workflow` wins when set.
+    pub template: Option<String>,
+    /// Local server.
+    pub local: LocalRoute,
+    /// RunPod.
+    pub remote: RemoteRoute,
+}
+
+impl RouteFile {
+    /// The template name in force.
+    pub fn template_name(&self) -> &str {
+        self.template.as_deref().unwrap_or(DEFAULT_TEMPLATE)
+    }
+
+    /// The local address in force.
+    pub fn local_endpoint(&self) -> &str {
+        self.local.endpoint.as_deref().unwrap_or(DEFAULT_LOCAL_ENDPOINT)
+    }
+}
+
+/// The route folder for this user, or `None` when the environment names no home.
+pub fn route_dir(env: &dyn EnvSource) -> Option<PathBuf> {
+    if let Some(d) = env.get(DIR_ENV) {
+        return Some(PathBuf::from(d));
+    }
+    let base = if cfg!(windows) {
+        env.get("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        env.get("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        env.get("XDG_DATA_HOME").map(PathBuf::from).or_else(|| env.get("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    };
+    base.map(|b| b.join("hoi4-imagegen").join("comfy"))
+}
+
+/// Read the route file in `dir`. A missing file is the empty default. A broken file is an error.
+pub fn load(dir: &Path) -> Result<RouteFile, String> {
+    let path = dir.join("route.json");
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+            format!("the ComfyUI route file is not valid ({e}). Run `hoi4-imagegen comfy use local` or `comfy use remote` to write it again")
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(RouteFile::default()),
+        Err(e) => Err(format!("cannot read the ComfyUI route file: {e}")),
+    }
+}
+
+/// Write the route file in `dir`, through a temporary file so a reader never sees half of it.
+pub fn save(dir: &Path, file: &RouteFile) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create the ComfyUI route folder: {e}"))?;
+    let mut f = file.clone();
+    f.schema = 1;
+    let text = serde_json::to_vec_pretty(&f).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("route.json.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, &text).map_err(|e| format!("cannot write the ComfyUI route file: {e}"))?;
+    std::fs::rename(&tmp, dir.join("route.json")).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot write the ComfyUI route file: {e}")
+    })
+}
+
+fn now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    rfc3339_utc(secs)
+}
+
+/// The local record of RunPod jobs this tool started.
+#[derive(Debug, Clone)]
+pub struct JobLog {
+    path: PathBuf,
+}
+
+/// A job that was started and has not ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenJob {
+    /// RunPod endpoint id.
+    pub endpoint: String,
+    /// Job id.
+    pub id: String,
+    /// When it started.
+    pub started_at: String,
+}
+
+impl JobLog {
+    /// The log in a route folder.
+    pub fn in_dir(dir: &Path) -> Self {
+        JobLog { path: dir.join("runpod-jobs.jsonl") }
+    }
+
+    fn append(&self, v: &Value) {
+        // best effort: a log that cannot be written must not stop a job, and `stop` also reads the endpoint's queue
+        if let Some(parent) = self.path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&self.path) {
+            let mut line = v.to_string();
+            line.push('\n');
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
+
+    /// A job started.
+    pub fn started(&self, endpoint: &str, id: &str) {
+        self.append(&json!({"event": "start", "endpoint": endpoint, "id": id, "at": now()}));
+    }
+
+    /// A job ended (finished, failed, cancelled or gone).
+    pub fn ended(&self, id: &str, outcome: &str) {
+        self.append(&json!({"event": "end", "id": id, "outcome": outcome, "at": now()}));
+    }
+
+    /// Jobs started and not ended, oldest first.
+    pub fn open(&self) -> Vec<OpenJob> {
+        let text = std::fs::read_to_string(&self.path).unwrap_or_default();
+        let mut open: Vec<OpenJob> = Vec::new();
+        for line in text.lines() {
+            let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+            let id = v["id"].as_str().unwrap_or_default().to_string();
+            match v["event"].as_str() {
+                Some("start") => open.push(OpenJob {
+                    endpoint: v["endpoint"].as_str().unwrap_or_default().to_string(),
+                    id,
+                    started_at: v["at"].as_str().unwrap_or_default().to_string(),
+                }),
+                Some("end") => open.retain(|j| j.id != id),
+                _ => {}
+            }
+        }
+        open
+    }
+}
+
+/// The next step for a stable error code, in one sentence a user can follow.
+pub fn next_step(code: &str) -> &'static str {
+    match code {
+        "no_route" => "Choose where ComfyUI runs: `hoi4-imagegen comfy use local` or `hoi4-imagegen comfy use remote`.",
+        "missing_key" => "Paste your RunPod API key in HOI4 Agentic Setup (it is kept as runpod_api_key) or set RUNPOD_API_KEY, then test again.",
+        "no_endpoint" => "Run `hoi4-imagegen comfy setup` to create the RunPod endpoint, then test again.",
+        "local_unreachable" => "Start ComfyUI on this computer, or set its address with `hoi4-imagegen comfy use local --endpoint <url>`.",
+        "missing_models" => "Install the listed model files in ComfyUI's models folder, or choose a template whose models you have.",
+        "missing_nodes" => "Install the listed custom nodes in ComfyUI, or choose another template.",
+        "auth_failed" => "Check the RunPod API key in HOI4 Agentic Setup or RUNPOD_API_KEY. It needs read and write access to serverless endpoints and read access to the catalogue.",
+        "rate_limited" => "Wait the time RunPod named, then try again.",
+        "runpod_unavailable" => "RunPod had a server error. Try again in a few minutes. Check status.runpod.io if it goes on.",
+        "runpod_unreachable" => "Check the internet connection, then try again.",
+        "runpod_rejected" => "RunPod refused the request. Read the message, fix the setting it names, and run `hoi4-imagegen comfy setup` again.",
+        "queue_timeout" => "No RunPod worker took the job in time, and it was cancelled so nothing is billed for it. Try again later, or run `hoi4-imagegen comfy setup` to widen the GPU pools.",
+        "run_timeout" => "The job ran longer than this tool waits, and it was cancelled. Use a smaller picture or a faster template.",
+        "job_failed" => "The workflow failed on the RunPod worker. Read the message. A missing model or node means the template does not fit the endpoint's image.",
+        "job_timed_out" => "RunPod stopped the job at the endpoint's execution timeout. Use a smaller picture or a faster template.",
+        "job_expired" => "RunPod no longer knows the job. Start it again.",
+        "cancelled" => "The job was cancelled. Nothing more runs for it.",
+        "endpoint_image_mismatch" => "The endpoint runs another model image than the template needs. Run `hoi4-imagegen comfy setup` to make an endpoint for this template.",
+        "input_too_large" => "Use fewer or smaller reference images.",
+        "workflow_rejected" => "ComfyUI refused the workflow. Read the message and fix the template.",
+        "bad_output" => "The answer could not be read. Try again, and report it if it repeats.",
+        _ => "Read the message and try again.",
+    }
+}
+
+/// The stable code of an error from the ComfyUI routes: the code the adapter set, else one derived from its class.
+pub fn error_code(e: &ProviderError, remote: bool) -> &'static str {
+    if let Some(c) = e.code {
+        return c;
+    }
+    match e.kind {
+        ErrorKind::Transport if !remote => "local_unreachable",
+        ErrorKind::Transport => "runpod_unreachable",
+        ErrorKind::Auth => "auth_failed",
+        ErrorKind::RateLimited => "rate_limited",
+        ErrorKind::Cancelled => "cancelled",
+        ErrorKind::BadRequest => "workflow_rejected",
+        ErrorKind::MalformedResponse | ErrorKind::BadImage => "bad_output",
+        ErrorKind::ServerError if remote => "runpod_unavailable",
+        ErrorKind::ServerError => "job_failed",
+        _ => "error",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use imagegen_core::config::MapEnv;
+
+    #[test]
+    fn bundled_templates_parse_and_name_their_image() {
+        for name in bundled_names() {
+            let t = bundled(name).unwrap();
+            assert_eq!(t.name, name);
+            let variant = t.runpod_image.clone().unwrap();
+            let carried = crate::runpod::image_models(&variant).unwrap();
+            for m in &t.models {
+                assert!(carried.contains(&(m.folder.as_str(), m.file.as_str())), "{name}: {} is not in the {variant} image", m.file);
+                assert!(t.required_nodes.contains(&m.loader), "{name}: loader {} is checked", m.loader);
+            }
+            assert!(!t.models.is_empty() && t.min_vram_gb.is_some());
+        }
+        assert!(bundled("nope").is_none());
+    }
+
+    #[test]
+    fn the_route_file_round_trips_and_a_missing_one_is_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(load(dir.path()).unwrap(), RouteFile::default());
+        let f = RouteFile {
+            route: Some("remote".into()),
+            remote: RemoteRoute { endpoint_id: Some("ep1".into()), ..Default::default() },
+            ..Default::default()
+        };
+        save(dir.path(), &f).unwrap();
+        let back = load(dir.path()).unwrap();
+        assert_eq!(back.schema, 1);
+        assert_eq!(back.remote.endpoint_id.as_deref(), Some("ep1"));
+        assert_eq!(back.local_endpoint(), DEFAULT_LOCAL_ENDPOINT);
+        assert_eq!(back.template_name(), DEFAULT_TEMPLATE);
+        std::fs::write(dir.path().join("route.json"), "{broken").unwrap();
+        assert!(load(dir.path()).unwrap_err().contains("comfy use"));
+    }
+
+    #[test]
+    fn the_route_folder_follows_the_environment() {
+        let env = MapEnv::from_pairs(&[(DIR_ENV, "/x/comfy")]);
+        assert_eq!(route_dir(&env).unwrap(), PathBuf::from("/x/comfy"));
+        let env = MapEnv::from_pairs(&[("APPDATA", "/a"), ("HOME", "/h"), ("XDG_DATA_HOME", "/d")]);
+        assert!(route_dir(&env).unwrap().ends_with("hoi4-imagegen/comfy"));
+        assert!(route_dir(&MapEnv::from_pairs(&[])).is_none());
+    }
+
+    #[test]
+    fn the_job_log_keeps_only_open_jobs() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = JobLog::in_dir(dir.path());
+        assert!(log.open().is_empty());
+        log.started("ep1", "a");
+        log.started("ep1", "b");
+        log.started("ep2", "c");
+        log.ended("b", "completed");
+        let open: Vec<String> = log.open().into_iter().map(|j| j.id).collect();
+        assert_eq!(open, vec!["a", "c"]);
+        log.ended("a", "cancelled");
+        log.ended("c", "failed");
+        assert!(log.open().is_empty());
+    }
+
+    #[test]
+    fn every_code_has_a_next_step() {
+        for code in
+            ["no_route", "missing_key", "no_endpoint", "local_unreachable", "auth_failed", "rate_limited", "queue_timeout", "job_failed", "cancelled"]
+        {
+            assert_ne!(next_step(code), next_step("something-else"), "{code}");
+        }
+        let e = ProviderError::new(ErrorKind::Transport, imagegen_core::error::RetryClass::SafeSameInputs, "x");
+        assert_eq!(error_code(&e, false), "local_unreachable");
+        assert_eq!(error_code(&e, true), "runpod_unreachable");
+        assert_eq!(error_code(&e.with_code("queue_timeout"), true), "queue_timeout");
+    }
+}
