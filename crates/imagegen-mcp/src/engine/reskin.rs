@@ -120,8 +120,12 @@ impl Engine {
             row["plan_id"] = json!(plan.plan_id);
             row["estimate_usd"] = json!(plan.estimate.usd);
             if generate {
-                let g =
-                    GenerateParams { plan_id: plan.plan_id.clone(), idempotency_key: format!("{key}-{}", piece.id), approve_cost: p.approve_cost, batch: p.batch.clone() };
+                let g = GenerateParams {
+                    plan_id: plan.plan_id.clone(),
+                    idempotency_key: format!("{key}-{}", piece.id),
+                    approve_cost: p.approve_cost,
+                    batch: p.batch.clone(),
+                };
                 match self.generate(g) {
                     Ok(v) => {
                         made += 1;

@@ -97,7 +97,7 @@ pub fn status(env: &dyn EnvSource, config: &Config, now: i64) -> Value {
 /// End an active rate-limit hold and its climb back, then return the status. A plan-limit hold is left as it is, and
 /// nothing to end is not an error.
 pub fn end_fallback(env: &dyn EnvSource, config: &Config, now: i64) -> Result<Value, String> {
-    if let Some(store) = CredentialStore::for_environment(env).ok() {
+    if let Ok(store) = CredentialStore::for_environment(env) {
         let route = Route::new(store.state_dir());
         if plan_hold(&route.state(), now).is_none() {
             route.end_rate_limit()?;
