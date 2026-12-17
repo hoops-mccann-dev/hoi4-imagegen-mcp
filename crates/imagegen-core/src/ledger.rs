@@ -803,7 +803,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(400));
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
             drop(marker);
-            fs::remove_file(path).unwrap();
+            // on Windows the waiting append may hold the marker open for a moment while it checks it (sharing
+            // violation, os error 32), so the old writer retries the removal as a real older server would
+            let mut tries = 0;
+            while let Err(e) = fs::remove_file(&path) {
+                tries += 1;
+                assert!(tries < 200, "the marker could not be removed: {e}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
         });
         let e = l.append("generated", Some("f.a"), None, json!({"n": 1})).unwrap();
         assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the append waited for the older server to finish");

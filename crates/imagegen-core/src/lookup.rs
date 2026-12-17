@@ -125,14 +125,14 @@ pub fn lookup_of(family: Family) -> Lookup {
 /// How many vanilla sprites of each family's name pattern carry `legacy_lazy_load = no`, as (family, with the line,
 /// all). Measured on HOI4 1.19.5.0 with all DLC (`interface/**/*.gfx` and `dlc/*/interface/**/*.gfx`, 25,769
 /// sprites of which 4,840 have the line, counting every `*SpriteType` block by its `name`). The install writes the
-/// line wherever vanilla uses it for most of a family's sprites: only the text icon (201 of 201) and the focus
-/// `_shine` companion (2,930 of 2,930, written by [`crate::recipes::focus_shine`]), and on HOI4 1.20.1.0 the designer
+/// line wherever vanilla uses it for most of a family's sprites: only the text icon (201 of 201) (the focus
+/// `_shine` companion had it 2,930 of 2,930 on 1.19.5.0 and 0 of 3,230 on 1.20.3.0), and on HOI4 1.20.1.0 the designer
 /// blueprints (`GFX_TC_`, 81 of 81 tanks and 290 of 290 planes), the tank slot highlights (`GFX_TM_`, 404 of 404)
 /// and the module icon (`GFX_EMI_`, 249 of 250). Every other family is below 1%
 /// (focus 46 of 3,070, national spirit and idea 2 of 3,742, trait 20 of 231, technology 6 of 2,892) or has none.
 pub const VANILLA_LEGACY_LAZY_LOAD: &[(&str, u32, u32)] = &[
     ("focus", 46, 3070),
-    ("focus_shine", 2930, 2930),
+    ("focus_shine (1.20.3.0)", 0, 3230),
     ("idea_spirit, idea_concern, advisor_card, officer_corps_spirit (GFX_idea_)", 2, 3742),
     ("decision", 1, 381),
     ("decision_category_icon", 0, 112),
@@ -471,12 +471,11 @@ mod tests {
                 }
             }
         }
-        // the measurement behind it: the line is vanilla's practice (at least half) for the text icon and the shine only
+        // the measurement behind it: the line is vanilla's practice (at least half) for the text icon and the designer pieces
         let majority: Vec<&str> = VANILLA_LEGACY_LAZY_LOAD.iter().filter(|(_, with, all)| with * 2 > *all).map(|(n, _, _)| *n).collect();
         assert_eq!(
             majority,
             vec![
-                "focus_shine",
                 "counter_small text icon",
                 "equipment_module_icon (GFX_EMI_, 1.20.1.0)",
                 "tank_blueprint (1.20.1.0)",
