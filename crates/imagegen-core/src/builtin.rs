@@ -621,7 +621,7 @@ const TEXTICON_RULES: &[&str] = &[
 ];
 /// Equipment archetypes. Measured on the 22 vanilla `gfx/interface/archetypes` files (HOI4 1.20.1.0): 21 sizes, the most common 47x32 (2 files).
 const EQUIPMENT_ARCHETYPE_RULES: &[&str] = &[
-    "The Hearts of Iron IV equipment archetype form: ONE piece of equipment (a tank, a gun, an aircraft, a ship, a truck, a rifle) as a flat silhouette seen exactly from the side, painted in one copper-brown tone with soft light from above, a faint lighter edge along the top and a soft dark shadow. The shape alone tells what it is.",
+    "The Hearts of Iron IV equipment archetype form: ONE piece of equipment (a tank, an artillery piece, an aircraft, a ship, a truck, an infantry rifle) as a flat silhouette seen exactly from the side, painted in one copper-brown tone with soft light from above, a faint lighter edge along the top and a soft dark shadow. The shape alone tells what it is.",
     "Long and low, filling most of the {w}x{h} canvas with no perspective and no ground, no crew and no scene.",
     "Real transparent background.",
     "Leave a small empty margin around it.",
