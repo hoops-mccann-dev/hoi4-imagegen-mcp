@@ -19,6 +19,7 @@ pub mod ideogram;
 pub mod leonardo;
 pub mod openai;
 pub mod openai_compat;
+pub mod pod;
 pub mod recraft;
 pub mod registry;
 pub mod replicate;

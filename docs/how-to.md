@@ -331,6 +331,17 @@ ComfyUI runs the same workflow templates on RunPod serverless or on a ComfyUI se
 8. `hoi4-imagegen comfy stop` cancels every RunPod job this tool started that has not ended, and shows the workers still up.
 9. `hoi4-imagegen comfy remove` deletes what this tool made on RunPod. See "Taking it all away".
 
+### Portraits for a whole list
+
+`comfy batch` makes the portraits of a list on one Pod, which is faster and cheaper for many pictures than one serverless job each. It has not run on a real Pod yet.
+
+1. Write the list (see the reference, "comfy batch") or start from `hoi4-imagegen comfy batch check --example --json`.
+2. `hoi4-imagegen comfy batch check portraits.json` reads every item and prices the run. It spends nothing.
+3. `hoi4-imagegen comfy batch run portraits.json --max-usd 1.00 --max-minutes 60` runs it. The Pod bills by the second until it is terminated, and the tool terminates it at the end. `hoi4-imagegen comfy progress` shows the stage and the dollars so far, and `hoi4-imagegen comfy cancel` ends the Pod early.
+4. A small test first: `hoi4-imagegen comfy batch run --example` makes the workflow's example picture in a temporary folder and costs a few cents.
+
+FLUX.2 Klein is under the FLUX Non-Commercial License. Check that it fits your use before you publish a mod with its pictures.
+
 ### Your RunPod account may be shared
 
 Other programs may own endpoints and pods on the same RunPod account. This tool acts only on ids it made itself.

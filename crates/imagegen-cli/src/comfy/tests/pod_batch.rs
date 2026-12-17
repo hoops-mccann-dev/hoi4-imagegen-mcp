@@ -1,0 +1,560 @@
+//! `comfy batch` against SYNTHETIC answers written from RunPod's and ComfyUI's documented shapes, not recorded from RunPod. No
+//! test here makes a RunPod call: the fixture transport refuses every route it was not given, and the samples in
+//! `docs/samples/comfy/batch-*.json` are made by these tests.
+
+use super::*;
+use batch::{BatchCommand, CheckArgs, RunArgs};
+use imagegen_core::dds;
+use imagegen_providers::pod;
+
+const POD: &str = "pod1";
+const PROMPT_ID: &str = "pr-1";
+
+fn t2i_workflow() -> Value {
+    json!({
+        "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-9b.safetensors", "weight_dtype": "default"}},
+        "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "x"}},
+        "11": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 4}},
+        "13": {"class_type": "Hoi4OutputFilename", "inputs": {"source_filename": "text_to_image.png", "suffix": ""}},
+    })
+}
+
+fn source_workflow() -> Value {
+    json!({
+        "2": {"class_type": "Hoi4LoadImage", "inputs": {"image": "source_portrait.jpg"}},
+        "11": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-9b.safetensors", "weight_dtype": "default"}},
+        "37": {"class_type": "CLIPTextEncode", "inputs": {"text": "make this portrait hoi4_portrait style"}},
+        "43": {"class_type": "KSampler", "inputs": {"seed": 757254001619850u64, "steps": 4}},
+    })
+}
+
+fn workflows(mode: &str) -> Result<Value, Value> {
+    Ok(if mode == "source" { source_workflow() } else { t2i_workflow() })
+}
+
+fn master() -> Vec<u8> {
+    encode_png(&Rgba::filled(1024, 1365, [120, 110, 100, 255])).unwrap()
+}
+
+fn game_dds() -> Vec<u8> {
+    dds::write_a8r8g8b8(&Rgba::filled(156, 210, [1, 2, 3, 255]))
+}
+
+/// The routes of the account calls: baseline lists, create, terminate and the read-back.
+fn account_routes(rig: &Rig, cost: f64) {
+    let f = &rig.fixture;
+    f.respond(Method::Get, "/v2/serverless", 200, &[], r#"{"endpoints":[]}"#);
+    f.respond(Method::Get, "/v2/templates", 200, &[], r#"{"templates":[]}"#);
+    f.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
+    f.respond(Method::Post, "/v2/pods", 201, &[], json!({"id": POD, "status": "PROVISIONING", "cost": cost}).to_string());
+    f.respond(Method::Delete, "/v2/pods/pod1", 204, &[], "");
+}
+
+/// The routes of ComfyUI behind the proxy, for the item names given.
+fn proxy_routes(rig: &Rig, names: &[&str]) {
+    let f = &rig.fixture;
+    f.respond(Method::Get, "/system_stats", 200, &[], "{}");
+    f.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
+    f.respond(Method::Post, "/upload/image", 200, &[], r#"{"name":"uploaded.png","subfolder":"","type":"input"}"#);
+    f.respond(Method::Post, "/prompt", 200, &[], format!(r#"{{"prompt_id":"{PROMPT_ID}","number":1,"node_errors":{{}}}}"#));
+    f.respond(
+        Method::Get,
+        "/history/pr-1",
+        200,
+        &[],
+        format!(r#"{{"{PROMPT_ID}":{{"status":{{"status_str":"success","completed":true}},"outputs":{{}}}}}}"#),
+    );
+    for n in names {
+        f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F1024x1365"), 200, &[], master());
+        f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F156x210&"), 200, &[], png());
+        f.respond(Method::Get, &format!("{n}_00001.dds"), 200, &[], game_dds());
+    }
+}
+
+fn write_list(rig: &Rig, items: Value) -> PathBuf {
+    let p = rig.dir.path().join("portraits.json");
+    std::fs::write(&p, json!({"schema": 1, "workflow": pod::WORKFLOW_ID, "model": "gguf-q8", "items": items}).to_string()).unwrap();
+    p
+}
+
+fn item(id: &str, role: &str) -> Value {
+    json!({"id": id, "mode": "text_to_image", "prompt": "hoi4_portrait style, a marshal", "seed": 41, "name": id,
+        "out": "gfx/leaders/AAA", "character": format!("AAA_{id}"), "role": role})
+}
+
+fn run_args(list: Option<PathBuf>) -> RunArgs {
+    RunArgs { list, example: false, overwrite: false, card: None, max_usd: None, max_minutes: 60 }
+}
+
+fn sent(rig: &Rig, method: Method) -> Vec<String> {
+    rig.fixture.requests().iter().filter(|r| r.method == method).map(|r| r.url.clone()).collect()
+}
+
+/// Compare with `docs/samples/comfy/<name>`. `UPDATE_SAMPLES=1` writes it. A difference prints the whole object.
+fn assert_sample(name: &str, v: &Value) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/samples/comfy").join(name);
+    let pretty = format!("{}\n", serde_json::to_string_pretty(v).unwrap());
+    if std::env::var("UPDATE_SAMPLES").is_ok() {
+        std::fs::write(&path, &pretty).unwrap();
+        return;
+    }
+    let on_disk: Option<Value> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    assert!(
+        on_disk.as_ref() == Some(v),
+        "sample {name} differs from the object this test makes. The object is:\n=====BEGIN {name}=====\n{pretty}=====END {name}====="
+    );
+}
+
+#[test]
+fn the_example_check_spends_nothing_and_makes_no_request_without_a_key() {
+    let rig = Rig::new(false);
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None });
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["items"][0]["id"], "example_bear");
+    assert_eq!(v["card"]["price_source"], "bundled");
+    assert_eq!(v["workflow"], pod::WORKFLOW_ID);
+    assert!(v["licence"].as_str().unwrap().contains("Non-Commercial"));
+    assert!(rig.fixture.requests().is_empty(), "no key, no RunPod call");
+}
+
+#[test]
+fn a_check_reports_each_item_and_names_the_ones_that_fail() {
+    let rig = Rig::new(false);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), {"id": "gen_bad", "mode": "source", "name": "gen_bad", "out": "x"}]));
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None });
+    assert_eq!(v["ok"], json!(false));
+    assert_eq!(v["items"][0]["ok"], json!(true));
+    assert_eq!(v["items"][1]["error"]["code"], "source_missing");
+    assert!(!v["items"][1]["error"]["next_step"].as_str().unwrap().is_empty());
+    assert_eq!(v["error"]["code"], "list_invalid");
+}
+
+#[test]
+fn the_check_reads_the_price_from_the_catalogue_when_a_key_is_saved() {
+    let rig = Rig::new(true);
+    rig.fixture.respond(
+        Method::Get,
+        "/v2/catalog/gpus",
+        200,
+        &[],
+        r#"{"gpus":[{"id":"NVIDIA RTX A5000","memory":24,"secure":true,"community":true,"price":{"secure":0.27,"community":0.19}}]}"#,
+    );
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None });
+    assert_eq!(v["card"]["usd_per_hour"], 0.19);
+    assert_eq!(v["card"]["price_source"], "catalog");
+    assert_eq!(sent(&rig, Method::Get).len(), 1, "only the price list");
+}
+
+#[test]
+fn fp8_needs_a_token_and_the_check_says_so() {
+    let rig = Rig::new(false);
+    let p = rig.dir.path().join("fp8.json");
+    std::fs::write(&p, json!({"schema": 1, "model": "fp8", "items": [item("a", "country_leader")]}).to_string()).unwrap();
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(p), example: false, overwrite: false, card: None });
+    assert_eq!(v["error"]["code"], "hf_token_missing");
+}
+
+#[test]
+fn a_run_refuses_a_list_that_fails_the_check_and_creates_nothing() {
+    let rig = Rig::new(true);
+    let list = write_list(&rig, json!([{"id": "gen_bad", "mode": "source", "name": "gen_bad", "out": "x"}]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(false));
+    assert_eq!(v["error"]["code"], "list_invalid");
+    assert!(rig.fixture.requests().is_empty(), "nothing was sent");
+}
+
+#[test]
+fn the_dollar_cap_is_checked_before_the_pod_is_created() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let mut a = run_args(Some(list));
+    a.max_usd = Some(0.05);
+    let v = batch::run_batch(&rig.ctx(), &a, &workflows);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "{v}");
+    assert!(sent(&rig, Method::Post).is_empty(), "no Pod was created");
+    assert!(comfy_route::load_baseline(rig.dir.path()).is_none(), "nothing was saved either");
+}
+
+#[test]
+fn spend_already_made_counts_against_the_cap() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    let log = rig.log();
+    log.reserve("old", 0.95);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "0.95 spent and 0.16 worst case pass the 1.00 cap: {v}");
+    assert!(sent(&rig, Method::Post).is_empty());
+}
+
+/// Records, each time the run sleeps, whether the Pod is already in the route file and the baseline already saved.
+struct RouteProbe {
+    dir: PathBuf,
+    seen: std::sync::Mutex<Vec<(bool, bool)>>,
+}
+impl Sleeper for RouteProbe {
+    fn sleep(&self, _d: Duration) {
+        let owned = comfy_route::load(&self.dir).map(|r| r.owns_pod(POD)).unwrap_or(false);
+        let baseline = comfy_route::load_baseline(&self.dir).is_some();
+        self.seen.lock().unwrap().push((owned, baseline));
+    }
+}
+
+#[test]
+fn the_pod_is_recorded_after_the_baseline_and_before_anything_waits() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    // the first answer of ComfyUI is "not yet", so the run sleeps once before it can go on
+    rig.fixture.clear_route(Method::Get, "/system_stats");
+    rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
+    rig.fixture.respond(Method::Get, "/system_stats", 200, &[], "{}");
+    let probe = Arc::new(RouteProbe { dir: rig.dir.path().to_path_buf(), seen: Default::default() });
+    let ctx = Ctx { env: &rig.env, transport: rig.fixture.clone(), sleeper: probe.clone(), project_root: rig.dir.path() };
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&ctx, &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let seen = probe.seen.lock().unwrap().clone();
+    assert!(!seen.is_empty() && seen.iter().all(|s| *s == (true, true)), "recorded and baselined at every wait: {seen:?}");
+    let reqs = rig.fixture.requests();
+    let pos = |m: Method, suffix: &str| reqs.iter().position(|r| r.method == m && r.url.ends_with(suffix)).unwrap();
+    assert!(pos(Method::Get, "/v2/serverless") < pos(Method::Post, "/v2/pods"), "the baseline is read before the create");
+}
+
+#[test]
+fn a_run_fetches_each_file_writes_the_dds_and_terminates_the_pod() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal", "gen_advisor"]);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["terminated"], json!(true));
+    assert_eq!(v["billable_left"], json!([]));
+    assert_eq!(v["failed"], json!([]));
+    assert_eq!(v["pod"]["id"], POD);
+    let root = rig.dir.path();
+    // a leader gets the large portrait only, an advisor both
+    assert!(root.join("gfx/leaders/AAA/gen_marshal.dds").is_file());
+    assert!(!root.join("gfx/leaders/AAA/gen_marshal_small.dds").exists());
+    assert!(root.join("gfx/leaders/AAA/gen_advisor.dds").is_file());
+    let small = std::fs::read(root.join("gfx/leaders/AAA/gen_advisor_small.dds")).unwrap();
+    let h = dds::parse_header(&small).unwrap();
+    assert_eq!((h.width, h.height), (65, 67), "the small cut is 65x67");
+    assert_eq!(v["items"][1]["sprite"], json!({"large": "GFX_gen_advisor", "small": "GFX_gen_advisor_small"}));
+    assert_eq!(v["items"][0]["sprite"], json!({"large": "GFX_gen_marshal", "small": null}));
+    assert_eq!(v["items"][0]["character"], "AAA_gen_marshal");
+    assert!(root.join(".hoi4-imagegen/batch/gen_marshal_master.png").is_file());
+    // the Pod is gone from the route file, and its cost is in the job log
+    assert!(comfy_route::load(root).unwrap().remote.owned_pods.is_empty());
+    assert!(rig.log().open().is_empty(), "a Pod is never an open serverless job");
+    // the order of the account calls: create, then terminate, then the list read back
+    let calls: Vec<(Method, String)> =
+        rig.fixture.requests().iter().filter(|r| r.url.contains("api.runpod.io")).map(|r| (r.method, r.url.clone())).collect();
+    let create = calls.iter().position(|c| c.0 == Method::Post).unwrap();
+    let delete = calls.iter().position(|c| c.0 == Method::Delete).unwrap();
+    assert!(create < delete && calls[delete].1.ends_with("/v2/pods/pod1"));
+    assert!(calls[delete + 1..].iter().any(|c| c.0 == Method::Get && c.1.ends_with("/v2/pods")), "the list is read back after the delete");
+}
+
+#[test]
+fn the_workflow_that_is_posted_carries_the_model_the_prompt_the_seed_and_the_name() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let req = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/prompt")).unwrap();
+    let body: Value = serde_json::from_slice(&req.body).unwrap();
+    let g = &body["prompt"];
+    assert_eq!(g["2"]["class_type"], "UnetLoaderGGUF");
+    assert_eq!(g["2"]["inputs"]["unet_name"], "flux-2-klein-9b-Q8_0.gguf");
+    assert!(g["2"]["inputs"].get("weight_dtype").is_none());
+    assert_eq!(g["7"]["inputs"]["text"], "hoi4_portrait style, a marshal");
+    assert_eq!(g["11"]["inputs"]["seed"], 41);
+    assert_eq!(g["13"]["inputs"]["source_filename"], "gen_marshal.png");
+    assert!(req.headers.iter().any(|(k, v)| k == "Authorization" && v.starts_with("Bearer ")));
+    let create = rig.fixture.requests().into_iter().find(|r| r.method == Method::Post && r.url.ends_with("/v2/pods")).unwrap();
+    let cb: Value = serde_json::from_slice(&create.body).unwrap();
+    let password = cb["env"]["COMFYUI_PASSWORD"].as_str().unwrap();
+    assert!(password.len() >= 12);
+    assert!(req.headers.iter().any(|(k, v)| k == "Authorization" && v == &format!("Bearer {password}")), "the proxy gets the Pod's own password");
+    assert!(!cb["cmd"][0].as_str().unwrap().contains(password), "the password is not in the start script");
+    assert!(!v.to_string().contains(password), "the password is not in the answer");
+}
+
+#[test]
+fn a_source_item_uploads_its_picture_and_keeps_its_attribution() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal_1"]);
+    std::fs::create_dir_all(rig.dir.path().join("sources")).unwrap();
+    std::fs::write(rig.dir.path().join("sources/marshal.png"), encode_png(&Rgba::filled(300, 400, [9, 9, 9, 255])).unwrap()).unwrap();
+    let attribution = json!({"url": "https://example.com/p", "licence": "CC0", "author": "A. Author"});
+    let list = write_list(
+        &rig,
+        json!([{"id": "gen_marshal", "mode": "source", "source": "sources/marshal.png", "name": "gen_marshal", "out": "gfx/leaders/AAA",
+                "role": "country_leader", "attribution": attribution}]),
+    );
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["items"][0]["attribution"], attribution);
+    let up = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/upload/image")).unwrap();
+    assert!(String::from_utf8_lossy(&up.body).contains("filename=\"gen_marshal.png\""));
+    let req = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/prompt")).unwrap();
+    let body: Value = serde_json::from_slice(&req.body).unwrap();
+    assert_eq!(body["prompt"]["2"]["inputs"]["image"], "uploaded.png");
+}
+
+#[test]
+fn a_failed_item_does_not_stop_the_others() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_second"]);
+    // ComfyUI rejects the first workflow, then accepts the second
+    rig.fixture.clear_route(Method::Post, "/prompt");
+    rig.fixture.respond(Method::Post, "/prompt", 200, &[], r#"{"prompt_id":"pr-0","node_errors":{"7":{"errors":["bad"]}}}"#);
+    rig.fixture.respond(Method::Post, "/prompt", 200, &[], format!(r#"{{"prompt_id":"{PROMPT_ID}","node_errors":{{}}}}"#));
+    let list = write_list(&rig, json!([item("gen_first", "country_leader"), item("gen_second", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(false));
+    assert_eq!(v["failed"], json!(["gen_first"]));
+    assert_eq!(v["items"][0]["error"]["code"], "workflow_rejected");
+    assert_eq!(v["items"][1]["ok"], json!(true));
+    assert_eq!(v["terminated"], json!(true), "the Pod is terminated whatever the items did");
+}
+
+#[test]
+fn a_pod_that_never_boots_is_terminated_and_reported() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(false));
+    assert_eq!(v["error"]["code"], "pod_boot_timeout", "{v}");
+    assert_eq!(v["terminated"], json!(true));
+    assert_eq!(sent(&rig, Method::Delete).len(), 1);
+    assert_eq!(v["items"][0]["error"]["code"], "pod_boot_timeout", "an item that never ran says why");
+}
+
+#[test]
+fn the_time_limit_stops_the_run_and_terminates_the_pod() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let mut a = run_args(Some(list));
+    a.max_minutes = 5;
+    let v = batch::run_batch(&rig.ctx(), &a, &workflows);
+    assert_eq!(v["error"]["code"], "max_minutes_reached", "{v}");
+    assert_eq!(v["terminated"], json!(true));
+}
+
+#[test]
+fn the_dollar_cap_stops_a_run_whose_pod_costs_more_than_the_catalogue_said() {
+    let rig = Rig::new(true);
+    // the catalogue (bundled) says 0.16 an hour, so the worst case of 15 minutes fits the 0.05 cap. The created Pod costs 3.60
+    account_routes(&rig, 3.6);
+    rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let mut a = run_args(Some(list));
+    a.max_usd = Some(0.05);
+    a.max_minutes = 15;
+    let v = batch::run_batch(&rig.ctx(), &a, &workflows);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "{v}");
+    assert_eq!(v["terminated"], json!(true));
+}
+
+#[test]
+fn a_pod_that_stays_listed_after_the_delete_is_not_reported_gone() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    // the baseline read sees no Pod, every read after the create sees ours
+    rig.fixture.clear_route(Method::Get, "$/v2/pods");
+    rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
+    rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[{"id":"pod1","name":"x"}]}"#);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["terminated"], json!(false), "{v}");
+    assert_eq!(v["billable_left"], json!(["pod1"]));
+    assert_eq!(v["ok"], json!(false));
+    assert!(comfy_route::load(rig.dir.path()).unwrap().owns_pod(POD), "the id stays recorded until RunPod stops listing it");
+}
+
+#[test]
+fn a_pod_left_behind_is_terminated_by_the_next_command() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    rig.route(|r| r.own_pod("pod-left"));
+    comfy_route::save_baseline(rig.dir.path(), &comfy_route::Baseline { saved_at: "x".into(), ..Default::default() }).unwrap();
+    rig.fixture.respond(Method::Delete, "/v2/pods/pod-left", 204, &[], "");
+    rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
+    let (text, code) = run(&ComfyCommand::Cap { usd: 2.0 }, true, &rig.ctx());
+    assert_eq!(code, 0, "{text}");
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["recovered_pods"]["terminated"], json!(["pod-left"]));
+    assert!(comfy_route::load(rig.dir.path()).unwrap().remote.owned_pods.is_empty());
+}
+
+#[test]
+fn a_pod_that_was_on_the_account_before_is_never_terminated() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    rig.route(|r| r.own_pod("pod-foreign"));
+    comfy_route::save_baseline(
+        rig.dir.path(),
+        &comfy_route::Baseline { saved_at: "x".into(), pods: vec!["pod-foreign".into()], ..Default::default() },
+    )
+    .unwrap();
+    rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[{"id":"pod-foreign"}]}"#);
+    let v = batch::terminate_owned(&rig.ctx(), false).unwrap();
+    assert_eq!(v["failed"][0]["code"], "ownership_conflict");
+    assert!(sent(&rig, Method::Delete).is_empty(), "no delete was sent for a foreign id");
+}
+
+#[test]
+fn nothing_is_terminated_while_a_batch_is_running() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    rig.route(|r| r.own_pod(POD));
+    let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
+    p.stage("render");
+    assert!(batch::recover_pods(&rig.ctx()).is_none());
+    assert!(rig.fixture.requests().is_empty());
+    // a stop is the user's word, so it ends the Pod of a running batch too
+    rig.fixture.respond(Method::Delete, "/v2/pods/pod1", 204, &[], "");
+    rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
+    let v = batch::terminate_owned(&rig.ctx(), true).unwrap();
+    assert_eq!(v["terminated"], json!(["pod1"]));
+}
+
+#[test]
+fn cancel_terminates_the_pod_of_the_running_batch_and_only_that_one() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    rig.route(|r| r.own_pod(POD));
+    let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
+    p.stage("render");
+    p.job(None, POD);
+    rig.fixture.respond(Method::Delete, "/v2/pods/pod1", 204, &[], "");
+    let v = manage::cancel(&rig.ctx());
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["cancelled"], "batch");
+    assert_eq!(sent(&rig, Method::Delete), vec!["https://api.runpod.io/v2/pods/pod1".to_string()]);
+    assert_eq!(comfy_route::progress_json(comfy_route::read_progress(rig.dir.path()).as_ref())["active"], json!(false));
+}
+
+#[test]
+fn cancel_refuses_a_pod_this_tool_did_not_create() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
+    p.stage("render");
+    p.job(None, "pod-not-ours");
+    let v = manage::cancel(&rig.ctx());
+    assert_eq!(v["error"]["code"], "not_cancellable");
+    assert!(rig.fixture.requests().is_empty());
+}
+
+#[test]
+fn remove_ends_the_recorded_pods_too() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    rig.route(|r| r.own_pod(POD));
+    comfy_route::save_baseline(rig.dir.path(), &comfy_route::Baseline { saved_at: "x".into(), ..Default::default() }).unwrap();
+    rig.fixture.respond(Method::Delete, "/v2/pods/pod1", 204, &[], "");
+    rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
+    rig.fixture.respond(Method::Get, "/v2/serverless", 200, &[], r#"{"endpoints":[]}"#);
+    let v = manage::remove(&rig.ctx());
+    assert!(comfy_route::load(rig.dir.path()).unwrap().remote.owned_pods.is_empty(), "{v}");
+    assert_eq!(sent(&rig, Method::Delete), vec!["https://api.runpod.io/v2/pods/pod1".to_string()]);
+}
+
+// ---- the samples in docs/samples/comfy
+
+#[test]
+fn sample_batch_check() {
+    let rig = Rig::new(false);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None });
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_sample("batch-check.json", &v);
+}
+
+#[test]
+fn sample_batch_check_failed() {
+    let rig = Rig::new(false);
+    let list = write_list(
+        &rig,
+        json!([item("gen_marshal", "country_leader"), {"id": "gen_photo", "mode": "source", "source": "sources/missing.jpg", "name": "gen_photo", "out": "gfx/leaders/AAA"}]),
+    );
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None });
+    assert_eq!(v["ok"], json!(false));
+    assert_sample("batch-check-failed.json", &v);
+}
+
+#[test]
+fn sample_batch_run() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal", "gen_advisor"]);
+    // one "not yet" from ComfyUI, one from the installer and one from the first item make the timings deterministic
+    rig.fixture.clear_route(Method::Get, "/system_stats");
+    rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
+    rig.fixture.respond(Method::Get, "/system_stats", 200, &[], "{}");
+    rig.fixture.clear_route(Method::Get, "/object_info/Hoi4SaveDDS");
+    rig.fixture.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], "{}");
+    rig.fixture.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
+    rig.fixture.clear_route(Method::Get, "/history/pr-1");
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], "{}");
+    rig.fixture.respond(
+        Method::Get,
+        "/history/pr-1",
+        200,
+        &[],
+        format!(r#"{{"{PROMPT_ID}":{{"status":{{"status_str":"success","completed":true}},"outputs":{{}}}}}}"#),
+    );
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
+    let mut v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    // the create call and each fetch take microseconds here, and a real run measures them
+    v["timings"]["create_s"] = json!(20.0);
+    for t in v["timings"]["render_s_per_item"].as_array_mut().unwrap() {
+        *t = json!(48.0);
+    }
+    for it in v["items"].as_array_mut().unwrap() {
+        it["seconds"] = json!(48.0);
+    }
+    assert_sample("batch-run.json", &v);
+}
+
+#[test]
+fn sample_batch_run_failed() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let mut v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    assert_eq!(v["error"]["code"], "pod_boot_timeout");
+    v["timings"]["create_s"] = json!(20.0);
+    assert_sample("batch-run-failed.json", &v);
+}
+
+#[test]
+fn sample_batch_progress() {
+    let rig = Rig::new(true);
+    let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
+    p.counts(Some(0), Some(3));
+    p.job(None, POD);
+    p.usd(0.004);
+    p.stage("install");
+    let mut v = manage::progress(&rig.ctx());
+    assert_eq!(v["active"], json!(true));
+    v["elapsed_seconds"] = json!(95.0);
+    assert_sample("batch-progress.json", &v);
+}

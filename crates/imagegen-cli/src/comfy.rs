@@ -20,6 +20,7 @@
 // ProviderError is large, as in imagegen-providers, which allows the same lint
 #![allow(clippy::result_large_err)]
 
+mod batch;
 mod manage;
 
 use std::path::{Path, PathBuf};
@@ -66,6 +67,9 @@ pub enum ComfyCommand {
     Stop,
     /// Delete what this tool made on RunPod: stop, then what it created. Only recorded ids.
     Remove,
+    /// Portraits for a list, on one RunPod Pod that is terminated when the list is done. `check` is free and `run` is paid.
+    #[command(subcommand)]
+    Batch(batch::BatchCommand),
     /// Set the most USD this tool may spend on RunPod jobs in total (default 1.00). Saved in the route file.
     /// HOI4_IMAGEGEN_RUNPOD_MAX_USD wins over it.
     Cap {
@@ -660,6 +664,8 @@ pub fn stop(ctx: &Ctx<'_>) -> Value {
             Err(e) => failed.push(json!({"id": j.id, "code": comfy_route::error_code(&e, true), "message": e.message})),
         }
     }
+    // a Pod of a batch is ended through the route file's recorded ids, never through the serverless cancel call
+    let pods_terminated = batch::terminate_owned(ctx, true);
     let mut running = 0;
     let mut waiting = 0;
     for ep in &endpoints {
@@ -677,7 +683,7 @@ pub fn stop(ctx: &Ctx<'_>) -> Value {
             runpod::IDLE_TIMEOUT_SECS
         )
     };
-    json!({
+    let mut v = json!({
         "schema": SCHEMA,
         "ok": failed.is_empty(),
         "cancelled": cancelled,
@@ -687,7 +693,11 @@ pub fn stop(ctx: &Ctx<'_>) -> Value {
         "verified_on_real_runpod": false,
         "message": message,
         "error": failed.first().map(|f| err(f["code"].as_str().unwrap_or("error"), f["message"].as_str().unwrap_or(""))).unwrap_or(Value::Null),
-    })
+    });
+    if let Some(p) = pods_terminated {
+        v["pods"] = p;
+    }
+    v
 }
 
 pub use manage::{cancel, progress, remove};
@@ -702,6 +712,12 @@ pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
     let finished = match cmd {
         ComfyCommand::Status | ComfyCommand::Progress | ComfyCommand::Remove => None,
         _ => manage::finish_pending_removal(ctx),
+    };
+    // a Pod this tool recorded and did not terminate is terminated first, unless a batch is running right now
+    let recovered = match cmd {
+        ComfyCommand::Status | ComfyCommand::Progress | ComfyCommand::Remove | ComfyCommand::Cancel | ComfyCommand::Stop => None,
+        ComfyCommand::Batch(batch::BatchCommand::Check(_)) => None,
+        _ => batch::recover_pods(ctx),
     };
     // text mode says at once that a test has started, so a minute of silence is not mistaken for a hang
     if !json_out && matches!(cmd, ComfyCommand::Test) {
@@ -744,7 +760,15 @@ pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
             let c = code_of(&v);
             (v, c)
         }
+        ComfyCommand::Batch(b) => {
+            let v = batch::command(ctx, b);
+            let c = code_of(&v);
+            (v, c)
+        }
     };
+    if let (Some(r), Some(obj)) = (recovered, v.as_object_mut()) {
+        obj.insert("recovered_pods".into(), r);
+    }
     if let (Some(f), Some(obj)) = (finished, v.as_object_mut()) {
         obj.insert("finished_removal".into(), f);
     }
@@ -764,6 +788,7 @@ pub fn text(cmd: &ComfyCommand, v: &Value) -> String {
         None => String::new(),
     };
     match cmd {
+        ComfyCommand::Batch(_) => batch::text(v),
         ComfyCommand::Status | ComfyCommand::Use(_) | ComfyCommand::Cap { .. } if v.get("local").is_some() => format!(
             "route: {} (template {})\nlocal: {}\nremote: {}",
             v["route"].as_str().unwrap_or("none"),

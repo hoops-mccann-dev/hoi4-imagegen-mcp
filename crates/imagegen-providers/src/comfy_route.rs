@@ -274,6 +274,8 @@ pub struct Progress {
     pub job_id: Option<String>,
     /// The RunPod endpoint of that job.
     pub endpoint_id: Option<String>,
+    /// USD a Pod batch has cost so far, counted from the Pod's own seconds and its price. `None` for other tasks.
+    pub usd_so_far: Option<f64>,
 }
 
 /// A progress file nobody has refreshed for this many seconds belongs to a process that died.
@@ -350,6 +352,11 @@ impl ProgressWriter {
         });
     }
 
+    /// What a Pod batch has cost so far in USD.
+    pub fn usd(&self, usd: f64) {
+        self.write(|p| p.usd_so_far = Some(usd));
+    }
+
     /// The task is over.
     pub fn finish(&self) {
         self.write(|p| p.active = false);
@@ -365,12 +372,16 @@ pub fn progress_json(p: Option<&Progress>) -> Value {
                 (Some(d), Some(t)) if t > 0 => json!((d as f64 / t as f64 * 1000.0).round() / 10.0),
                 _ => Value::Null,
             };
-            json!({
+            let mut v = json!({
                 "schema": 1, "active": true, "task": p.task, "route": p.route, "stage": p.stage, "item": p.item,
                 "done": p.done, "total": p.total, "percent": percent,
                 "elapsed_seconds": (now - p.started_secs).max(0) as f64,
                 "cancellable": p.job_id.is_some(),
-            })
+            });
+            if let Some(usd) = p.usd_so_far {
+                v["usd_so_far"] = json!(usd);
+            }
+            v
         }
         _ => json!({"schema": 1, "active": false}),
     }
@@ -476,6 +487,12 @@ impl JobLog {
         self.append(&json!({"event": "start", "endpoint": endpoint, "id": id, "key": key, "at": now()}));
     }
 
+    /// A Pod started for the reservation `key`. It is not an open job: `stop` and `remove` end Pods through the route file's
+    /// recorded Pod ids, never through the serverless cancel call. The line only ties the Pod's actual cost to its reservation.
+    pub fn pod_started(&self, pod: &str, key: &str) {
+        self.append(&json!({"event": "pod_start", "id": pod, "key": key, "at": now()}));
+    }
+
     /// A job ended (finished, failed, cancelled or gone).
     pub fn ended(&self, id: &str, outcome: &str) {
         self.ended_with(id, outcome, None);
@@ -512,7 +529,7 @@ impl JobLog {
             match v["event"].as_str() {
                 Some("reserve") => jobs.push((key, v["worst_usd"].as_f64().unwrap_or(0.0), None)),
                 Some("release") => jobs.retain(|j| j.0 != key),
-                Some("start") if !key.is_empty() => by_id.push((v["id"].as_str().unwrap_or_default().to_string(), key)),
+                Some("start") | Some("pod_start") if !key.is_empty() => by_id.push((v["id"].as_str().unwrap_or_default().to_string(), key)),
                 Some("end") => {
                     let id = v["id"].as_str().unwrap_or_default();
                     if let (Some(a), Some((_, k))) = (v["actual_usd"].as_f64(), by_id.iter().find(|(i, _)| i == id)) {
@@ -577,6 +594,20 @@ pub fn next_step(code: &str) -> &'static str {
         "bad_setting" => "The settings are `setup-keychain` with the values `on` or `off`.",
         "ownership_conflict" => "The id is on the RunPod account from before this tool created anything, so it is not ours and was left alone. Nothing was deleted.",
         "removal_pending" => "RunPod still lists something this tool made. The next `hoi4-imagegen comfy` command finishes the removal.",
+        "list_invalid" => "Fix the list as the message says, then run `hoi4-imagegen comfy batch check <list>` again. `comfy batch check --example` shows a valid one.",
+        "source_missing" | "source_unreadable" | "source_too_small" | "prompt_missing" | "bad_name" | "bad_out" | "bad_mode" | "bad_role" | "bad_sizes" | "duplicate_id" => {
+            "Fix this item in the list, then run `hoi4-imagegen comfy batch check <list>` again."
+        }
+        "hf_token_missing" => "The fp8 model needs a Hugging Face read token (the vault field hf_token in HOI4 Agentic Setup, or HF_TOKEN) and the accepted licence at https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8. The model gguf-q8 needs no token: `\"model\": \"gguf-q8\"` in the list.",
+        "card_unknown" => "RunPod's catalogue lists no price for that card. Read the card ids on RunPod's console, or leave --card out.",
+        "file_exists" => "A file with that name is already in the mod. Choose another name, or pass --overwrite to replace it.",
+        "pod_create_failed" => "RunPod did not start the Pod. Read the message. Another GPU card (--card) or the SECURE cloud may have stock. Nothing is billed for a Pod that was not created.",
+        "pod_boot_timeout" => "The Pod did not answer in time and was terminated. Try again, or choose another card with --card.",
+        "pod_auth_failed" => "The Pod refused the password this tool sent. The Pod was terminated. Try again.",
+        "install_failed" => "The portrait workflow did not finish installing on the Pod, and the Pod was terminated. Try again, and report it if it repeats.",
+        "max_minutes_reached" => "The run reached --max-minutes. The Pod was terminated and the items already fetched are kept. Raise --max-minutes for a longer list.",
+        "workflow_pin_mismatch" => "The workflow file did not match the pinned release. Nothing was run. Update hoi4-imagegen.",
+        "no_batch_running" => "No Pod batch of this tool is running.",
         "not_cancellable" => "Only a job that this tool started can be cancelled. Wait for the task to start its job, or use `hoi4-imagegen comfy stop`.",
         _ => "Read the message and try again.",
     }

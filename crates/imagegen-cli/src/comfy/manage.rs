@@ -30,6 +30,9 @@ pub fn cancel(ctx: &Ctx<'_>) -> Value {
     let Some(job) = p.job_id.clone() else {
         return fail(err("not_cancellable", "the task has not started a job yet. Try again in a moment"));
     };
+    if p.task == "batch" {
+        return batch::cancel_pod(ctx, &d, &job);
+    }
     let r = comfy_route::load(&d).unwrap_or_default();
     if p.route == "remote" {
         let client = match client_required(ctx) {
@@ -147,6 +150,23 @@ fn remove_with(ctx: &Ctx<'_>) -> Value {
     for s in &skipped {
         if let Some(id) = s["id"].as_str() {
             r.remote.owned_endpoints.retain(|x| x != id);
+        }
+    }
+    // the Pods this tool created, with the same check
+    let (_, pod_skipped, pod_errors) = delete_owned(r.remote.owned_pods.clone(), &foreign, &|id| client.delete_pod(id));
+    errors.extend(pod_errors);
+    for s in &pod_skipped {
+        if let Some(id) = s["id"].as_str() {
+            r.remote.owned_pods.retain(|x| x != id);
+        }
+    }
+    if !r.remote.owned_pods.is_empty() {
+        match client.list_pods() {
+            Ok(list) => {
+                let on_account = ids_of(&list);
+                r.remote.owned_pods.retain(|id| on_account.contains(id));
+            }
+            Err(e) => errors.push(err_of(&e, true)),
         }
     }
     let _ = comfy_route::save(&d, &r);

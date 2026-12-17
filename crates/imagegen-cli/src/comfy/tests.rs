@@ -9,6 +9,7 @@ use imagegen_core::pixels::{encode_png, Rgba};
 use imagegen_providers::transport::{FixtureTransport, Method, TransportError};
 
 mod more;
+mod pod_batch;
 
 const KEY: &str = "rp-synthetic-key-0123456789";
 const EP: &str = "ep-synthetic-1";

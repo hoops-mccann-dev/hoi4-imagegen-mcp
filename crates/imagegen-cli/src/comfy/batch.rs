@@ -1,0 +1,932 @@
+//! `comfy batch`: portraits for a list, on one RunPod Pod that runs for the length of the list and is then terminated.
+//!
+//! `batch check` reads the list and prices the run, and spends nothing. `batch run` does the following:
+//!
+//! 1. checks the list, the cap and the key, and saves the account baseline (ids that were there before this tool made anything)
+//! 2. creates one Pod, and records its id in the route file before anything else, so no crash can leave a Pod unrecorded
+//! 3. waits for ComfyUI behind RunPod's proxy, then for the workflow's installer (started by the Pod's own start command)
+//! 4. runs each item's API workflow, fetches its files the moment it is done, and makes the small cut locally
+//! 5. terminates the Pod, and reads the Pod list back to see that it is gone
+//!
+//! Inside the Pod a watchdog deletes the Pod after `--max-minutes`, so a run that nobody supervises cannot bill without end,
+//! even with this computer switched off (see `imagegen_providers::pod`). A Pod this tool recorded and did not terminate is
+//! terminated by the next `comfy` command. Only recorded ids are ever touched, never a name, a prefix or "all".
+//!
+//! Everything here is built from RunPod's and the workflow's public documentation and tested against synthetic answers. It has
+//! not run on a real Pod, and every result says `verified_on_real_runpod: false`.
+
+mod list;
+
+use std::path::PathBuf;
+
+use clap::Args;
+use imagegen_core::pixels::{self, DecodeLimits};
+use imagegen_core::{dds, resize};
+use imagegen_providers::pod::{self, PodProxy, PodSpec};
+use list::{Item, List};
+
+use super::*;
+
+/// How many boot polls, 10 seconds apart, before the Pod is given up on.
+const MAX_BOOT_POLLS: u32 = 180;
+/// How many install polls, 10 seconds apart, before the install is given up on.
+const MAX_INSTALL_POLLS: u32 = 240;
+/// How many render polls, 5 seconds apart, before one item is given up on.
+const MAX_RENDER_POLLS: u32 = 400;
+/// The node class that shows the workflow's installer has finished and ComfyUI has restarted.
+const READY_NODE: &str = "Hoi4SaveDDS";
+/// The folder, inside the project, that holds the PNGs of a run.
+const PNG_DIR: &str = ".hoi4-imagegen/batch";
+
+/// `comfy batch` subcommands.
+#[derive(Subcommand, Debug, Clone)]
+pub enum BatchCommand {
+    /// Check a list and price the run. Spends nothing: the only call to RunPod is the price list, and only when a key is saved.
+    Check(CheckArgs),
+    /// Run a list on one RunPod Pod. Paid: the Pod bills by the second until it is terminated.
+    Run(RunArgs),
+}
+
+/// Arguments of `comfy batch check`.
+#[derive(Args, Debug, Clone)]
+pub struct CheckArgs {
+    /// The list file, relative to the project.
+    pub list: Option<PathBuf>,
+    /// Use the workflow's own example prompt instead of a list file.
+    #[arg(long)]
+    pub example: bool,
+    /// Allow a name whose file already exists.
+    #[arg(long)]
+    pub overwrite: bool,
+    /// The GPU card (default NVIDIA RTX A5000).
+    #[arg(long)]
+    pub card: Option<String>,
+}
+
+/// Arguments of `comfy batch run`.
+#[derive(Args, Debug, Clone)]
+pub struct RunArgs {
+    /// The list file, relative to the project.
+    pub list: Option<PathBuf>,
+    /// Use the workflow's own example prompt, and write to a temporary folder (default cap 0.25 USD).
+    #[arg(long)]
+    pub example: bool,
+    /// Allow a name whose file already exists.
+    #[arg(long)]
+    pub overwrite: bool,
+    /// The GPU card (default NVIDIA RTX A5000).
+    #[arg(long)]
+    pub card: Option<String>,
+    /// The most USD this run may cost (default: the spend cap, 1.00).
+    #[arg(long)]
+    pub max_usd: Option<f64>,
+    /// The watchdog inside the Pod deletes it after this many minutes, even with this computer off.
+    #[arg(long, default_value_t = 60)]
+    pub max_minutes: u64,
+}
+
+struct Loaded {
+    list: List,
+    root: PathBuf,
+    example: bool,
+}
+
+type Checked = Vec<(String, Option<(&'static str, String)>)>;
+
+fn load(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool) -> Result<Loaded, Value> {
+    if example {
+        let list = list::parse(&list::example_list_text()).map_err(|m| err("list_invalid", m))?;
+        let root = if for_run {
+            let suffix = pod::random_suffix().map_err(|m| err("bad_route", m))?;
+            let dir = std::env::temp_dir().join(format!("hoi4-imagegen-example-{suffix}"));
+            std::fs::create_dir_all(&dir).map_err(|e| err("bad_route", format!("cannot make the example folder: {e}")))?;
+            dir
+        } else {
+            ctx.project_root.to_path_buf()
+        };
+        return Ok(Loaded { list, root, example: true });
+    }
+    let Some(p) = path else { return Err(err("list_invalid", "give a list file, or --example")) };
+    let full = if p.is_absolute() { p.clone() } else { ctx.project_root.join(p) };
+    let text = std::fs::read_to_string(&full).map_err(|e| err("list_invalid", format!("cannot read the list {}: {e}", p.display())))?;
+    let list = list::parse(&text).map_err(|m| err("list_invalid", m))?;
+    Ok(Loaded { list, root: ctx.project_root.to_path_buf(), example: false })
+}
+
+fn check_items(l: &Loaded, overwrite: bool) -> Checked {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for it in &l.list.items {
+        let r = list::check_item(it, &l.root, &seen, overwrite);
+        seen.push(it.id.clone());
+        out.push((it.id.clone(), r));
+    }
+    out
+}
+
+fn items_json(checked: &Checked) -> Vec<Value> {
+    checked
+        .iter()
+        .map(|(id, r)| {
+            let error = match r {
+                Some((code, msg)) => err(code, msg.clone()),
+                None => Value::Null,
+            };
+            json!({"id": id, "ok": r.is_none(), "error": error})
+        })
+        .collect()
+}
+
+struct Card {
+    id: String,
+    cloud: String,
+    usd: Option<f64>,
+    source: &'static str,
+}
+
+/// The card and its price per hour: RunPod's catalogue when a key is saved and answers, else the bundled price of the
+/// default card.
+fn card_for(ctx: &Ctx<'_>, card: &Option<String>) -> Card {
+    let id = card.clone().unwrap_or_else(|| pod::DEFAULT_CARD.to_string());
+    let cloud = pod::DEFAULT_CLOUD.to_string();
+    if let Ok(Some(client)) = runpod_client(ctx) {
+        if let Ok(Some(p)) = client.with_timeout(Duration::from_secs(15)).pod_price(&id, &cloud) {
+            return Card { id, cloud, usd: Some(p), source: "catalog" };
+        }
+    }
+    let bundled = (id == pod::DEFAULT_CARD).then_some(pod::DEFAULT_USD_PER_HOUR);
+    Card { source: if bundled.is_some() { "bundled" } else { "unknown" }, usd: bundled, id, cloud }
+}
+
+fn card_json(c: &Card) -> Value {
+    json!({"id": c.id, "cloud": c.cloud, "usd_per_hour": c.usd, "price_source": c.source})
+}
+
+fn hf_token(ctx: &Ctx<'_>) -> Option<String> {
+    ctx.env.get("HF_TOKEN").filter(|t| !t.trim().is_empty())
+}
+
+/// `comfy batch check`.
+pub fn check(ctx: &Ctx<'_>, a: &CheckArgs) -> Value {
+    let l = match load(ctx, &a.list, a.example, false) {
+        Ok(l) => l,
+        Err(e) => return json!({"schema": SCHEMA, "ok": false, "items": [], "error": e}),
+    };
+    let checked = check_items(&l, a.overwrite);
+    let card = card_for(ctx, &a.card);
+    let failed = checked.iter().filter(|c| c.1.is_some()).count();
+    let error = if l.list.model == "fp8" && hf_token(ctx).is_none() {
+        err("hf_token_missing", "the fp8 model needs a Hugging Face token and the accepted FLUX.2 Klein licence")
+    } else if failed > 0 {
+        err("list_invalid", format!("{failed} item(s) do not pass the check"))
+    } else {
+        Value::Null
+    };
+    json!({
+        "schema": SCHEMA, "ok": error.is_null(),
+        "workflow": pod::WORKFLOW_ID, "model": l.list.model,
+        "items": items_json(&checked),
+        "card": card_json(&card),
+        "estimate": list::estimate(l.list.items.len(), card.usd),
+        "licence": pod::LICENCE,
+        "error": error,
+    })
+}
+
+struct Timer {
+    start: Instant,
+    sim: f64,
+}
+
+impl Timer {
+    /// Real time, or the time the polling has slept when that is more (a test sleeps nothing, so it counts the naps).
+    fn elapsed(&self) -> f64 {
+        self.start.elapsed().as_secs_f64().max(self.sim)
+    }
+}
+
+fn round(x: f64, places: i32) -> f64 {
+    let f = 10f64.powi(places);
+    (x * f).round() / f
+}
+
+/// The state of one run on one Pod.
+struct Run<'c, 'e> {
+    ctx: &'c Ctx<'e>,
+    d: PathBuf,
+    client: RunPodClient,
+    progress: ProgressWriter,
+    timer: Timer,
+    pod_id: String,
+    price: f64,
+    allowance: f64,
+    max_secs: f64,
+    proxy: PodProxy,
+}
+
+impl Run<'_, '_> {
+    fn nap(&mut self, secs: u64) {
+        self.ctx.sleeper.sleep(Duration::from_secs(secs));
+        self.timer.sim += secs as f64;
+    }
+
+    /// Every poll: refresh the dollars, and stop for the time limit, the dollar cap or a cancel.
+    fn tick(&mut self) -> Result<(), Value> {
+        // a cancel is read before this task writes its own progress again, or its write would hide the cancel
+        let cancelled = comfy_route::read_progress(&self.d).is_some_and(|p| !p.active);
+        let el = self.timer.elapsed();
+        let usd = el * self.price / 3600.0;
+        self.progress.usd(round(usd, 4));
+        if cancelled {
+            return Err(err("cancelled", "the batch was cancelled"));
+        }
+        if el > self.max_secs {
+            return Err(err("max_minutes_reached", format!("the run reached its time limit after {} s", el.round())));
+        }
+        if usd >= self.allowance {
+            return Err(err("spend_cap_reached", format!("the run reached its dollar cap after {} s", el.round())));
+        }
+        Ok(())
+    }
+
+    fn wait_boot(&mut self) -> Result<f64, Value> {
+        self.progress.stage("boot");
+        let from = self.timer.elapsed();
+        for _ in 0..MAX_BOOT_POLLS {
+            self.tick()?;
+            match self.proxy.up() {
+                Ok(true) => return Ok(self.timer.elapsed() - from),
+                Ok(false) => {}
+                Err(e) => return Err(err_of(&e, true)),
+            }
+            self.nap(10);
+        }
+        Err(err("pod_boot_timeout", "ComfyUI did not answer on the Pod in time"))
+    }
+
+    fn wait_install(&mut self) -> Result<f64, Value> {
+        self.progress.stage("install");
+        let from = self.timer.elapsed();
+        for _ in 0..MAX_INSTALL_POLLS {
+            self.tick()?;
+            match self.proxy.has_node(READY_NODE) {
+                Ok(true) => return Ok(self.timer.elapsed() - from),
+                Ok(false) => {}
+                Err(e) => return Err(err_of(&e, true)),
+            }
+            self.nap(10);
+        }
+        Err(err("install_failed", "the workflow's nodes did not appear on the Pod in time"))
+    }
+}
+
+fn item_error(item: &Item, seconds: f64, code: &str, message: impl Into<String>) -> Value {
+    json!({"id": item.id, "ok": false, "seconds": round(seconds, 1), "error": err(code, message)})
+}
+
+fn set_input(g: &mut Value, node: &str, class: &str, key: &str, val: Value) -> Result<(), (&'static str, String)> {
+    let n = g.get_mut(node).ok_or(("workflow_pin_mismatch", format!("the workflow has no node {node}")))?;
+    if n.get("class_type").and_then(Value::as_str) != Some(class) {
+        return Err(("workflow_pin_mismatch", format!("node {node} is not a {class}")));
+    }
+    let inputs = n.get_mut("inputs").and_then(Value::as_object_mut).ok_or(("workflow_pin_mismatch", format!("node {node} has no inputs")))?;
+    inputs.insert(key.to_string(), val);
+    Ok(())
+}
+
+fn text_of(g: &Value, node: &str) -> String {
+    g.pointer(&format!("/{node}/inputs/text")).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+/// Write the model into every diffusion loader, as the workflow's own `apply_variant.py` does for an API workflow.
+fn set_loader(g: &mut Value, model: &str) -> Result<(), (&'static str, String)> {
+    let (class, file) = pod::loader_for(model).ok_or(("list_invalid", format!("the model '{model}' has no loader")))?;
+    let mut found = 0;
+    if let Some(obj) = g.as_object_mut() {
+        for (_, n) in obj.iter_mut() {
+            let is_loader = matches!(n.get("class_type").and_then(Value::as_str), Some("UNETLoader") | Some("UnetLoaderGGUF"));
+            if !is_loader {
+                continue;
+            }
+            n["class_type"] = json!(class);
+            if let Some(inputs) = n.get_mut("inputs").and_then(Value::as_object_mut) {
+                inputs.remove("weight_dtype");
+                inputs.insert("unet_name".into(), json!(file));
+                if class == "UNETLoader" {
+                    inputs.insert("weight_dtype".into(), json!("default"));
+                }
+            }
+            found += 1;
+        }
+    }
+    if found == 0 {
+        return Err(("workflow_pin_mismatch", "the workflow has no diffusion loader".to_string()));
+    }
+    Ok(())
+}
+
+/// What one mode writes: the suffix the workflow puts after the name, and the output folders it saves under.
+fn out_name(item: &Item) -> String {
+    let suffix = if item.mode == "source" { "_1" } else { "" };
+    // the workflow's savers append a five-digit counter that starts at 1 in a folder that has no file of that name
+    format!("{}{suffix}_00001", item.name)
+}
+
+/// Make the workflow of one item from the pinned API workflow of its mode.
+fn build_workflow(item: &Item, base: &Value, model: &str, uploaded: Option<&str>) -> Result<Value, (&'static str, String)> {
+    let mut g = base.clone();
+    set_loader(&mut g, model)?;
+    match item.mode.as_str() {
+        "source" | "processing_only" => {
+            let img = uploaded.ok_or(("source_missing", "the picture was not uploaded".to_string()))?;
+            set_input(&mut g, "2", "Hoi4LoadImage", "image", json!(img))?;
+            if item.mode == "source" {
+                if let Some(extra) = item.prompt.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+                    let text = format!("{}, {extra}", text_of(&g, "37"));
+                    set_input(&mut g, "37", "CLIPTextEncode", "text", json!(text))?;
+                }
+                if let Some(seed) = item.seed {
+                    set_input(&mut g, "43", "KSampler", "seed", json!(seed))?;
+                }
+            }
+        }
+        _ => {
+            let p = item.prompt.as_deref().unwrap_or_default().trim().to_string();
+            let prompt = if p.contains("hoi4_portrait style") { p } else { format!("hoi4_portrait style, {p}") };
+            set_input(&mut g, "7", "CLIPTextEncode", "text", json!(prompt))?;
+            if let Some(seed) = item.seed {
+                set_input(&mut g, "11", "KSampler", "seed", json!(seed))?;
+            }
+            set_input(&mut g, "13", "Hoi4OutputFilename", "source_filename", json!(format!("{}.png", item.name)))?;
+        }
+    }
+    Ok(g)
+}
+
+/// The small portrait, cut from the master: the top of the picture at the small size's shape, then scaled.
+fn small_cut(master_png: &[u8]) -> Result<Vec<u8>, String> {
+    let (img, _) = pixels::decode(master_png, Some("master.png"), DecodeLimits::default()).map_err(|e| e.to_string())?;
+    let [sw, sh] = list::SMALL_SIZE;
+    let cut_h = (u64::from(img.width) * u64::from(sh) / u64::from(sw)).min(u64::from(img.height)) as u32;
+    let cut_w = (u64::from(cut_h) * u64::from(sw) / u64::from(sh)).min(u64::from(img.width)) as u32;
+    let x = (img.width - cut_w) / 2;
+    let crop = img.crop(x, 0, cut_w, cut_h).map_err(|e| e.to_string())?;
+    let small = resize::resize_lanczos3(&crop, sw, sh).map_err(|e| e.to_string())?;
+    Ok(dds::write_a8r8g8b8(&small))
+}
+
+fn write_file(root: &std::path::Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = root.join(rel);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("cannot make the folder for {rel}: {e}"))?;
+    }
+    std::fs::write(&path, bytes).map_err(|e| format!("cannot write {rel}: {e}"))
+}
+
+impl Run<'_, '_> {
+    /// Run one item. `Ok` holds the item's result (a failed item too), `Err` a fault that stops the run.
+    fn render_item(&mut self, l: &Loaded, item: &Item, base: &Value) -> Result<Value, Value> {
+        let t0 = self.timer.elapsed();
+        let secs = |s: &Run<'_, '_>| s.timer.elapsed() - t0;
+        // an auth fault stops the run, any other fault of the Pod's answers fails only this item
+        let stop_or_item = |s: &Run<'_, '_>, e: &ProviderError| -> Result<Value, Value> {
+            if e.code == Some("pod_auth_failed") {
+                Err(err_of(e, true))
+            } else {
+                Ok(item_error(item, secs(s), comfy_route::error_code(e, true), e.message.clone()))
+            }
+        };
+        self.progress.item(Some(&item.id));
+        self.progress.stage("render");
+        let uploaded = if item.mode == "text_to_image" {
+            None
+        } else {
+            let rel = item.source.as_deref().unwrap_or_default();
+            let bytes = match std::fs::read(l.root.join(rel)) {
+                Ok(b) => b,
+                Err(e) => return Ok(item_error(item, secs(self), "source_missing", format!("cannot read {rel}: {e}"))),
+            };
+            let ext = rel.rsplit('.').next().map(str::to_ascii_lowercase).filter(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.as_str()));
+            match self.proxy.upload_input(&format!("{}.{}", item.name, ext.unwrap_or_else(|| "png".into())), &bytes) {
+                Ok(name) => Some(name),
+                Err(e) => return stop_or_item(self, &e),
+            }
+        };
+        let graph = match build_workflow(item, base, &l.list.model, uploaded.as_deref()) {
+            Ok(g) => g,
+            Err((code, msg)) => return Ok(item_error(item, secs(self), code, msg)),
+        };
+        let client_id = format!("hoi4-imagegen-{}", item.id);
+        let prompt_id = match self.proxy.queue(&graph, &client_id) {
+            Ok(id) => id,
+            Err(e) => return stop_or_item(self, &e),
+        };
+        let mut entry = None;
+        for _ in 0..MAX_RENDER_POLLS {
+            self.tick()?;
+            match self.proxy.history(&prompt_id) {
+                Ok(Some(v)) => {
+                    entry = Some(v);
+                    break;
+                }
+                Ok(None) => {}
+                Err(e) => return stop_or_item(self, &e),
+            }
+            self.nap(5);
+        }
+        let Some(entry) = entry else {
+            return Ok(item_error(item, secs(self), "render_timeout", "ComfyUI did not finish the item in time"));
+        };
+        if entry.pointer("/status/status_str").and_then(Value::as_str) == Some("error") {
+            let detail: String = entry.pointer("/status/messages").map(|m| m.to_string()).unwrap_or_default().chars().take(300).collect();
+            return Ok(item_error(item, secs(self), "render_failed", format!("the workflow failed on the Pod: {detail}")));
+        }
+        let rendered = secs(self);
+        self.progress.stage("fetch");
+        match self.fetch_files(l, item) {
+            Ok(files) => {
+                let mut v = json!({
+                    "id": item.id, "ok": true, "seconds": round(rendered, 1),
+                    "character": item.character, "role": item.role,
+                    "files": files["files"], "sprite": files["sprite"], "error": Value::Null,
+                });
+                if let Some(a) = &item.attribution {
+                    v["attribution"] = a.clone();
+                }
+                Ok(v)
+            }
+            Err(FetchError::Stop(e)) => Err(e),
+            Err(FetchError::Item(code, msg)) => Ok(item_error(item, secs(self), code, msg)),
+        }
+    }
+
+    fn fetch_files(&self, l: &Loaded, item: &Item) -> Result<Value, FetchError> {
+        let name = out_name(item);
+        let view = |s: &Run<'_, '_>, sub: &str, ext: &str| -> Result<Vec<u8>, FetchError> {
+            s.proxy.view(&format!("{name}.{ext}"), &format!("hoi4_portraits/{sub}"), "output").map_err(|e| {
+                if e.code == Some("pod_auth_failed") {
+                    FetchError::Stop(err_of(&e, true))
+                } else {
+                    FetchError::Item("output_missing", format!("cannot fetch {name}.{ext}: {}", e.message))
+                }
+            })
+        };
+        let master = view(self, "1024x1365", "png")?;
+        let game = view(self, "156x210", "png")?;
+        let large_dds = view(self, "156x210/dds", "dds")?;
+        match dds::parse_header(&large_dds) {
+            Ok(h) if h.width == 156 && h.height == 210 => {}
+            Ok(h) => return Err(FetchError::Item("output_invalid", format!("the DDS is {}x{}, not 156x210", h.width, h.height))),
+            Err(e) => return Err(FetchError::Item("output_invalid", format!("the DDS is not readable: {e}"))),
+        }
+        let io = |r: Result<(), String>| r.map_err(|m| FetchError::Item("write_failed", m));
+        let master_rel = format!("{PNG_DIR}/{}_master.png", item.name);
+        let game_rel = format!("{PNG_DIR}/{}_game.png", item.name);
+        io(write_file(&l.root, &master_rel, &master))?;
+        io(write_file(&l.root, &game_rel, &game))?;
+        let wants = |s: &str| item.sizes.iter().any(|x| x == s);
+        let mut large_path = Value::Null;
+        let mut small_path = Value::Null;
+        if wants("large") {
+            let rel = format!("{}/{}.dds", item.out, item.name);
+            io(write_file(&l.root, &rel, &large_dds))?;
+            large_path = json!(rel);
+        }
+        if wants("small") {
+            let bytes = small_cut(&master).map_err(|m| FetchError::Item("output_invalid", format!("the small cut failed: {m}")))?;
+            let rel = format!("{}/{}_small.dds", item.out, item.name);
+            io(write_file(&l.root, &rel, &bytes))?;
+            small_path = json!(rel);
+        }
+        Ok(json!({
+            "files": {"dds": {"large": large_path, "small": small_path}, "game_png": game_rel, "master_png": master_rel},
+            "sprite": {
+                "large": if wants("large") { json!(format!("GFX_{}", item.name)) } else { Value::Null },
+                "small": if wants("small") { json!(format!("GFX_{}_small", item.name)) } else { Value::Null },
+            },
+        }))
+    }
+}
+
+enum FetchError {
+    Stop(Value),
+    Item(&'static str, String),
+}
+
+/// The workflows of the modes the list uses, fetched once.
+fn workflows_for(l: &List, wf: &dyn Fn(&str) -> Result<Value, Value>) -> Result<Vec<(String, Value)>, Value> {
+    let mut out: Vec<(String, Value)> = Vec::new();
+    for it in &l.items {
+        if !out.iter().any(|(m, _)| m == &it.mode) {
+            out.push((it.mode.clone(), wf(&it.mode)?));
+        }
+    }
+    Ok(out)
+}
+
+fn failure(error: Value) -> Value {
+    json!({
+        "schema": SCHEMA, "ok": false, "workflow": pod::WORKFLOW_ID, "pod": Value::Null, "timings": Value::Null, "items": [], "failed": [],
+        "usd_spent": 0.0, "terminated": true, "billable_left": [], "verified_on_real_runpod": false, "error": error,
+    })
+}
+
+/// `comfy batch run`, with the workflow files read by `wf`.
+pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs, wf: &dyn Fn(&str) -> Result<Value, Value>) -> Value {
+    let d = match dir(ctx) {
+        Ok(d) => d,
+        Err(e) => return failure(e),
+    };
+    let l = match load(ctx, &a.list, a.example, true) {
+        Ok(l) => l,
+        Err(e) => return failure(e),
+    };
+    let checked = check_items(&l, a.overwrite);
+    if checked.iter().any(|c| c.1.is_some()) {
+        let mut v = failure(err("list_invalid", "the list does not pass `comfy batch check`, so nothing was started"));
+        v["items"] = json!(items_json(&checked));
+        return v;
+    }
+    if a.max_minutes == 0 || a.max_minutes > 24 * 60 {
+        return failure(err("list_invalid", "--max-minutes must be between 1 and 1440"));
+    }
+    let token = hf_token(ctx);
+    if l.list.model == "fp8" && token.is_none() {
+        return failure(err("hf_token_missing", "the fp8 model needs a Hugging Face token and the accepted FLUX.2 Klein licence"));
+    }
+    let client = match client_required(ctx) {
+        Ok(c) => c,
+        Err(e) => return failure(e),
+    };
+    let mut route = match comfy_route::load(&d) {
+        Ok(r) => r,
+        Err(e) => return failure(err("bad_route", e)),
+    };
+    // a Pod left over from an earlier run is ended first, so it can neither bill nor be mistaken for this one
+    if let Some(left) = recover_pods(ctx) {
+        if left["billable_left"].as_array().is_some_and(|b| !b.is_empty()) {
+            return failure(err("removal_pending", "a Pod of an earlier run is not confirmed gone yet. Run `comfy remove` first"));
+        }
+        route = comfy_route::load(&d).unwrap_or(route);
+    }
+    let workflows = match workflows_for(&l.list, wf) {
+        Ok(w) => w,
+        Err(e) => return failure(e),
+    };
+    // the cap is checked before anything is created
+    let card = card_for(ctx, &a.card);
+    let Some(price) = card.usd else {
+        return failure(err("card_unknown", format!("RunPod's catalogue gives no price for the card '{}'", card.id)));
+    };
+    let global_cap = comfy_route::spend_cap(&route, ctx.env);
+    let cap = a.max_usd.filter(|c| c.is_finite() && *c >= 0.0).unwrap_or(if l.example { 0.25 } else { global_cap });
+    let log = JobLog::in_dir(&d);
+    let spent_before = log.spent_usd();
+    let worst = price * a.max_minutes as f64 / 60.0;
+    if spent_before + worst > cap + 1e-9 {
+        return failure(err(
+            "spend_cap_reached",
+            format!(
+                "the worst case of this run is USD {worst:.2} ({} minutes at USD {price:.2} an hour), USD {spent_before:.2} is already spent and the cap is USD {cap:.2}. Lower --max-minutes, or raise the cap",
+                a.max_minutes
+            ),
+        ));
+    }
+    if let Err(e) = ensure_baseline(&client, &d) {
+        return failure(err_of(&e, true));
+    }
+    let (Ok(password), Ok(suffix)) = (pod::random_password(), pod::random_suffix()) else {
+        return failure(err("bad_route", "no secure random source for the Pod's password"));
+    };
+    let key = format!("pod-{suffix}");
+    log.reserve(&key, worst);
+    let progress = ProgressWriter::new(&d, "batch", "remote");
+    progress.counts(Some(0), Some(l.list.items.len() as u64));
+    progress.stage("create");
+    let t_create = Instant::now();
+    let spec = PodSpec {
+        name: format!("hoi4-imagegen-batch-{suffix}"),
+        card: card.id.clone(),
+        cloud: card.cloud.clone(),
+        model: l.list.model.clone(),
+        max_minutes: a.max_minutes,
+        password: password.clone(),
+        hf_token: token,
+        stop_at: imagegen_core::hashing::rfc3339_utc(now_secs() + (a.max_minutes as i64 + 5) * 60),
+    };
+    let body = match pod::create_body(&spec) {
+        Ok(b) => b,
+        Err(m) => {
+            log.release(&key);
+            progress.finish();
+            return failure(err("pod_create_failed", m));
+        }
+    };
+    let created = match client.create_pod(&body) {
+        Ok(p) => p,
+        Err(e) => {
+            // a request that may have reached RunPod may have made a Pod, so its reservation stays until the user has looked
+            let unsure = e.retry == imagegen_core::error::RetryClass::ReconcileFirst;
+            if !unsure {
+                log.release(&key);
+            }
+            progress.finish();
+            let code = e.code.unwrap_or("pod_create_failed");
+            let note = if unsure { format!(" Check the RunPod console for a Pod named {}", spec.name) } else { String::new() };
+            return failure(err(code, format!("{}{note}", e.message)));
+        }
+    };
+    let Some(pod_id) = created.get("id").and_then(Value::as_str).filter(|i| pod::valid_pod_id(i)).map(str::to_string) else {
+        log.release(&key);
+        progress.finish();
+        return failure(err(
+            "pod_create_failed",
+            "RunPod's answer has no usable Pod id. Check the RunPod console for a Pod named hoi4-imagegen-batch",
+        ));
+    };
+    // recorded at once: from here on a crash leaves an id that the next command terminates
+    route.own_pod(&pod_id);
+    let _ = comfy_route::save(&d, &route);
+    log.pod_started(&pod_id, &key);
+    progress.job(None, &pod_id);
+    let price = pod::pod_cost_per_hour(&created).unwrap_or(price);
+    let proxy = match PodProxy::new(&pod_id, &password, ctx.transport.clone()) {
+        Ok(p) => p,
+        Err(m) => {
+            let mut run = bare_run(ctx, &d, &client, &progress, &pod_id, price, cap - spent_before, a.max_minutes);
+            return finish(&mut run, &l, &log, &key, &card, price, Vec::new(), Vec::new(), Err(err("pod_create_failed", m)), json!({}));
+        }
+    };
+    let mut run = Run {
+        ctx,
+        d: d.clone(),
+        client: client.clone(),
+        progress: progress.clone(),
+        timer: Timer { start: t_create, sim: 0.0 },
+        pod_id: pod_id.clone(),
+        price,
+        allowance: (cap - spent_before).max(0.0),
+        max_secs: (a.max_minutes * 60).saturating_sub(90).max(30) as f64,
+        proxy,
+    };
+    let create_s = run.timer.elapsed();
+    let mut results: Vec<Value> = Vec::new();
+    let mut render_s: Vec<f64> = Vec::new();
+    let mut timings = json!({"create_s": round(create_s, 1)});
+    let outcome = drive(&mut run, &l, &workflows, &mut results, &mut render_s, &mut timings);
+    finish(&mut run, &l, &log, &key, &card, price, results, render_s, outcome, timings)
+}
+
+/// A `Run` with a proxy that is never used, for the one path that fails before the proxy exists.
+#[allow(clippy::too_many_arguments)]
+fn bare_run<'c, 'e>(
+    ctx: &'c Ctx<'e>,
+    d: &std::path::Path,
+    client: &RunPodClient,
+    progress: &ProgressWriter,
+    pod_id: &str,
+    price: f64,
+    allowance: f64,
+    max_minutes: u64,
+) -> Run<'c, 'e> {
+    Run {
+        ctx,
+        d: d.to_path_buf(),
+        client: client.clone(),
+        progress: progress.clone(),
+        timer: Timer { start: Instant::now(), sim: 0.0 },
+        pod_id: pod_id.to_string(),
+        price,
+        allowance,
+        max_secs: (max_minutes * 60) as f64,
+        proxy: PodProxy::new("unused", "unused-password", ctx.transport.clone()).expect("a fixed id is valid"),
+    }
+}
+
+fn drive(
+    run: &mut Run<'_, '_>,
+    l: &Loaded,
+    workflows: &[(String, Value)],
+    results: &mut Vec<Value>,
+    render_s: &mut Vec<f64>,
+    timings: &mut Value,
+) -> Result<(), Value> {
+    timings["boot_s"] = json!(round(run.wait_boot()?, 1));
+    timings["install_s"] = json!(round(run.wait_install()?, 1));
+    // the workflow's installer downloads its models inside the install step, so the two cannot be told apart from outside
+    timings["download_s"] = Value::Null;
+    let total = l.list.items.len() as u64;
+    for (i, item) in l.list.items.iter().enumerate() {
+        run.progress.counts(Some(i as u64), Some(total));
+        let base = workflows
+            .iter()
+            .find(|(m, _)| m == &item.mode)
+            .map(|(_, g)| g)
+            .ok_or_else(|| err("workflow_pin_mismatch", "no workflow for the mode"))?;
+        let v = run.render_item(l, item, base)?;
+        if v["ok"] == json!(true) {
+            render_s.push(v["seconds"].as_f64().unwrap_or(0.0));
+        }
+        results.push(v);
+    }
+    run.progress.counts(Some(total), Some(total));
+    Ok(())
+}
+
+/// Terminate the Pod, read the list back, record the cost and build the answer.
+#[allow(clippy::too_many_arguments)]
+fn finish(
+    run: &mut Run<'_, '_>,
+    l: &Loaded,
+    log: &JobLog,
+    _key: &str,
+    card: &Card,
+    price: f64,
+    mut results: Vec<Value>,
+    render_s: Vec<f64>,
+    outcome: Result<(), Value>,
+    mut timings: Value,
+) -> Value {
+    run.progress.stage("terminate");
+    let (terminated, billable_left) = terminate(run);
+    let elapsed = run.timer.elapsed();
+    let usd = round(elapsed * price / 3600.0, 4);
+    log.ended_with(&run.pod_id, if terminated { "terminated" } else { "unconfirmed" }, Some(usd));
+    run.progress.finish();
+    let fatal = match &outcome {
+        Err(e) => e.clone(),
+        Ok(_) => Value::Null,
+    };
+    // an item the run never reached gets the fault that stopped the run
+    for it in &l.list.items {
+        if !results.iter().any(|r| r["id"] == json!(it.id)) {
+            let (code, msg) = if fatal.is_null() {
+                ("not_run".to_string(), "the run ended before this item".to_string())
+            } else {
+                (fatal["code"].as_str().unwrap_or("not_run").to_string(), fatal["message"].as_str().unwrap_or("").to_string())
+            };
+            results.push(item_error(it, 0.0, &code, msg));
+        }
+    }
+    let failed: Vec<Value> = results.iter().filter(|r| r["ok"] != json!(true)).map(|r| r["id"].clone()).collect();
+    timings["render_s_per_item"] = json!(render_s);
+    let mut v = json!({
+        "schema": SCHEMA,
+        "ok": fatal.is_null() && failed.is_empty() && terminated,
+        "workflow": pod::WORKFLOW_ID, "model": l.list.model,
+        "pod": {"id": run.pod_id, "card": card.id, "cloud": card.cloud, "usd_per_hour": price},
+        "timings": timings,
+        "items": results,
+        "failed": failed,
+        "usd_spent": usd,
+        "terminated": terminated,
+        "billable_left": billable_left,
+        "verified_on_real_runpod": false,
+        "error": fatal,
+    });
+    if l.example {
+        if let Some(p) = v["items"][0]["files"]["master_png"].as_str() {
+            v["picture"] = json!(l.root.join(p).display().to_string());
+        }
+    }
+    v
+}
+
+/// Terminate the Pod and read the list back. Only an id RunPod no longer lists counts as gone.
+fn terminate(run: &mut Run<'_, '_>) -> (bool, Vec<String>) {
+    for _ in 0..3 {
+        match run.client.delete_pod(&run.pod_id) {
+            Ok(()) => break,
+            Err(_) => run.ctx.sleeper.sleep(Duration::from_secs(2)),
+        }
+    }
+    for attempt in 0..3 {
+        if let Ok(list) = run.client.list_pods() {
+            if !ids_of(&list).contains(&run.pod_id) {
+                if let Ok(mut r) = comfy_route::load(&run.d) {
+                    r.remote.owned_pods.retain(|x| x != &run.pod_id);
+                    let _ = comfy_route::save(&run.d, &r);
+                }
+                return (true, Vec::new());
+            }
+        }
+        if attempt < 2 {
+            let _ = run.client.delete_pod(&run.pod_id);
+            run.ctx.sleeper.sleep(Duration::from_secs(2));
+        }
+    }
+    (false, vec![run.pod_id.clone()])
+}
+
+/// The command: `comfy batch check` or `comfy batch run`.
+pub fn command(ctx: &Ctx<'_>, cmd: &BatchCommand) -> Value {
+    match cmd {
+        BatchCommand::Check(a) => check(ctx, a),
+        BatchCommand::Run(a) => {
+            run_batch(ctx, a, &|mode: &str| imagegen_providers::pod::fetch_workflow(&*ctx.transport, mode).map_err(|e| err_of(&e, true)))
+        }
+    }
+}
+
+/// End every Pod this tool recorded and did not terminate, unless a batch is running right now (`force` ends that one too).
+/// Ids that were on the account before this tool made anything are never touched. Returns what it did, or `None` when no Pod is
+/// recorded or the key is missing.
+pub fn terminate_owned(ctx: &Ctx<'_>, force: bool) -> Option<Value> {
+    let d = dir(ctx).ok()?;
+    let mut r = comfy_route::load(&d).ok()?;
+    if r.remote.owned_pods.is_empty() {
+        return None;
+    }
+    if !force {
+        let active = comfy_route::progress_json(comfy_route::read_progress(&d).as_ref());
+        if active["active"] == json!(true) && active["task"] == json!("batch") {
+            return None;
+        }
+    }
+    let client = runpod_client(ctx).ok()??;
+    let baseline = comfy_route::load_baseline(&d);
+    let mut terminated: Vec<String> = Vec::new();
+    let mut failed: Vec<Value> = Vec::new();
+    for id in r.remote.owned_pods.clone() {
+        if baseline.as_ref().is_some_and(|b| b.has(&id)) {
+            r.remote.owned_pods.retain(|x| x != &id);
+            failed.push(json!({"id": id, "code": "ownership_conflict"}));
+            continue;
+        }
+        match client.delete_pod(&id) {
+            Ok(()) => terminated.push(id),
+            Err(e) => failed.push(json!({"id": id, "code": comfy_route::error_code(&e, true), "message": e.message})),
+        }
+    }
+    match client.list_pods() {
+        Ok(list) => {
+            let on = ids_of(&list);
+            r.remote.owned_pods.retain(|id| on.contains(id));
+        }
+        Err(e) => failed.push(json!({"id": "list", "code": comfy_route::error_code(&e, true), "message": e.message})),
+    }
+    let _ = comfy_route::save(&d, &r);
+    Some(json!({"terminated": terminated, "failed": failed, "billable_left": r.remote.owned_pods}))
+}
+
+/// The recovery that every `comfy` command that is not a plain read starts with.
+pub fn recover_pods(ctx: &Ctx<'_>) -> Option<Value> {
+    terminate_owned(ctx, false)
+}
+
+/// `comfy cancel` of a batch: terminate its Pod. The running command sees the end of the task and stops.
+pub fn cancel_pod(ctx: &Ctx<'_>, d: &std::path::Path, pod_id: &str) -> Value {
+    let fail = |e: Value| json!({"schema": SCHEMA, "ok": false, "cancelled": null, "error": e});
+    let r = match comfy_route::load(d) {
+        Ok(r) => r,
+        Err(e) => return fail(err("bad_route", e)),
+    };
+    if !r.owns_pod(pod_id) {
+        return fail(err("not_cancellable", "that Pod is not one this tool created"));
+    }
+    if comfy_route::load_baseline(d).is_some_and(|b| b.has(pod_id)) {
+        return fail(err("ownership_conflict", "that Pod was on the account before this tool made anything"));
+    }
+    let client = match client_required(ctx) {
+        Ok(c) => c,
+        Err(e) => return fail(e),
+    };
+    if let Err(e) = client.delete_pod(pod_id) {
+        return fail(err_of(&e, true));
+    }
+    // the id stays recorded until a list read-back no longer shows it: the next command or the run itself confirms
+    ProgressWriter::new(d, "batch", "remote").finish();
+    json!({
+        "schema": SCHEMA, "ok": true, "cancelled": "batch",
+        "message": "The Pod was terminated. The files fetched so far stay",
+    })
+}
+
+/// A short readable summary.
+pub fn text(v: &Value) -> String {
+    let error = match v["error"].as_object() {
+        Some(e) => format!(
+            "\nerror [{}]: {}\nnext: {}",
+            e["code"].as_str().unwrap_or("?"),
+            e["message"].as_str().unwrap_or(""),
+            e["next_step"].as_str().unwrap_or("")
+        ),
+        None => String::new(),
+    };
+    if v.get("usd_spent").is_some() {
+        let done = v["items"].as_array().map(|a| a.iter().filter(|i| i["ok"] == json!(true)).count()).unwrap_or(0);
+        let total = v["items"].as_array().map(Vec::len).unwrap_or(0);
+        return format!(
+            "{done} of {total} item(s) done. USD {} spent. Pod {}{}",
+            v["usd_spent"],
+            if v["terminated"] == json!(true) { "terminated" } else { "NOT confirmed gone, run `comfy remove`" },
+            error
+        );
+    }
+    let n = v["items"].as_array().map(Vec::len).unwrap_or(0);
+    let bad = v["items"].as_array().map(|a| a.iter().filter(|i| i["ok"] != json!(true)).count()).unwrap_or(0);
+    format!(
+        "{n} item(s), {bad} with a problem. Estimate: {} to {} minutes, USD {} to {}{}",
+        v["estimate"]["minutes_low"], v["estimate"]["minutes_high"], v["estimate"]["usd_low"], v["estimate"]["usd_high"], error
+    )
+}

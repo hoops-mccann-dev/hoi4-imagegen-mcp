@@ -1190,6 +1190,7 @@ name = "imagegen-providers"
 version = "0.4.9"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.3",
  "imagegen-core",
  "schemars",
  "serde",

@@ -10,6 +10,7 @@ authors.workspace = true
 
 [dependencies]
 base64.workspace = true
+getrandom = "0.4"
 imagegen-core.workspace = true
 schemars.workspace = true
 serde.workspace = true

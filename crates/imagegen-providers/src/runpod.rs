@@ -428,6 +428,58 @@ impl RunPodClient {
             _ => Err(self.scoped_error(&resp, "serverless:write")),
         }
     }
+
+    /// Create a Pod. Returns RunPod's pod object. The caller records its id at once.
+    // https://docs.runpod.io/api-reference-v2/pods/create-a-pod.md (POST /v2/pods, scope pods:write, 201)
+    pub fn create_pod(&self, body: &Value) -> Result<Value, ProviderError> {
+        let resp = self.api_call(HttpRequest::post_json(self.api_url("/pods"), body))?;
+        if resp.status != 200 && resp.status != 201 {
+            return Err(self.scoped_error(&resp, "pods:write"));
+        }
+        self.json_of(&resp, "create pod")
+    }
+
+    /// One Pod by id. `None` when RunPod no longer knows it.
+    // https://docs.runpod.io/api-reference-v2/pods/get-a-pod.md (GET /v2/pods/{id}, scope pods:read)
+    pub fn get_pod(&self, id: &str) -> Result<Option<Value>, ProviderError> {
+        let resp = self.api_call(HttpRequest::get(self.api_url(&format!("/pods/{}", crate::comfyui::pct(id)))))?;
+        match resp.status {
+            200 => self.json_of(&resp, "pod").map(Some),
+            404 => Ok(None),
+            _ => Err(self.scoped_error(&resp, "pods:read")),
+        }
+    }
+
+    /// Terminate a Pod. A Pod RunPod no longer knows counts as terminated.
+    // https://docs.runpod.io/api-reference-v2/pods/terminate-a-pod.md (DELETE /v2/pods/{id}, scope pods:write)
+    pub fn delete_pod(&self, id: &str) -> Result<(), ProviderError> {
+        let req =
+            HttpRequest { method: Method::Delete, url: self.api_url(&format!("/pods/{}", crate::comfyui::pct(id))), headers: vec![], body: vec![] };
+        let resp = self.api_call(req)?;
+        match resp.status {
+            200 | 202 | 204 | 404 => Ok(()),
+            _ => Err(self.scoped_error(&resp, "pods:write")),
+        }
+    }
+
+    /// RunPod's list price per hour of one GPU type in one cloud (`COMMUNITY` or `SECURE`), from the catalogue. `None` when the
+    /// catalogue does not list the type or the price.
+    // https://docs.runpod.io/api-reference-v2/catalog/list-gpu-types.md (scope catalog:read). Fields `id`, `price.community` and
+    // `price.secure` are USD per hour for one GPU.
+    pub fn pod_price(&self, gpu_id: &str, cloud: &str) -> Result<Option<f64>, ProviderError> {
+        let resp = self.api_call(HttpRequest::get(self.api_url("/catalog/gpus")))?;
+        if resp.status != 200 {
+            return Err(self.scoped_error(&resp, "catalog:read"));
+        }
+        let v = self.json_of(&resp, "catalog")?;
+        let key = if cloud.eq_ignore_ascii_case("SECURE") { "secure" } else { "community" };
+        Ok(v.get("gpus")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|g| g.get("id").and_then(Value::as_str) == Some(gpu_id))
+            .and_then(|g| g.pointer(&format!("/price/{key}")).and_then(Value::as_f64)))
+    }
 }
 
 /// The body that creates an endpoint for a worker variant: no worker kept warm, a short idle timeout, one worker at
