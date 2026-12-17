@@ -225,9 +225,8 @@ impl RemoteTarget {
             (Some(p), Some(run)) => Some(p * (run + st.delay_ms.unwrap_or(0)) as f64 / 1000.0 / 3600.0),
             _ => None,
         };
-        match &self.jobs {
-            Some(log) => log.ended_with(id, outcome, actual),
-            None => {}
+        if let Some(log) = &self.jobs {
+            log.ended_with(id, outcome, actual);
         }
     }
 
