@@ -15,6 +15,8 @@ use clap::{Args, Parser, Subcommand};
 use imagegen_mcp::{Engine, EngineError};
 use serde_json::{json, Value};
 
+pub mod status;
+
 /// Command line.
 #[derive(Parser, Debug)]
 #[command(name = "hoi4-imagegen", version, about = "Plan, generate, validate and install Hearts of Iron IV graphical assets")]
@@ -86,6 +88,12 @@ pub enum Command {
         #[arg(long)]
         check: bool,
     },
+    /// The ChatGPT-login route for other programs: sign-in, pacing and any fallback, as one JSON object with `--json`
+    /// (schema 1). Reads recorded state only: no network call and no prompt, and it exits 0 when signed out.
+    Status,
+    /// The fall back after a ChatGPT-login limit.
+    #[command(subcommand)]
+    Fallback(FallbackCommand),
     /// Print the risk note that `login` shows.
     LoginRiskNote,
     /// Clear the learned limit that sign-outs by the server lowered the number of ChatGPT-login requests at once to, so
@@ -105,6 +113,14 @@ pub enum Command {
         /// login, status or logout
         action: String,
     },
+}
+
+/// `fallback` subcommands.
+#[derive(Subcommand, Debug)]
+pub enum FallbackCommand {
+    /// End a rate-limit hold and its climb back now, then print the status. Does nothing (exit 0) when nothing holds.
+    /// A used-up plan window cannot be ended: the status shows when it resets.
+    End,
 }
 
 /// `ledger` subcommands.
@@ -308,6 +324,20 @@ pub fn account_action(command: &Command) -> Option<(&str, bool)> {
         Command::ChatgptLogin { action } => Some((action.as_str(), false)),
         _ => None,
     }
+}
+
+/// `Some(end)` for the status commands, which need no project and open no engine: `end` is true for `fallback end`.
+pub fn status_action(command: &Command) -> Option<bool> {
+    match command {
+        Command::Status => Some(false),
+        Command::Fallback(FallbackCommand::End) => Some(true),
+        _ => None,
+    }
+}
+
+/// Run a status command and return the text to print.
+pub fn status_command(cli: &Cli, end: bool, env: &dyn imagegen_core::config::EnvSource, clock: &dyn imagegen_core::hashing::Clock) -> String {
+    status::render(end, cli.json, &cli.project_root, env, clock)
 }
 
 /// True for the ledger commands, which open no engine: they read and write only the project's ledger.
@@ -564,6 +594,10 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
         | Command::Logout
         | Command::ChatgptLogin { .. } => {
             let text = account(&cli.command, &*engine.env, &*engine.clock).map_err(EngineError::invalid)?;
+            Ok((json!({"result": text}), 0, Some(text)))
+        }
+        Command::Status | Command::Fallback(_) => {
+            let text = status_command(cli, status_action(&cli.command) == Some(true), &*engine.env, &*engine.clock);
             Ok((json!({"result": text}), 0, Some(text)))
         }
         Command::Ledger(_) => {
