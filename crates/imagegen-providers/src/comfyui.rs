@@ -172,6 +172,8 @@ pub struct RemoteTarget {
     pub price_per_hour_usd: Option<f64>,
     /// Where started and ended jobs are recorded.
     pub jobs: Option<JobLog>,
+    /// Total USD this tool may spend on RunPod jobs, worst cases counted until a job's actual cost is known.
+    pub cap_usd: f64,
     /// Longest wait for a worker to take the job (cold start included) before it is cancelled.
     pub queue_timeout: Duration,
     /// Longest wait for a running job before it is cancelled.
@@ -188,6 +190,7 @@ impl RemoteTarget {
             image,
             price_per_hour_usd: None,
             jobs: None,
+            cap_usd: crate::comfy_route::DEFAULT_CAP_USD,
             queue_timeout: Duration::from_secs(600),
             run_timeout: Duration::from_millis(crate::runpod::EXECUTION_TIMEOUT_MS),
         }
@@ -214,6 +217,41 @@ impl RemoteTarget {
         if let Some(log) = &self.jobs {
             log.ended(id, outcome);
         }
+    }
+
+    /// A job ended after RunPod's status gave its times: record the actual cost in place of the worst case.
+    fn ended_costed(&self, id: &str, outcome: &str, st: &crate::runpod::JobStatus) {
+        let actual = match (self.price_per_hour_usd, st.execution_ms) {
+            (Some(p), Some(run)) => Some(p * (run + st.delay_ms.unwrap_or(0)) as f64 / 1000.0 / 3600.0),
+            _ => None,
+        };
+        match &self.jobs {
+            Some(log) => log.ended_with(id, outcome, actual),
+            None => {}
+        }
+    }
+
+    /// Check the spend cap and reserve this job's worst-case cost. Sends nothing. Returns the reservation key.
+    fn reserve(&self) -> Result<Option<String>, ProviderError> {
+        let worst = self.worst_case_usd().ok_or_else(|| {
+            ProviderError::unsupported("RunPod's price for this endpoint is not known, so the job's worst-case cost cannot be checked against the spend cap. Run `hoi4-imagegen comfy setup` to read it")
+                .with_code("spend_cap_reached")
+        })?;
+        let spent = self.jobs.as_ref().map_or(0.0, JobLog::spent_usd);
+        if spent + worst > self.cap_usd + 1e-9 {
+            return Err(ProviderError::unsupported(format!(
+                "the RunPod spend cap would be passed: USD {spent:.2} already spent or reserved, up to USD {worst:.2} more for this job, cap USD {:.2}. Raise the cap with `hoi4-imagegen comfy cap <usd>` or the variable {}",
+                self.cap_usd,
+                crate::comfy_route::MAX_USD_ENV
+            ))
+            .with_code("spend_cap_reached"));
+        }
+        Ok(self.jobs.as_ref().map(|log| {
+            let key =
+                format!("r{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+            log.reserve(&key, worst);
+            key
+        }))
     }
 
     /// The upper bound of one job's cost from RunPod's published price: the longest queue wait plus the longest run,
@@ -291,7 +329,7 @@ impl ComfyProvider {
         let (cost, notes) = if remote {
             (
                 CostModel::UnpublishedProxy { proxy_usd_by_quality: vec![], proxy_of: "RunPod bills GPU seconds at its published price".into() },
-                "RunPod serverless: billed per second of worker time at RunPod's published price for the endpoint's GPU pool. Built from RunPod's documentation and recorded answers, not verified on real RunPod.".to_string(),
+                "RunPod serverless: billed per second of worker time at RunPod's published price for the endpoint's GPU pool. Built from RunPod's documentation, not verified on real RunPod.".to_string(),
             )
         } else {
             (CostModel::Free, "Cost is the user's own compute.".to_string())
@@ -694,8 +732,23 @@ impl ComfyProvider {
         if !images.is_empty() {
             input["images"] = Value::Array(images);
         }
-        let id = client.submit(ep, &input)?;
-        t.started(ep, &id);
+        let key = t.reserve()?;
+        let id = match client.submit(ep, &input) {
+            Ok(id) => id,
+            Err(e) => {
+                // a job that may exist keeps its reservation. One that was refused costs nothing
+                if let (Some(k), Some(log)) = (&key, &t.jobs) {
+                    if e.retry != RetryClass::ReconcileFirst {
+                        log.release(k);
+                    }
+                }
+                return Err(e);
+            }
+        };
+        match (&key, &t.jobs) {
+            (Some(k), Some(log)) => log.started_for(ep, &id, k),
+            _ => t.started(ep, &id),
+        }
         let job = self.remote_job(client, ep, &id);
         ctx.notify(&job);
         let (mut queued, mut running) = (Duration::ZERO, Duration::ZERO);
@@ -739,14 +792,14 @@ impl ComfyProvider {
             };
             match st.state.as_str() {
                 "COMPLETED" => {
-                    t.ended(&id, "completed");
+                    t.ended_costed(&id, "completed", &st);
                     if let Some(d) = st.delay_ms.filter(|d| *d >= 10_000) {
                         notes.push(format!("waited {} s for a RunPod worker (a cold start when no worker was up)", d / 1000));
                     }
                     return self.collect_remote(&job, &st, notes);
                 }
                 "FAILED" => {
-                    t.ended(&id, "failed");
+                    t.ended_costed(&id, "failed", &st);
                     return Err(ProviderError::new(
                         ErrorKind::ServerError,
                         RetryClass::Terminal,
@@ -762,7 +815,7 @@ impl ComfyProvider {
                         .with_job(job));
                 }
                 "TIMED_OUT" => {
-                    t.ended(&id, "timed_out");
+                    t.ended_costed(&id, "timed_out", &st);
                     return Err(ProviderError::new(
                         ErrorKind::ServerError,
                         RetryClass::Terminal,

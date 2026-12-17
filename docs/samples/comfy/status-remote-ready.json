@@ -10,7 +10,7 @@
     "endpoint_id": "ep-synthetic-1",
     "image": "runpod/worker-comfyui:5.11.0-sdxl",
     "key_present": true,
-    "message": "1 worker(s) up, 0 job(s) waiting. The RunPod route is built from RunPod's documentation and recorded answers and is not verified on real RunPod.",
+    "message": "1 worker(s) up, 0 job(s) waiting. The RunPod route is built from RunPod's documentation and is not verified on real RunPod.",
     "price_per_hour_usd": 1.1,
     "provider": "runpod",
     "state": "ready",

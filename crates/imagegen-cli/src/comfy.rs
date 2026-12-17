@@ -2,12 +2,13 @@
 //!
 //! The user picks the route (`comfy use local` or `comfy use remote`), `comfy setup` makes or reuses the RunPod
 //! endpoint, `comfy test` makes one small picture, `comfy status` describes both routes and `comfy stop` cancels every
-//! RunPod job this tool started. The JSON shapes are schema 1 (see `docs/reference.md`, "ComfyUI for other
+//! RunPod job this tool started, and `comfy cap` sets the most USD RunPod jobs may cost in total. The JSON shapes are schema 1 (see `docs/reference.md`, "ComfyUI for other
 //! programs"). Fields may be added under one schema, never removed or changed.
 //!
-//! What may cost money: only `comfy test` on the remote route runs a paid job. `comfy setup` creates an endpoint that
+//! What may cost money: only `comfy test` and generations on the remote route run a paid job, and each is refused with
+//! `spend_cap_reached` when its worst-case cost would pass the cap. `comfy setup` creates an endpoint that
 //! keeps no worker running, and `comfy status` and `comfy stop` make only free calls. The RunPod route is built from
-//! RunPod's documentation and recorded answers and is not verified on real RunPod, so every object says
+//! RunPod's documentation and is not verified on real RunPod, so every object says
 //! `verified_on_real_runpod: false`.
 
 // ProviderError is large, as in imagegen-providers, which allows the same lint
@@ -50,6 +51,12 @@ pub enum ComfyCommand {
     Test,
     /// Cancel every RunPod job this tool started that has not ended, and show the workers still up.
     Stop,
+    /// Set the most USD this tool may spend on RunPod jobs in total (default 1.00). Saved in the route file.
+    /// HOI4_IMAGEGEN_RUNPOD_MAX_USD wins over it.
+    Cap {
+        /// The cap in USD.
+        usd: f64,
+    },
 }
 
 /// `comfy use` subcommands.
@@ -166,7 +173,7 @@ fn local_status(ctx: &Ctx<'_>, dir: &Path, route: &RouteFile) -> Value {
 fn remote_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
     let key_present = ctx.env.get(comfy_route::RUNPOD_KEY_ENV).is_some();
     let r = &route.remote;
-    let not_verified = "The RunPod route is built from RunPod's documentation and recorded answers and is not verified on real RunPod.";
+    let not_verified = "The RunPod route is built from RunPod's documentation and is not verified on real RunPod.";
     let (state, running, message): (&str, u64, String) = match (&r.endpoint_id, key_present) {
         (None, _) => match r.state.as_deref() {
             Some("creating") => ("creating", 0, "comfy setup is creating the endpoint".to_string()),
@@ -191,6 +198,7 @@ fn remote_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
             Err(e) => ("error", 0, e["message"].as_str().unwrap_or("").to_string()),
         },
     };
+    let spent = dir(ctx).map(|d| (JobLog::in_dir(&d).spent_usd() * 1_000_000.0).round() / 1_000_000.0).unwrap_or(0.0);
     json!({
         "provider": "runpod",
         "key_present": key_present,
@@ -199,6 +207,8 @@ fn remote_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
         "state": state,
         "workers_running": running,
         "price_per_hour_usd": r.price_per_hour_usd,
+        "spent_usd": spent,
+        "cap_usd": comfy_route::spend_cap(route, ctx.env),
         "verified_on_real_runpod": false,
         "message": format!("{message}. {not_verified}"),
     })
@@ -257,6 +267,18 @@ pub fn use_route(ctx: &Ctx<'_>, cmd: &UseCommand) -> Result<Value, Value> {
             }
         }
     }
+    comfy_route::save(&d, &r).map_err(|e| err("bad_route", e))?;
+    Ok(status(ctx))
+}
+
+/// `comfy cap <usd>`: save the RunPod spend cap in the route file. Returns the status after the change.
+pub fn cap(ctx: &Ctx<'_>, usd: f64) -> Result<Value, Value> {
+    if !usd.is_finite() || usd < 0.0 {
+        return Err(err("bad_cap", "the spend cap must be a number of USD, zero or more"));
+    }
+    let d = dir(ctx)?;
+    let mut r = comfy_route::load(&d).unwrap_or_default();
+    r.remote.max_usd = Some(usd);
     comfy_route::save(&d, &r).map_err(|e| err("bad_route", e))?;
     Ok(status(ctx))
 }
@@ -572,6 +594,10 @@ pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
             let c = i32::from(v["ok"] != json!(true));
             (v, c)
         }
+        ComfyCommand::Cap { usd } => match cap(ctx, *usd) {
+            Ok(v) => (v, 0),
+            Err(e) => (json!({"schema": SCHEMA, "ok": false, "error": e}), 1),
+        },
         ComfyCommand::Stop => {
             let v = stop(ctx);
             let c = i32::from(v["ok"] != json!(true));
@@ -594,7 +620,7 @@ pub fn text(cmd: &ComfyCommand, v: &Value) -> String {
         None => String::new(),
     };
     match cmd {
-        ComfyCommand::Status | ComfyCommand::Use(_) if v.get("local").is_some() => format!(
+        ComfyCommand::Status | ComfyCommand::Use(_) | ComfyCommand::Cap { .. } if v.get("local").is_some() => format!(
             "route: {} (template {})\nlocal: {}\nremote: {}",
             v["route"].as_str().unwrap_or("none"),
             v["template"].as_str().unwrap_or("?"),
