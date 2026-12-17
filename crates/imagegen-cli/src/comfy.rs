@@ -10,6 +10,9 @@
 //! RunPod's documentation and recorded answers and is not verified on real RunPod, so every object says
 //! `verified_on_real_runpod: false`.
 
+// ProviderError is large, as in imagegen-providers, which allows the same lint
+#![allow(clippy::result_large_err)]
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
