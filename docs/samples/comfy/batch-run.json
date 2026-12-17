@@ -1,0 +1,70 @@
+{
+  "billable_left": [],
+  "error": null,
+  "failed": [],
+  "items": [
+    {
+      "character": "AAA_gen_marshal",
+      "error": null,
+      "files": {
+        "dds": {
+          "large": "gfx/leaders/AAA/gen_marshal.dds",
+          "small": null
+        },
+        "game_png": ".hoi4-imagegen/batch/gen_marshal_game.png",
+        "master_png": ".hoi4-imagegen/batch/gen_marshal_master.png"
+      },
+      "id": "gen_marshal",
+      "ok": true,
+      "role": "country_leader",
+      "seconds": 48.0,
+      "sprite": {
+        "large": "GFX_gen_marshal",
+        "small": null
+      }
+    },
+    {
+      "character": "AAA_gen_advisor",
+      "error": null,
+      "files": {
+        "dds": {
+          "large": "gfx/leaders/AAA/gen_advisor.dds",
+          "small": "gfx/leaders/AAA/gen_advisor_small.dds"
+        },
+        "game_png": ".hoi4-imagegen/batch/gen_advisor_game.png",
+        "master_png": ".hoi4-imagegen/batch/gen_advisor_master.png"
+      },
+      "id": "gen_advisor",
+      "ok": true,
+      "role": "advisor",
+      "seconds": 48.0,
+      "sprite": {
+        "large": "GFX_gen_advisor",
+        "small": "GFX_gen_advisor_small"
+      }
+    }
+  ],
+  "model": "gguf-q8",
+  "ok": true,
+  "pod": {
+    "card": "NVIDIA RTX A5000",
+    "cloud": "COMMUNITY",
+    "id": "pod1",
+    "usd_per_hour": 0.16
+  },
+  "schema": 1,
+  "terminated": true,
+  "timings": {
+    "boot_s": 10.0,
+    "create_s": 20.0,
+    "download_s": null,
+    "install_s": 10.0,
+    "render_s_per_item": [
+      48.0,
+      48.0
+    ]
+  },
+  "usd_spent": 0.0011,
+  "verified_on_real_runpod": false,
+  "workflow": "comfyui-hoi4-portraits@v1.0.2"
+}
