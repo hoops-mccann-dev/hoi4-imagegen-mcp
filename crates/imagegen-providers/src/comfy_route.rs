@@ -28,6 +28,10 @@ pub const DEFAULT_LOCAL_ENDPOINT: &str = "http://127.0.0.1:8188";
 pub const DEFAULT_TEMPLATE: &str = "sdxl";
 /// The key variable of the remote route.
 pub const RUNPOD_KEY_ENV: &str = "RUNPOD_API_KEY";
+/// Variable that sets the RunPod spend cap in USD. It wins over the route file.
+pub const MAX_USD_ENV: &str = "HOI4_IMAGEGEN_RUNPOD_MAX_USD";
+/// The RunPod spend cap in USD when neither the variable nor the route file sets one.
+pub const DEFAULT_CAP_USD: f64 = 1.0;
 
 /// The bundled templates, one per model a worker-comfyui image carries.
 pub const BUNDLED: &[(&str, &str)] = &[
@@ -73,6 +77,8 @@ pub struct RemoteRoute {
     pub state: Option<String>,
     /// The last setup error, redacted.
     pub last_error: Option<String>,
+    /// The RunPod spend cap in USD, set by `comfy cap`. `HOI4_IMAGEGEN_RUNPOD_MAX_USD` wins over it.
+    pub max_usd: Option<f64>,
 }
 
 /// The route file.
@@ -101,6 +107,15 @@ impl RouteFile {
     pub fn local_endpoint(&self) -> &str {
         self.local.endpoint.as_deref().unwrap_or(DEFAULT_LOCAL_ENDPOINT)
     }
+}
+
+/// The RunPod spend cap in USD: the variable when it holds a valid amount, else the route file, else the default.
+pub fn spend_cap(route: &RouteFile, env: &dyn EnvSource) -> f64 {
+    let valid = |x: f64| x.is_finite() && x >= 0.0;
+    if let Some(v) = env.get(MAX_USD_ENV).and_then(|t| t.trim().parse::<f64>().ok()).filter(|x| valid(*x)) {
+        return v;
+    }
+    route.remote.max_usd.filter(|x| valid(*x)).unwrap_or(DEFAULT_CAP_USD)
 }
 
 /// The route folder for this user, or `None` when the environment names no home.
@@ -189,9 +204,60 @@ impl JobLog {
         self.append(&json!({"event": "start", "endpoint": endpoint, "id": id, "at": now()}));
     }
 
+    /// A job started, and it is the one the reservation `key` was made for.
+    pub fn started_for(&self, endpoint: &str, id: &str, key: &str) {
+        self.append(&json!({"event": "start", "endpoint": endpoint, "id": id, "key": key, "at": now()}));
+    }
+
     /// A job ended (finished, failed, cancelled or gone).
     pub fn ended(&self, id: &str, outcome: &str) {
-        self.append(&json!({"event": "end", "id": id, "outcome": outcome, "at": now()}));
+        self.ended_with(id, outcome, None);
+    }
+
+    /// A job ended, with its actual cost in USD when RunPod's status gave the times.
+    pub fn ended_with(&self, id: &str, outcome: &str, actual_usd: Option<f64>) {
+        let mut v = json!({"event": "end", "id": id, "outcome": outcome, "at": now()});
+        if let Some(a) = actual_usd {
+            v["actual_usd"] = json!(a);
+        }
+        self.append(&v);
+    }
+
+    /// Reserve the worst-case cost of a job before it is sent.
+    pub fn reserve(&self, key: &str, worst_usd: f64) {
+        self.append(&json!({"event": "reserve", "key": key, "worst_usd": worst_usd, "at": now()}));
+    }
+
+    /// Give a reservation back because the job was never accepted.
+    pub fn release(&self, key: &str) {
+        self.append(&json!({"event": "release", "key": key, "at": now()}));
+    }
+
+    /// Total USD spent or reserved: for each job its actual cost when known, else its worst case.
+    pub fn spent_usd(&self) -> f64 {
+        let text = std::fs::read_to_string(&self.path).unwrap_or_default();
+        // key -> (worst, actual)
+        let mut jobs: Vec<(String, f64, Option<f64>)> = Vec::new();
+        let mut by_id: Vec<(String, String)> = Vec::new();
+        for line in text.lines() {
+            let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+            let key = v["key"].as_str().unwrap_or_default().to_string();
+            match v["event"].as_str() {
+                Some("reserve") => jobs.push((key, v["worst_usd"].as_f64().unwrap_or(0.0), None)),
+                Some("release") => jobs.retain(|j| j.0 != key),
+                Some("start") if !key.is_empty() => by_id.push((v["id"].as_str().unwrap_or_default().to_string(), key)),
+                Some("end") => {
+                    let id = v["id"].as_str().unwrap_or_default();
+                    if let (Some(a), Some((_, k))) = (v["actual_usd"].as_f64(), by_id.iter().find(|(i, _)| i == id)) {
+                        if let Some(j) = jobs.iter_mut().find(|j| &j.0 == k) {
+                            j.2 = Some(a);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        jobs.iter().map(|j| j.2.unwrap_or(j.1)).sum::<f64>() + 0.0
     }
 
     /// Jobs started and not ended, oldest first.
@@ -236,6 +302,7 @@ pub fn next_step(code: &str) -> &'static str {
         "job_expired" => "RunPod no longer knows the job. Start it again.",
         "cancelled" => "The job was cancelled. Nothing more runs for it.",
         "endpoint_image_mismatch" => "The endpoint runs another model image than the template needs. Run `hoi4-imagegen comfy setup` to make an endpoint for this template.",
+        "spend_cap_reached" => "The RunPod spend cap is used up. Raise it with `hoi4-imagegen comfy cap <usd>` or set HOI4_IMAGEGEN_RUNPOD_MAX_USD, then try again.",
         "input_too_large" => "Use fewer or smaller reference images.",
         "workflow_rejected" => "ComfyUI refused the workflow. Read the message and fix the template.",
         "bad_output" => "The answer could not be read. Try again, and report it if it repeats.",
@@ -309,6 +376,35 @@ mod tests {
         let env = MapEnv::from_pairs(&[("APPDATA", "/a"), ("HOME", "/h"), ("XDG_DATA_HOME", "/d")]);
         assert!(route_dir(&env).unwrap().ends_with("hoi4-imagegen/comfy"));
         assert!(route_dir(&MapEnv::from_pairs(&[])).is_none());
+    }
+
+    #[test]
+    fn the_cap_follows_the_variable_then_the_file_then_the_default() {
+        let mut r = RouteFile::default();
+        let none = MapEnv::from_pairs(&[]);
+        assert_eq!(spend_cap(&r, &none), 1.0);
+        r.remote.max_usd = Some(2.5);
+        assert_eq!(spend_cap(&r, &none), 2.5);
+        assert_eq!(spend_cap(&r, &MapEnv::from_pairs(&[(MAX_USD_ENV, "0.4")])), 0.4);
+        assert_eq!(spend_cap(&r, &MapEnv::from_pairs(&[(MAX_USD_ENV, "lots")])), 2.5, "a bad value is ignored");
+    }
+
+    #[test]
+    fn the_spend_total_counts_worst_cases_until_actual_costs_replace_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = JobLog::in_dir(dir.path());
+        assert_eq!(log.spent_usd(), 0.0);
+        log.reserve("k1", 0.25);
+        log.started_for("ep", "a", "k1");
+        log.reserve("k2", 0.25);
+        log.release("k2");
+        assert_eq!(log.spent_usd(), 0.25);
+        log.ended_with("a", "completed", Some(0.01));
+        assert_eq!(log.spent_usd(), 0.01);
+        log.reserve("k3", 0.25);
+        log.started_for("ep", "b", "k3");
+        log.ended("b", "cancelled");
+        assert!((log.spent_usd() - 0.26).abs() < 1e-9, "no actual cost known: the worst case stays");
     }
 
     #[test]

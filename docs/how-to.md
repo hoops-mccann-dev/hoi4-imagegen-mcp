@@ -315,7 +315,9 @@ Give every call of one round the same `batch` name, for example `"batch": "gate_
 
 ComfyUI runs the same workflow templates on your own computer or on RunPod serverless. The tools see one provider, `comfyui`, either way. Your choice of route decides where the picture is made.
 
-**The RunPod route is built from RunPod's documentation and recorded answers. It is not verified on real RunPod.** Every answer of the `comfy` commands says so with `"verified_on_real_runpod": false`.
+**The RunPod route is built from RunPod's documentation. It is not verified on real RunPod.** Every answer of the `comfy` commands says so with `"verified_on_real_runpod": false`.
+
+**Spend cap.** RunPod jobs may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. Before every paid job the tool adds the job's worst case (the endpoint's longest wait plus longest run at the catalogue price) to what it has already spent, and refuses with `spend_cap_reached` when the sum passes the cap. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>` on both of its hosts.
 
 ### On your own computer
 

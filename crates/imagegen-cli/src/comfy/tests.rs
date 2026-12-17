@@ -1,4 +1,5 @@
-//! `comfy` commands against SYNTHETIC answers written from RunPod's and ComfyUI's documented shapes. Nothing here
+//! `comfy` commands against SYNTHETIC answers written from RunPod's and ComfyUI's documented shapes, not recorded from
+//! RunPod. They are replaced by recorded real answers after the first real run. Nothing here
 //! reaches a network: the fixture transport refuses every route it was not given.
 
 use super::*;
@@ -263,7 +264,7 @@ fn test_remote_success_reports_progress_cost_and_closes_the_job() {
     let body: Value = serde_json::from_slice(&run.body).unwrap();
     assert_eq!(body["input"]["workflow"]["6"]["inputs"]["text"], TEST_PROMPT, "the same graph template as local");
     assert_eq!(body["input"]["workflow"]["4"]["inputs"]["ckpt_name"], "sd_xl_base_1.0.safetensors");
-    assert!(run.headers.iter().any(|(k, v)| k == "authorization" && v == KEY));
+    assert!(run.headers.iter().any(|(k, v)| k == "Authorization" && v == &format!("Bearer {KEY}")));
     assert!(rig.log().open().is_empty(), "the job is recorded as ended");
     assert!(!rig.urls().iter().any(|u| u.contains("/cancel/")), "a finished job needs no cancel");
 }
@@ -472,4 +473,54 @@ fn readable_text_names_the_error_and_the_next_step() {
     let (t, code) = run(&ComfyCommand::Status, true, &rig.ctx());
     assert_eq!(code, 0);
     assert_eq!(serde_json::from_str::<Value>(&t).unwrap()["schema"], 1);
+}
+
+#[test]
+fn a_job_that_could_pass_the_cap_is_refused_before_any_request_is_sent() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    // 0.72 USD per hour over 20 minutes of worst case is 0.24 USD
+    let v = cap(&rig.ctx(), 0.2).unwrap();
+    assert_eq!(v["remote"]["cap_usd"], 0.2);
+    assert_eq!(v["remote"]["spent_usd"], 0.0);
+    let v = test(&rig.ctx());
+    assert_eq!(v["ok"], false);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "{v}");
+    assert!(v["error"]["message"].as_str().unwrap().contains("comfy cap"), "{v}");
+    assert!(!rig.urls().iter().any(|u| u.ends_with("/run")), "no job request: {:?}", rig.urls());
+    assert!(cap(&rig.ctx(), -1.0).is_err());
+}
+
+#[test]
+fn the_variable_wins_over_the_file_and_the_default_is_one_dollar() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    assert_eq!(status(&rig.ctx())["remote"]["cap_usd"], 1.0);
+    cap(&rig.ctx(), 5.0).unwrap();
+    assert_eq!(status(&rig.ctx())["remote"]["cap_usd"], 5.0);
+    let d = rig.dir.path().display().to_string();
+    let env = MapEnv::from_pairs(&[(comfy_route::DIR_ENV, d.as_str()), (comfy_route::RUNPOD_KEY_ENV, KEY), (comfy_route::MAX_USD_ENV, "0.1")]);
+    let ctx = Ctx { env: &env, transport: rig.fixture.clone(), sleeper: Arc::new(NoSleep), project_root: rig.dir.path() };
+    assert_eq!(status(&ctx)["remote"]["cap_usd"], 0.1);
+    let v = test(&ctx);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "the variable's 0.1 refuses a job the file's 5.0 would allow: {v}");
+    assert!(!rig.urls().iter().any(|u| u.ends_with("/run")));
+}
+
+#[test]
+fn the_actual_cost_replaces_the_worst_case_when_a_job_ends() {
+    let rig = Rig::new(true);
+    rig.remote_ready();
+    rig.fixture.respond(Method::Post, "/v2/ep-synthetic-1/run", 200, &[], r#"{"id":"job-1","status":"IN_QUEUE"}"#);
+    rig.fixture.respond(Method::Get, "/status/job-1", 200, &[], completed());
+    // a reservation that was never closed counts at its worst case
+    rig.log().reserve("old", 0.3);
+    assert_eq!(status(&rig.ctx())["remote"]["spent_usd"], 0.3);
+    let v = test(&rig.ctx());
+    assert_eq!(v["ok"], true, "{v}");
+    // 0.72 USD per hour over 42 s of wait and 9 s of run
+    assert_eq!(status(&rig.ctx())["remote"]["spent_usd"], 0.3102);
+    // a second job would now reserve 0.24 on top of 0.3102 and still fit under 1.00, but not under 0.5
+    cap(&rig.ctx(), 0.5).unwrap();
+    assert_eq!(test(&rig.ctx())["error"]["code"], "spend_cap_reached");
 }

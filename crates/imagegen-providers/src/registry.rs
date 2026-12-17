@@ -243,6 +243,7 @@ pub fn comfy_for_route(
             let mut target = RemoteTarget::new(client, route.remote.endpoint_id.clone(), route.remote.image.clone());
             target.price_per_hour_usd = route.remote.price_per_hour_usd;
             target.jobs = Some(comfy_route::JobLog::in_dir(dir));
+            target.cap_usd = comfy_route::spend_cap(route, env);
             Ok(Some(ComfyProvider::remote(template, target, transport)))
         }
         None => Ok(None),
