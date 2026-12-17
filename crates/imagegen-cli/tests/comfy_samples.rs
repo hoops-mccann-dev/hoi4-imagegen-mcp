@@ -22,8 +22,11 @@ struct Server {
     port: u16,
 }
 
+/// One route: method, path and its answers (status, body).
+type Route<'a> = (&'a str, &'a str, Vec<(u16, String)>);
+
 impl Server {
-    fn start(routes: Vec<(&str, &str, Vec<(u16, String)>)>) -> Server {
+    fn start(routes: Vec<Route<'_>>) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let answers: Answers = Arc::new(Mutex::new(routes.into_iter().map(|(m, p, a)| (m.to_string(), p.to_string(), a)).collect()));
