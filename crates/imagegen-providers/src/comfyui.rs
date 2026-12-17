@@ -405,8 +405,8 @@ impl ComfyProvider {
                 self.endpoint,
                 missing.join(", "),
                 self.template.name
-            )))
-            .with_code("missing_nodes")
+            ))
+            .with_code("missing_nodes"))
         }
     }
 
