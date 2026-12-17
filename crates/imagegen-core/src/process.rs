@@ -429,6 +429,11 @@ pub fn apply(img: &Rgba, op: &Op) -> Result<Rgba> {
 /// icon never had, which is what turns a small wrong-family image into a "valid" icon.
 pub const ICON_MAX_UPSCALE: f64 = 1.25;
 
+/// Largest enlargement of a loading screen (1920x1440). Providers return at most about 1536 px on the long side, which
+/// is a 4:3 crop of 1365x1024 or more, so the finish enlarges by about 1.4 times with Lanczos. A source smaller than
+/// 1280x960 would need more and is refused.
+pub const LOADING_MAX_UPSCALE: f64 = 1.5;
+
 /// Error code of a refused enlargement.
 pub const UPSCALE_CODE: &str = "GFX-UPSCALE-LIMIT";
 

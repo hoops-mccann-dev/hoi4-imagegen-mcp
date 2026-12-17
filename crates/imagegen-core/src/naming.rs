@@ -56,6 +56,26 @@ pub fn validate_flag_name(value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Ace portrait names are the sprite name without `GFX_`, which keeps vanilla's capitals (`GER_ace_Erich_Hartmann`,
+/// `FIN_ace_m_2`): letters and digits, single underscores, a letter first.
+pub fn validate_ace_name(value: &str) -> Result<()> {
+    let ok = !value.is_empty()
+        && value.len() <= MAX_NAME_LEN
+        && value.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false)
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !value.ends_with('_')
+        && !value.contains("__");
+    if !ok {
+        return Err(Error::Invalid(format!(
+            "ace name '{value}' must be the sprite name without GFX_, such as GER_ace_Erich_Hartmann or ace_m_4: letters, digits and single underscores, a letter first, at most {MAX_NAME_LEN} characters"
+        )));
+    }
+    if is_reserved_name(value) {
+        return Err(Error::Invalid(format!("ace name '{value}' is a reserved device name")));
+    }
+    Ok(())
+}
+
 /// Expand `{feature_slug}`, `{asset}`, `{ASSET}` (the asset name in upper case, for the vanilla
 /// `GFX_MODIFIER_<KEY>` convention) and `{prefix}` in a pattern. Unknown placeholders are an error.
 pub fn expand(pattern: &str, feature_slug: &str, asset: &str, prefix: &str) -> Result<String> {
@@ -148,6 +168,16 @@ mod tests {
         }
         for bad in ["", "Iron", "1x", "a__b", "a_", "has space", "a-b", "../x", "nul", "con", &"a".repeat(49)] {
             assert!(validate_snake("asset", bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ace_names_keep_their_capitals() {
+        for ok in ["GER_ace_Erich_Hartmann", "ace_m_4", "FIN_ace_f_1"] {
+            validate_ace_name(ok).unwrap();
+        }
+        for bad in ["", "_ace", "ace__m", "ace_", "a b", "../x", "nul"] {
+            assert!(validate_ace_name(bad).is_err(), "{bad}");
         }
     }
 

@@ -3,11 +3,11 @@
 use crate::error::{Error, Result};
 use crate::family::Family;
 use crate::lookup::{derived_companions, lookup_of};
-use crate::naming::{expand, validate_flag_name, validate_snake};
+use crate::naming::{expand, validate_ace_name, validate_flag_name, validate_snake};
 use crate::pixels::Rgba;
 use crate::profile::{Container, Profile};
 use crate::resize::resize_lanczos3;
-use crate::sprite::{animated_sprite, framed_sprite, framed_sprite_eager, plain_sprite, shine_sprite, SpriteEntry};
+use crate::sprite::{animated_sprite, eager_sprite, framed_sprite, framed_sprite_eager, plain_sprite, shine_sprite, SpriteEntry};
 use crate::{dds, tga};
 
 /// Name ending of a balance of power side and of every stage of it.
@@ -37,6 +37,8 @@ pub struct FinalFile {
 pub fn validate_asset_name(category: Family, asset: &str) -> Result<()> {
     if category == Family::Flag {
         validate_flag_name(asset)
+    } else if category == Family::AcePortrait {
+        validate_ace_name(asset)
     } else {
         validate_snake("asset", asset)
     }
@@ -168,6 +170,7 @@ pub fn sprite_entries(
     let mut entries = vec![match &profile.imagegen.animation {
         Some(anim) => animated_sprite(&name, &main.rel, frames, anim)?,
         None if profile.frames > 1 => framed_sprite(&name, &main.rel, profile.frames),
+        None if profile.family == Family::Texticon => eager_sprite(&name, &main.rel),
         None => plain_sprite(&name, &main.rel),
     }];
     for companion in &spec.companions {
@@ -439,6 +442,23 @@ mod tests {
             ),
             CommanderTrait => ("stubborn", None, one("GFX_trait_stubborn", "gfx/interface/traits/iron_pact/trait_stubborn.dds")),
             PersonalTrait => ("gambler", None, one("GFX_trait_gambler", "gfx/interface/traits/iron_pact/personal/trait_gambler.dds")),
+            AcePortrait => ("GER_ace_Karl_Varga", None, one("GFX_GER_ace_Karl_Varga", "gfx/aces/iron_pact/GER_ace_Karl_Varga.dds")),
+            GameRuleIcon => ("open_borders", None, one("GFX_game_rule_open_borders", "gfx/game_rules/iron_pact/game_rule_open_borders.dds")),
+            IdeologyIcon => ("iron_pact", None, one("GFX_ideology_iron_pact_group", "gfx/interface/ideologies/iron_pact/iron_pact.dds")),
+            Texticon => ("supply_hub", None, one("GFX_supply_hub_texticon", "gfx/texticons/iron_pact/supply_hub.dds")),
+            EquipmentArchetype => (
+                "armored_car_equipment",
+                None,
+                one("GFX_archetype_armored_car_equipment_medium", "gfx/interface/archetypes/iron_pact/archetype_armored_car_equipment.dds"),
+            ),
+            LoadingScreen => (
+                "iron_pact",
+                None,
+                vec![
+                    ("GFX_load_iron_pact", "gfx/loadingscreens/load_iron_pact.dds", 1),
+                    ("GFX_load_iron_pact_small", "gfx/loadingscreens/load_iron_pact_small.dds", 1),
+                ],
+            ),
             Doctrine => ("deep_battle", None, one("GFX_doctrine_deep_battle", "gfx/interface/doctrines/iron_pact/doctrine_deep_battle.dds")),
             ReportEvent => ("border_clash", None, one("GFX_report_event_border_clash", "gfx/event_pictures/iron_pact/report_event_border_clash.dds")),
             NewsEvent => ("border_clash", None, one("GFX_news_event_border_clash", "gfx/event_pictures/iron_pact/news_event_border_clash.dds")),

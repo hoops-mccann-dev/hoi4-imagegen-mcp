@@ -90,6 +90,12 @@ pub fn lookup_of(family: Family) -> Lookup {
         OperationPicture => l(FullName, "operation phase: picture = {sprite}", "common/operation_phases/lar_historical_operations.txt:47 picture = GFX_phase_bruneval_attack -> interface/lar_operations.gfx:187 GFX_phase_infiltrate_military_bribe (210x176)", Some("infiltrate_military_bribe")),
         CommanderTrait | PersonalTrait => l(EngineKey, "name the unit leader trait {asset} in common/unit_leader (its icon is GFX_trait_<trait key>)", "common/unit_leader/*.txt: 189 of 196 leader traits have GFX_trait_<key>; traits have no icon field; hoi4.exe has GFX_trait_; interface/aat_traits.gfx:10 GFX_trait_jaeger", Some("jaeger")),
         Doctrine => l(FullName, "doctrine: icon = {sprite}", "common/doctrines/subdoctrines/land/combat_support_subdoctrines.txt:282 icon = GFX_doctrine_air_cavalry_medium", None),
+        GameRuleIcon => l(FullName, "game rule option: icon = {sprite}", "common/game_rules/00_game_rules.txt:305 icon = \"GFX_coups\" -> interface/game_rules.gfx:12 GFX_coups (29x30); the 17 sprites of interface/game_rules.gfx are named in full by option icons", None),
+        IdeologyIcon => l(EngineKey, "name the ideology group {asset} in common/ideologies (its icon is GFX_ideology_<ideology group>_group, and GFX_ideology_unknown when there is none)", "interface/countrypoliticsview.gfx:503 GFX_ideology_communism_group, :498 GFX_ideology_neutrality_group, :508 GFX_ideology_fascism_group and :513 GFX_ideology_democratic_group for the four groups of common/ideologies/00_ideologies.txt; hoi4.exe holds the strings GFX_ideology_ and _group and GFX_ideology_unknown", Some("communism")),
+        Texticon => l(FullName, "text: \u{a3}{asset}_texticon (the pound sign, the sprite name without GFX_, and the pound sign again) wherever the text should show the icon", "localisation/english: SUPPLYMODE_TOOLTIP_CAPITAL_NODE_SUPPLY_CAP uses \u{a3}supply_texticon\u{a3} -> interface/texticons.gfx GFX_supply_texticon; all 455 sprites of that file carry legacy_lazy_load = no", None),
+        LoadingScreen => l(FileName, "add \"load_{asset} = {}\" to a file in common/frontend/backgrounds (the game loads gfx/loadingscreens/load_{asset}.dds by file name, and the small picture is GFX_load_{asset}_small)", "common/frontend/backgrounds/base_backgrounds.txt:83 load_1 = {} and its header: the dds file lives in gfx/loadingscreens and a sprite named GFX_<key>_small is needed for the small icon; interface/small_background.gfx:3 GFX_load_1_small (192x144)", None),
+        EquipmentArchetype => l(EngineKey, "name the equipment archetype {asset} (its picture is GFX_archetype_<archetype key>_medium)", "interface/Technologies.gfx:76 GFX_archetype_armored_car_equipment_medium -> gfx/interface/archetypes/archetype_armored_car_equipment.dds (47x32); 23 sprites named GFX_archetype_<key>_medium", Some("armored_car_equipment")),
+        AcePortrait => l(EngineKey, "no script: the game picks GFX_{asset} for the ace it names (GFX_<TAG>_ace_<Name_Surname> for a named ace, GFX_<TAG>_ace_m_<n> or _f_<n> for random ones of a country, GFX_ace_m_<n> or _f_<n> for any country)", "interface/aces.gfx:1-10 (the file's own rules: a sprite that matches the ace's name and surname wins, else a random one from 0 up, _m_ and _f_ for the sexes) and :368 GFX_AUS_ace_Walter_Nowotny; hoi4.exe holds GFX_ace_ and GFX_ace_none", Some("ace_m_0")),
         ReportEvent | NewsEvent => l(FullName, "event: picture = {sprite}", "events/*.txt: 830 of 833 picture values are full GFX_ names (interface/eventpictures.gfx:14 GFX_news_event_polish_army)", None),
         Technology => l(EngineKey, "name the technology {asset} (its picture is GFX_<technology key>_medium). The picture alone does not put the technology in the tech tree: it needs a box in a tree, either a path from an existing vanilla technology (which needs a mod copy of that vanilla technology file under common/technologies) or the mod's own gridbox in a copy of interface/countrytechtreeview.gui (vanilla names its gridboxes like tech_support_tree). Without one the game logs \"Found no grid box for tech <technology key>\" and never draws the technology, whatever its x and y are. This tool writes neither", "interface/Technologies.gfx:183 GFX_infantry_weapons_medium for technology infantry_weapons; 429 of 552 technologies have GFX_<key>_medium; hoi4.exe pairs tech_icon with _medium", Some("infantry_weapons")),
         Achievement => l(FileName, "name the achievement {asset} in common/achievements.txt (the game loads gfx/achievements/<key>.dds, _grey.dds and _not_eligible.dds)", "gfx/achievements: 292 achievement keys have <key>.dds, <key>_grey.dds and (291) <key>_not_eligible.dds; no .gfx registers them", None),
@@ -191,6 +197,33 @@ pub const TECH_BOXES: [TechBox; 3] = [
     TechBox { key: "equipment_wide", canvas: [285, 56], item: [204, 72], when: "enables equipment, in the naval, artillery or electronics folders" },
 ];
 
+/// The sizes of vanilla's equipment archetype pictures (`gfx/interface/archetypes`, 22 files in 21 sizes, HOI4 1.20.1.0),
+/// which a plan may pick as its canvas. The picture sits in a box of its own size, and the sizes follow the
+/// equipment (a rifle is wide and low, a self-propelled gun nearly square), so a size is chosen per archetype.
+pub const ARCHETYPE_CANVASES: [[u32; 2]; 21] = [
+    [47, 32],
+    [49, 44],
+    [57, 30],
+    [58, 40],
+    [60, 29],
+    [60, 49],
+    [62, 29],
+    [70, 33],
+    [70, 40],
+    [71, 29],
+    [71, 33],
+    [72, 40],
+    [73, 29],
+    [74, 36],
+    [81, 23],
+    [82, 28],
+    [89, 34],
+    [90, 40],
+    [106, 29],
+    [122, 45],
+    [144, 29],
+];
+
 /// The canvases of [`TECH_BOXES`].
 pub const TECH_BOX_CANVASES: [[u32; 2]; 3] = [TECH_BOXES[0].canvas, TECH_BOXES[1].canvas, TECH_BOXES[2].canvas];
 
@@ -279,6 +312,9 @@ pub fn derived_companions(family: Family, canvas: [u32; 2]) -> Vec<DerivedCompan
         }
         Family::Building if canvas == [64, 64] => {
             vec![c("small", DeriveKind::LandmarkSmall, [32, 32], 2, 0, None, "{prefix}{asset}_small", "GFX_{asset}_icon_small")]
+        }
+        Family::LoadingScreen => {
+            vec![c("small", DeriveKind::TenthSize, [192, 144], 1, 0, None, "{prefix}{asset}_small", "GFX_{prefix}{asset}_small")]
         }
         Family::Medal => vec![c("small", DeriveKind::HalfSize, [28, 42], 1, 1, None, "{prefix}{asset}_small", "GFX_medal_icon_{asset}")],
         Family::OperationIcon => vec![c(

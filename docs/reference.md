@@ -70,13 +70,13 @@ The reply lists every icon: the sprite the tree names, the asset, its focuses an
 
 ## Families
 
-There are 45 families in seven groups. The group names the tool that plans them.
+There are 51 families in seven groups. The group names the tool that plans them.
 
 | Tool | Families |
 |---|---|
-| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine |
-| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement |
-| `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card |
+| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, game_rule_icon, ideology_icon, texticon |
+| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, loading_screen, equipment_archetype |
+| `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card, ace_portrait |
 | `hoi4.image_flag` | flag |
 | `hoi4.image_unit` | counter_large, counter_small, division_emblem, building, faction_logo, agency_logo |
 | `hoi4.image_interface` | modifier_stat_icon, gui_texture, super_event, model_reference (the input picture of an image-to-3D tool, not game art: install refuses it) |
@@ -110,7 +110,7 @@ A family never changes after the plan. `process`, `validate`, `review` and `inst
 * An image whose size belongs to another family is refused: `GFX-FAMILY-MISMATCH`.
 * An image whose pixels are already installed for another family is refused: `GFX-FAMILY-REUSE`.
 * Each group tool refuses a family of another group, in its schema and at run time.
-* Icons are never enlarged by more than 1.25 times.
+* Icons are never enlarged by more than 1.25 times, and a loading screen by no more than 1.5 times.
 
 ## Processing chains
 

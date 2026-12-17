@@ -178,17 +178,23 @@ families! {
     CommanderTrait => ("commander_trait", Icon, "commander trait icon"),
     PersonalTrait => ("personal_trait", Icon, "personal trait icon"),
     Doctrine => ("doctrine", Icon, "doctrine icon"),
+    GameRuleIcon => ("game_rule_icon", Icon, "game rule option icon"),
+    IdeologyIcon => ("ideology_icon", Icon, "ideology group icon"),
+    Texticon => ("texticon", Icon, "text icon"),
     ReportEvent => ("report_event", Picture, "report event picture"),
     NewsEvent => ("news_event", Picture, "news event picture"),
     DecisionCategoryPicture => ("decision_category_picture", Picture, "decision category picture"),
     OperationPicture => ("operation_picture", Picture, "intelligence operation picture"),
     Technology => ("technology", Picture, "technology picture"),
     Achievement => ("achievement", Picture, "achievement icon"),
+    LoadingScreen => ("loading_screen", Picture, "loading screen"),
+    EquipmentArchetype => ("equipment_archetype", Picture, "equipment archetype picture"),
     LeaderPortrait => ("leader_portrait", Portrait, "leader portrait"),
     CommanderPortrait => ("commander_portrait", Portrait, "commander portrait"),
     OperativePortrait => ("operative_portrait", Portrait, "operative portrait"),
     ScientistPortrait => ("scientist_portrait", Portrait, "scientist portrait"),
     AdvisorCard => ("advisor_card", Portrait, "advisor portrait card"),
+    AcePortrait => ("ace_portrait", Portrait, "air ace portrait"),
     Flag => ("flag", Flag, "country flag"),
     CounterLarge => ("counter_large", Unit, "large division counter"),
     CounterSmall => ("counter_small", Unit, "small division counter"),
@@ -253,7 +259,7 @@ mod tests {
 
     #[test]
     fn groups_partition_the_families() {
-        assert_eq!(Family::ALL.len(), 45);
+        assert_eq!(Family::ALL.len(), 51);
         let mut total = 0;
         for g in Group::ALL {
             let fams = g.families();
@@ -262,9 +268,9 @@ mod tests {
             total += fams.len();
         }
         assert_eq!(total, Family::ALL.len());
-        assert_eq!(Group::Icon.families().len(), 19);
-        assert_eq!(Group::Picture.families().len(), 6);
-        assert_eq!(Group::Portrait.families().len(), 5);
+        assert_eq!(Group::Icon.families().len(), 22);
+        assert_eq!(Group::Picture.families().len(), 8);
+        assert_eq!(Group::Portrait.families().len(), 6);
         assert_eq!(Group::Flag.families(), vec![Family::Flag]);
         assert_eq!(Group::Unit.families().len(), 6);
         assert_eq!(Group::Interface.families().len(), 4);

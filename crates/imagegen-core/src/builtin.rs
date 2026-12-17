@@ -561,6 +561,64 @@ const SPIN_RULES: &[&str] = &[
     "Real transparent background, nothing outside the round subject: the whole picture turns a full circle, so anything at the corners would swing in and out.",
 ];
 
+
+/// Ace portraits. Measured on the 83 vanilla ace textures (HOI4 1.20.1.0): 80 are 42x46 with a
+/// transparent surround (a median of 23 percent of the pixels fully transparent and 25 percent soft shadow), a tight
+/// cut around a head in a flying helmet, goggles or a service cap with the shoulders running off the bottom.
+const ACE_PORTRAIT_RULES: &[&str] = &[
+    "The Hearts of Iron IV air ace portrait form: one pilot, head and shoulders, painted like a slightly aged colour photograph. The head fills most of the frame, in a flying helmet with goggles, a flying cap or a service cap, with the collar or flying jacket and the shoulders cut off at the bottom.",
+    "Muted, natural colour with a real face: warm skin, brown leather, khaki, field grey or air force blue, one soft light from the front. Readable at {w}x{h} pixels, so a few large shapes and a clear face, with no fine detail that disappears at that size.",
+    "Real transparent background, cut tight around the head, headgear and shoulders: no backdrop, no aircraft, no sky, no frame and no plate behind the figure.",
+    "An invented person: the face, the name and the likeness are fictional and must not resemble any real historical figure.",
+    "Leave a one-pixel empty margin around the figure.",
+];
+const ACE_PORTRAIT_NEGATIVE: &[&str] = &[
+    "text",
+    "letters or numbers",
+    "watermark or signature",
+    "a drawn checkerboard pattern",
+    "a frame or border",
+    "an aircraft, sky or scene behind the pilot",
+    "a full body or a wide view",
+];
+/// Loading screens. Measured on the vanilla `gfx/loadingscreens/load_*.dds` files (HOI4 1.20.1.0): opaque 1920x1440
+/// paintings of the war, with a 192x144 `_small` twin that the main menu's background list shows.
+const LOADING_SCREEN_RULES: &[&str] = &[
+    "The Hearts of Iron IV loading screen form: one wide, atmospheric painting of the war that fills the whole frame, composed for a {w}x{h} (4:3) picture, in the rich, slightly aged painterly style of the game's concept art, with a clear light and a clear subject.",
+    "It is enlarged slightly after it is made, so paint soft, large forms and smooth tones: no hairlines, no fine mesh, no sharp text-like detail that would turn to mush.",
+    "Edge to edge: no letterbox bars, no border, no frame, no logo and no interface.",
+];
+const LOADING_SCREEN_NEGATIVE: &[&str] = &["text, captions or headlines", "watermark or signature", "a frame, border or black bars", "a logo or a game interface"];
+/// Game rule icons. Measured on the 17 vanilla `gfx/game_rules` files (HOI4 1.20.1.0): 16 are 29x30.
+const GAME_RULE_ICON_RULES: &[&str] = &[
+    "The Hearts of Iron IV game rule icon form: one object (a parachute, a megaphone, a shield, a flag, a tank, a document, a building) in grey, softly lit metal and paper, usually on a small round disc of dark olive-brown. Bold and simple, with a thin dark outline and a soft dark shadow, readable at {w}x{h} pixels.",
+    "At most one small colour accent, such as a red cross or a red flame. No scene, no text.",
+    "Real transparent background outside the disc and its shadow.",
+    "Leave a one-pixel empty margin around it.",
+];
+/// Ideology icons. Measured on the 6 vanilla `gfx/interface/ideologies` files (HOI4 1.20.1.0): 4 are 66x68.
+const IDEOLOGY_ICON_RULES: &[&str] = &[
+    "The Hearts of Iron IV ideology icon form: one ornate emblem that stands for the ideology, in aged gold, bronze and enamel, often a star, a shield or a medal with a laurel wreath, wings or rays around a central symbol (a flag, a torch, an eagle, a pair of scales). The symbol is large and simple enough to read at {w}x{h} pixels.",
+    "Metal and enamel with soft bevels, a thin dark outline and a soft dark shadow. The colours come from the ideology: red and gold, blue and white, black and gold, grey and bronze.",
+    "Real transparent background around the emblem.",
+    "Leave a small empty margin around it.",
+];
+/// Text icons. Measured on the single-frame sprites of `interface/texticons.gfx` (HOI4 1.20.1.0, 173 textures): 20x20 is the
+/// most common size (38), then 18x18, 25x12 and 30x12.
+const TEXTICON_RULES: &[&str] = &[
+    "The Hearts of Iron IV text icon form: one tiny glyph that sits in a line of text, a single bold object or sign (an arrow, a ship, a gear, a crate, a flame, a railway) of two or three flat colours, a thin dark outline and a soft dark shadow, readable at {w}x{h} pixels.",
+    "Large simple shapes only: nothing smaller than a tenth of the canvas, no thin lines, no scene, no ground line.",
+    "Real transparent background.",
+    "Leave a one-pixel empty margin around it.",
+];
+/// Equipment archetypes. Measured on the 22 vanilla `gfx/interface/archetypes` files (HOI4 1.20.1.0): 21 sizes, the most common 47x32 (2 files).
+const EQUIPMENT_ARCHETYPE_RULES: &[&str] = &[
+    "The Hearts of Iron IV equipment archetype form: ONE piece of equipment (a tank, a gun, an aircraft, a ship, a truck, a rifle) as a flat silhouette seen exactly from the side, painted in one copper-brown tone with soft light from above, a faint lighter edge along the top and a soft dark shadow. The shape alone tells what it is.",
+    "Long and low, filling most of the {w}x{h} canvas with no perspective and no ground, no crew and no scene.",
+    "Real transparent background.",
+    "Leave a small empty margin around it.",
+];
+
 /// Defaults of a group. A row overrides what differs with struct update syntax.
 fn base(family: Family, canvas: [u32; 2], accepted: &'static [[u32; 2]], folder: &'static str, prefix: &'static str, gfx: &'static str) -> Row {
     let sprite = Some((gfx, "GFX_{prefix}{asset}", &[] as &'static [&'static str]));
@@ -763,6 +821,37 @@ fn rows() -> Vec<Row> {
             note: "Only the 64x64 doctrine icons are generated; the wide 212x83 and banner art in the folder are interface pieces. Vanilla draws the units as black silhouettes with a pale outline and glow (luminance 180 at alpha 136 one pixel out, alpha 37 two pixels out) and the warm accents with a dark shadow; the doctrine recipe's doctrine_look step turns any subject into that. Vanilla's glow runs close to the canvas edge: 55 of the 105 icons touch it and 73 keep at most 1 px clear, so the checked margin is 1 px, and the subject is fitted 3 px further in, the reach of the shadow around an accent, so the glow keeps it.",
             ..base(Doctrine, [64, 64], &[[64, 64]], "gfx/interface/doctrines/{feature_slug}", "doctrine_", "interface/{feature_slug}_doctrines.gfx")
         },
+        Row {
+            background: Background::Transparent,
+            margin: 1,
+            checks: ICON_CHECKS,
+            rules: ACE_PORTRAIT_RULES,
+            negative: ACE_PORTRAIT_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_aces.gfx", "GFX_{asset}", &[])),
+            note: "An air ace portrait, 42x46 with a transparent surround. The engine looks the picture up by sprite name: GFX_<TAG>_ace_<Name_Surname> for a named ace, GFX_<TAG>_ace_m_<n> or _f_<n> for a country's random ones and GFX_ace_m_<n> or _f_<n> for any country, so the asset name is the sprite name without GFX_ and keeps its capitals. Of the 83 textures 80 are 42x46, 2 are 43x46 and 1 is 40x44.",
+            ..base(AcePortrait, [42, 46], &[[42, 46]], "gfx/aces/{feature_slug}", "", "interface/{feature_slug}_aces.gfx")
+        },
+        Row {
+            margin: 1,
+            rules: GAME_RULE_ICON_RULES,
+            sprite: Some(("interface/{feature_slug}_game_rules.gfx", "GFX_{prefix}{asset}", &[])),
+            note: "A game rule option icon, 29x30 (16 of 17 files, the other is 32x32). The script names the sprite in full (icon = GFX_<name>), so the name is free.",
+            ..base(GameRuleIcon, [29, 30], &[[29, 30]], "gfx/game_rules/{feature_slug}", "game_rule_", "interface/{feature_slug}_game_rules.gfx")
+        },
+        Row {
+            margin: 2,
+            rules: IDEOLOGY_ICON_RULES,
+            sprite: Some(("interface/{feature_slug}_ideologies.gfx", "GFX_ideology_{asset}_group", &[])),
+            note: "An ideology group icon, 66x68 (4 of 6 files, 66x66 and 68x64 are the others). The game builds the name GFX_ideology_<ideology group>_group from the ideology group key in common/ideologies (hoi4.exe holds both halves), so the asset name is the ideology group key. Without such a sprite the game falls back to GFX_ideology_unknown.",
+            ..base(IdeologyIcon, [66, 68], &[[66, 68]], "gfx/interface/ideologies/{feature_slug}", "", "interface/{feature_slug}_ideologies.gfx")
+        },
+        Row {
+            margin: 1,
+            rules: TEXTICON_RULES,
+            sprite: Some(("interface/{feature_slug}_texticons.gfx", "GFX_{asset}_texticon", &[])),
+            note: "A single-frame text icon. Text writes it as a pound sign and the sprite name without GFX_, so the asset name plus _texticon. 20x20 is the most common size (38 files), then 18x18 (27), 25x12 (21) and 30x12 (14); the 60x12 two-frame strips are the on-map counters' text icons, made by counter_small. Every vanilla sprite carries legacy_lazy_load = no, and so does this one.",
+            ..base(Texticon, [20, 20], &[[20, 20], [25, 12], [18, 18], [30, 12]], "gfx/texticons/{feature_slug}", "", "interface/{feature_slug}_texticons.gfx")
+        },
         // ---- picture group
         Row {
             accepted: &[[210, 176], [209, 176]],
@@ -787,6 +876,24 @@ fn rows() -> Vec<Row> {
             checks: CARD_CHECKS,
             note: "LOW CONFIDENCE. The 210x176 operation phase picture: a phase's picture names it in full, and all 71 vanilla ones are GFX_phase_<x> (GFX_operations_* are the 85x85 and 48x48 operation icons). The model draws an opaque photograph and the phase_card step turns it into vanilla's tilted card with transparent corners, so the art is checked for the corners, never for opacity. Vanilla's 71 phase pictures (operations/images) are sepia photographs on tilted worn cards with transparent corners, 86 percent of the canvas covered like the report event cards.",
             ..base(OperationPicture, [210, 176], &[[210, 176]], "gfx/interface/operations/{feature_slug}/pictures", "phase_", "interface/{feature_slug}_operations.gfx")
+        },
+        Row {
+            margin: 0,
+            rules: LOADING_SCREEN_RULES,
+            negative: LOADING_SCREEN_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_loading_screens.gfx", "GFX_{prefix}{asset}", &[])),
+            note: "A loading screen, 1920x1440 (4:3). The game loads gfx/loadingscreens/<key>.dds by file name through the background list (common/frontend/backgrounds: <key> = {}), and the 192x144 GFX_<key>_small twin is a sprite that the install derives and registers. Providers return at most about 1536 px, so the processing cover-crops the source to 4:3 and enlarges it with Lanczos by at most 1.5 times, which adds no detail: a source smaller than 1280x960 is refused (GFX-UPSCALE-LIMIT) instead of being stretched.",
+            ..base(LoadingScreen, [1920, 1440], &[[1920, 1440]], "gfx/loadingscreens", "load_", "interface/{feature_slug}_loading_screens.gfx")
+        },
+        Row {
+            background: Background::Transparent,
+            margin: 1,
+            checks: ICON_CHECKS,
+            rules: EQUIPMENT_ARCHETYPE_RULES,
+            negative: ICON_NEGATIVE,
+            sprite: Some(("interface/{feature_slug}_archetypes.gfx", "GFX_archetype_{asset}_medium", &[])),
+            note: "An equipment archetype picture. The game builds GFX_archetype_<archetype key>_medium from the archetype key of the equipment (interface/Technologies.gfx), so the asset name is the archetype key. Sizes follow the box the picture sits in, so a plan may pass any of vanilla's 21 sizes as its canvas, and the width runs from 47 to 144 and the height from 23 to 49.",
+            ..base(EquipmentArchetype, [47, 32], &[[47, 32]], "gfx/interface/archetypes/{feature_slug}", "archetype_", "interface/{feature_slug}_archetypes.gfx")
         },
         Row {
             background: Background::Transparent,
@@ -1176,7 +1283,7 @@ mod tests {
                 assert!(p.source.starts_with("Not measured in vanilla"), "{f}: {}", p.source);
                 assert!(p.canvas == [0, 0], "{f}: a family nobody measured has a mod-defined canvas");
             } else {
-                assert!(p.source.contains("1.19.5.0"), "{f}: {}", p.source);
+                assert!(p.source.contains("1.19.5.0") || p.source.contains("1.20.1.0"), "{f}: {}", p.source);
                 assert!(p.source.contains("Measured on HOI4"), "{f}");
             }
         }
