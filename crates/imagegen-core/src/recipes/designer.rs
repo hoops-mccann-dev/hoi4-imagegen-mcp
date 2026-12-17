@@ -441,8 +441,8 @@ fn slot_masks(blueprint: &Rgba) -> Result<[Mask; 3]> {
     let thin: Vec<bool> = count.iter().map(|c| (*c as f64) <= SLOT_SPLIT[2] * span).collect();
     let mut body = Mask::new(w, h);
     for y in 0..h {
-        for x in 0..w {
-            body.v[y * w + x] = opened.at(x, y) && !thin[x];
+        for (x, &thin_x) in thin.iter().enumerate() {
+            body.v[y * w + x] = opened.at(x, y) && !thin_x;
         }
     }
     // the turret: the bulkiest part of the band (column counts smoothed over 15 px)
@@ -455,9 +455,9 @@ fn slot_masks(blueprint: &Rgba) -> Result<[Mask; 3]> {
     };
     let near = turret.dilate(3);
     for y in 0..h {
-        for x in 0..w {
+        for (x, &thin_x) in thin.iter().enumerate() {
             let i = y * w + x;
-            turret.v[i] = turret.v[i] || (near.v[i] && band.v[i] && !thin[x]);
+            turret.v[i] = turret.v[i] || (near.v[i] && band.v[i] && !thin_x);
         }
     }
     let cols: Vec<usize> = (0..w).filter(|x| (0..h).any(|y| turret.at(*x, y))).collect();
@@ -468,9 +468,9 @@ fn slot_masks(blueprint: &Rgba) -> Result<[Mask; 3]> {
     };
     let mut gun = Mask::new(w, h);
     for y in 0..h {
-        for x in 0..w {
+        for (x, &thin_x) in thin.iter().enumerate() {
             let i = y * w + x;
-            gun.v[i] = band.v[i] && thin[x] && x as f64 > mid && !turret.v[i];
+            gun.v[i] = band.v[i] && thin_x && x as f64 > mid && !turret.v[i];
         }
     }
     Ok([turret, gun, suspension])
