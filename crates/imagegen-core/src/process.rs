@@ -277,6 +277,12 @@ pub enum Op {
         /// SHA-256 of each reference it was measured from.
         references: Vec<String>,
     },
+    /// The state strip of a multi-frame interface skin piece: frame 1 as drawn, then each further frame at the
+    /// brightness `levels` gives it, measured on vanilla's strip (a tab's inactive state at 0.54). Alpha is kept.
+    StateFrames {
+        /// Brightness of each frame relative to frame 1; the first is 1.
+        levels: Vec<f64>,
+    },
 }
 
 impl Op {
@@ -317,6 +323,7 @@ impl Op {
             Op::NatoOutline { .. } => "nato_outline",
             Op::PaletteSnap { .. } => "palette_snap",
             Op::EdgeGlow { .. } => "edge_glow",
+            Op::StateFrames { .. } => "state_frames",
         }
     }
 }
@@ -422,6 +429,7 @@ pub fn apply(img: &Rgba, op: &Op) -> Result<Rgba> {
             Ok(crate::recipes::pack_look::snap(img, &colours, *max_distance).0)
         }
         Op::EdgeGlow { frames, glow, .. } => crate::recipes::pack_look::glow(img, *frames, glow),
+        Op::StateFrames { levels } => crate::reskin::state_strip(img, levels),
     }
 }
 

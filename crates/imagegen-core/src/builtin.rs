@@ -61,6 +61,9 @@ const LINE_ART_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "fringe", "
 const TECH_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "fringe", "margin", "fill", "side_view", "checker", "style", "dds"];
 const INTERFACE_CHECKS: &[&str] = &["size", "alpha", "style", "dds"];
 const SUPER_CHECKS: &[&str] = &["size", "checker", "opaque", "style", "dds"];
+/// Interface skin pieces: many are opaque plates (a window tile), so no alpha requirement; the 9-slice check runs on
+/// pieces with a border (see `reskin::nine_slice_findings`).
+const SKIN_CHECKS: &[&str] = &["size", "frames", "checker", "nine_slice", "dds"];
 /// Model references are opaque PNG input for a 3D tool: a plain backdrop and a whole subject, and no DDS.
 const MODEL_CHECKS: &[&str] = &["size", "checker", "opaque", "plain_backdrop", "style"];
 const ANIM_CHECKS: &[&str] = &["size", "alpha", "opaque_canvas", "margin", "frames", "animation", "checker", "style", "dds"];
@@ -542,6 +545,11 @@ const GUI_TEXTURE_RULES: &[&str] = &[
 /// GUI texture negatives. A frame or border is allowed: it is what a frame texture is.
 const GUI_TEXTURE_NEGATIVE: &[&str] =
     &["text", "letters or numbers", "watermark or signature", "a drawn checkerboard pattern", "a scene or a single object", "perspective"];
+/// Interface skin pieces: the piece's own form rule (see `reskin.rs`) is put in front of these.
+const SKIN_RULES: &[&str] = &[
+    "One piece of a coherent interface skin: keep the set's palette, materials and line weight exactly as the style brief and the style anchor show them, so this piece sits beside the others as one design.",
+    "The exact size is {w}x{h} pixels. No text, no icons and no scene: the game draws labels and content on top.",
+];
 const GLOW_RULES: &[&str] = &[
     "A soft luminous glow, light only, drawn on a pure black background: the black becomes transparent, so everything that is not glow must be pure black.",
     "The glow is shaped for an interface element of {w}x{h} pixels (a ring, an outline or a halo around where the element sits), in the warm gold, red or green light of Hearts of Iron IV highlight glows.",
@@ -908,6 +916,15 @@ fn rows() -> Vec<Row> {
             negative: GUI_TEXTURE_NEGATIVE,
             note: "General GUI textures have 856 distinct sizes in vanilla: the size comes from the consuming GUI element and the mod must define it (a canvas in the plan, or a gui_texture row in profiles.json).",
             ..base(GuiTexture, [0, 0], &[], "gfx/interface/{feature_slug}", "gui_", "interface/{feature_slug}_gui.gfx")
+        },
+        Row {
+            margin: 0,
+            checks: SKIN_CHECKS,
+            rules: SKIN_RULES,
+            negative: GUI_TEXTURE_NEGATIVE,
+            sprite: None,
+            note: "A piece of the game's window skin, written over vanilla's own texture so every vanilla sprite that draws it shows the mod's art. The asset name is the piece id (see reskin.rs and hoi4.image_reskin), which fixes the canvas, frames, folder and file name measured on HOI4 1.20.1.0. A 9-slice piece must keep its frame inside vanilla's borderSize and repeat without a seam.",
+            ..base(InterfaceSkin, [0, 0], &[], "gfx/interface", "", "")
         },
         Row {
             background: Background::Opaque,

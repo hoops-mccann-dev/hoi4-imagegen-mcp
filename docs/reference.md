@@ -55,8 +55,9 @@ status -> families -> icon | picture | portrait | flag | unit | interface   (fre
 | `hoi4.image_login` | Opens the ChatGPT sign-in page in the user's browser and returns at once. The sign-in finishes in the background, and `hoi4.image_status` reports it. Signing in accepts the risk note, which the result includes. Local only |
 | `hoi4.image_audit` | Audits the whole mod on the shared engine (hoi4-agent-tools): which families use each sprite and texture, cross-family reuse (`GFX-FAMILY-REUSE`, a warning, with a per-mod allowlist), missing textures, undefined sprites, missing focus shine (an error: the game then draws a `?`), wrong canvas sizes and report cards without transparent corners. Read only |
 | `hoi4.image_set` | Set mode: plans (and with `generate` makes) every icon of one focus tree file as one set. See [set mode](#set-mode) |
+| `hoi4.image_reskin` | Reskin mode: plans (and with `generate` makes) the game's window skin as one set of `interface_skin` pieces, and checks a made set (`check`). See [reskin mode](#reskin-mode) |
 
-That is 22 tools.
+That is 23 tools.
 
 ### Set mode
 
@@ -68,9 +69,27 @@ The reply lists every icon: the sprite the tree names, the asset, its focuses an
 
 **Colour and variety (since 0.4.0, focus look restored in 0.4.1).** A tree about one country used to come out in that country's colours and symbols on every icon, with no contrast between icons. Now the colour follows what each icon shows: every set icon's brief names a colour planned from its subject words (the focus name first, its description only when the name has none): navy and sea blue for fleets, steel grey and khaki for armies, brass and amber for industry, pale blue and white for science, dark red for unrest, and so on. The icon is mainly that colour, as its subject calls for. No colour goes to more than a quarter of the set, green is the main colour of at most a sixth of it (at least one icon) and only for farming and forests, and two neighbouring icons never both take a dark palette. The frame and the finish are the model's to choose, so the icons differ from one another the way vanilla's do: round or shaped plaques with wreaths, shields, diamonds, free-standing subjects, with a large subject that may overlap its frame and lively colour. (0.4.0 planned a frame for every icon, gave the key focuses a standout frame and asked for a muted enamel field with a grey subject; the icons came out dull and alike, so 0.4.1 does not send those. The code stays, unused by sets.) Each icon still picks its own vanilla anchors (or uses yours), and the measured sub-family form note is sent for focus icons again. National iconography goes only to directly national focuses, and only when the set knows the tree's country: the tag most focus ids start with (`IRE` in `IRE_neutrality`) and its adjective from the `<TAG>_ADJ` localisation of the mod or the game (the reply's `nation`). Without one, no icon gets a national element, because a brief that said only "the country's flag colours" got another country's. A focus is directly national when its name has a word such as flag, identity, independence, republic, army, neutrality, politics or culture; at most a third of the set (rounded up), as exactly one element that is part of the scene and never a logo stuck onto an object. Each national icon gets a different kind, in this order: the country's flag in the scene, its emblem worked into the subject, its traditional cross or knotwork, and last its colours as a ribbon or sash (so a set shows its flag colours once). Each icon row says its `national_element`, and `national_repeats` lists any kind used twice. Every other icon is told to carry no national symbols or emblems and no national colours as trim (naming the symbols made the model draw them). Neighbouring icons never share a colour family (navy next to air, industry next to peat). A few subjects models get wrong carry a hint (peat cutting, a spy, neutrality, trade, unrest), and hands (a handshake, clasped, open or cupped hands) go to one icon at most, the first whose focus names an alliance, union, pact or the like (`may_show_hands`); every other icon's brief says to show no hands; the hints never ask for a simpler picture. The focus, idea spirit and general icon rules say the same, so single icons follow it too. With `generate: true` the reply has `variety`: each generated candidate's dominant hue, the share of the largest bucket, the green icons and a verdict. Every HOI4 icon sits in a frame of brass, bronze or wood, so that warm metal and every grey or dark pixel are left out and the bucket is the colour of the enamel, cloth and scene (12 buckets of 30 degrees, or `metal` for an icon with no colour beyond metal). `too_alike` means over 45 percent of the icons share one coloured bucket, over 70 percent have no colour beyond metal, or the set spans fewer than three. `too_green` means more green icons (hue 90 to 180 degrees) than a sixth of the set. Both list the icons so the offenders can be made again. `too_few` means fewer than five icons to judge. The check measures colour only: whether an icon carries a flag or a harp is for the review, because no pixel measure can tell; the plan says which icons may. Each icon row carries `planned_colour` and, once generated, `dominant_hue`.
 
+### Reskin mode
+
+`hoi4.image_reskin` restyles the game's window skin as one coherent set. Called with no arguments it lists the 25 pieces (window frame tiles, tooltip tiles, the standard text buttons, the close button, the icon button, two tab buttons and the standard scrollbar) with their vanilla file, frame size, frame count, `borderSize` and the vanilla sprites that draw them, and what the set does not cover. The [`interface_skin`](families.md#interface_skin) entry has the table and how each number was measured.
+
+With a `style_brief` (one or two sentences on materials, palette and line weight) it plans one `interface_skin` asset per piece, or only the `pieces` you name. Each piece's brief starts with the shared style brief, and its prompt carries the piece's own form at vanilla's size: for a window tile, that the frame band lies within the border and the middle is one even surface with no light falloff. Every piece gets the same style anchors (`references`), `style_pack`, `provider`, `model` and `quality`. The surest way to one look is to make `tiled_window` first, approve it, and pass it as a `style_anchor` for the rest. Plans are free. With `generate: true` and an `idempotency_key`, each piece is generated under `<idempotency_key>-<piece>`. `feature_slug` (default `reskin`) groups the set in the ledger only.
+
+```sh
+hoi4-imagegen call hoi4.image_reskin '{"style_brief": "Dark walnut plates with a thin brass line and small brass rivets", "pieces": ["tiled_window", "tab_large", "button_123x34"]}'
+```
+
+Each row of the reply has the piece, `installs_at` (vanilla's own texture path), `strip`, `frame`, `frames`, `states`, `border`, `overrides_sprites`, the plan id and the cost estimate. Process, validate, preview, review and install each piece as usual. Install writes the DDS over vanilla's path in the mod, so vanilla's sprites draw it and no `.gfx` is written. The install result's `overrides` names the texture, the sprites, the frames and the border.
+
+`check: [processed artifact ids]` checks a made set instead of planning:
+
+* Each piece with a border gets the `nine_slice` measure (`band`: how far the frame reaches in from each side, the seams of the middle and the edges). A piece whose band passes vanilla's border or whose repeat shows a seam is listed in `not_ready` with its finding. The same check runs in `hoi4.image_validate`, so such a piece cannot be installed.
+* Every piece's palette signature (the CIELAB colour of its visible pixels) is compared with the set's: the first `style_anchor` in `references`, or the median of the pieces. Lightness counts a third, so a lighter knob beside a dark window is fine while another hue is not. A piece more than 18 away is listed in `far_from_palette`. The 25 vanilla pieces lie within 10.4 of their median.
+* `verdict` is `coherent` when both lists are empty. Line weight and material are not measured: judge them by eye in the review with the set side by side.
+
 ## Families
 
-There are 45 families in seven groups. The group names the tool that plans them.
+There are 46 families in seven groups. The group names the tool that plans them.
 
 | Tool | Families |
 |---|---|
@@ -79,7 +98,7 @@ There are 45 families in seven groups. The group names the tool that plans them.
 | `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card |
 | `hoi4.image_flag` | flag |
 | `hoi4.image_unit` | counter_large, counter_small, division_emblem, building, faction_logo, agency_logo |
-| `hoi4.image_interface` | modifier_stat_icon, gui_texture, super_event, model_reference (the input picture of an image-to-3D tool, not game art: install refuses it) |
+| `hoi4.image_interface` | modifier_stat_icon, gui_texture, interface_skin, super_event, model_reference (the input picture of an image-to-3D tool, not game art: install refuses it) |
 | `hoi4.image_animation` | anim_blend_glow, anim_blend_keyframes, anim_scroll, anim_spin |
 
 ### Measured from the game
@@ -137,6 +156,7 @@ A chain is the caller's optional pre-steps followed by the family's mandatory fi
 | `filled_icon` | transparent icon families with a style pack's `fill_canvas` | the art cover-resized to the whole canvas, opaque allowed | one DDS |
 | `unit_counter` | `counter_large`, `counter_small` | `unit_glyph`: the silhouette in vanilla's green (or the on-map grey) material, then `nato_frame`: the NATO box as frame 2. The on-map counter also gets its text icon | one DDS, or two |
 | `division_symbol` | `division_emblem` | `unit_glyph` in vanilla's green material, and the 30x12 small symbol | two DDS |
+| `skin_piece` | `interface_skin` | a plate on transparency trimmed to its outline and stretched to the piece's vanilla frame (`trim_to_subject`, `resize`), an opaque picture cropped from the middle (`cover_resize`), and for a two-frame piece `state_frames`: the second state at vanilla's measured brightness | one DDS over vanilla's own texture path |
 
 A style pack's `crisp` switch keeps the recipe and swaps each Lanczos3 fit for an area-filter fit (`area_fit`, `area_cover`), with no defringe.
 

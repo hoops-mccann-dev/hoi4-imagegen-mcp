@@ -86,7 +86,25 @@ impl Engine {
         let checks = profile.imagegen.checks.clone();
         let canvas = p.canvas.filter(|c| profile.free_canvas() || profile.canvas_choices().contains(c));
         let style = styles.get(self, profile, &checks);
-        let (status, mut findings, extra) = run_checks(&bytes, rel, profile, &checks, canvas, style);
+        // an interface skin file is checked as the piece its file name is (its size, frames and 9-slice border)
+        let skin_piece = (profile.family == imagegen_core::Family::InterfaceSkin)
+            .then(|| rel.rsplit(['/', '\\']).next().unwrap_or(rel).rsplit_once('.').map_or(rel, |(s, _)| s).to_ascii_lowercase());
+        let piece_profile;
+        let (profile, canvas) = match &skin_piece {
+            Some(id) => {
+                piece_profile = imagegen_core::reskin::piece_profile(profile.clone(), id)?;
+                (&piece_profile, None)
+            }
+            None => (profile, canvas),
+        };
+        let (mut status, mut findings, extra) = run_checks(&bytes, rel, profile, &checks, canvas, style);
+        if let (Some(id), Ok((img, _))) = (&skin_piece, decode(&bytes, Some(rel), DecodeLimits::default())) {
+            let more = imagegen_core::reskin::piece_findings(id, &img);
+            if more.iter().any(|f| f.level == Level::Error) {
+                status = Status::Fail;
+            }
+            findings.extend(more);
+        }
         // installed art should be in the ledger
         let installed_by_us = self.ledger.entries()?.iter().any(|e| {
             e.kind == kind::INSTALLED
@@ -136,6 +154,10 @@ impl Engine {
         if let Ok((img, _)) = decode(&bytes, Some(&artifact.path), DecodeLimits::default()) {
             let subject =
                 Subject { family: artifact.family, asset_id: &artifact.asset_id, processed: artifact.processed, root_id: &artifact.root_id };
+            // an interface skin piece drawn as a 9-slice must keep its frame inside vanilla's border and repeat cleanly
+            if artifact.family == imagegen_core::Family::InterfaceSkin && artifact.processed && checks.iter().any(|c| c == "nine_slice") {
+                findings.extend(imagegen_core::reskin::piece_findings(&artifact.asset, &img));
+            }
             findings.extend(self.near_duplicate_findings(&subject, &img, near_bits));
             findings.extend(self.variant_findings(&subject, &img));
         }

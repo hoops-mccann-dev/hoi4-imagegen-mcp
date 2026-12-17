@@ -145,6 +145,7 @@ pub const ALL_CHECKS: &[&str] = &[
     "backdrop",
     "plain_backdrop",
     "alpha_border",
+    "nine_slice",
     "style",
     "dds",
     "tga",

@@ -22,7 +22,7 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 * [Portraits](#portraits) (`hoi4.image_portrait`): [`advisor_card`](#advisor_card), [`commander_portrait`](#commander_portrait), [`leader_portrait`](#leader_portrait), [`operative_portrait`](#operative_portrait), [`scientist_portrait`](#scientist_portrait)
 * [Flags](#flags) (`hoi4.image_flag`): [`flag`](#flag)
 * [Units, logos and buildings](#units-logos-and-buildings) (`hoi4.image_unit`): [`agency_logo`](#agency_logo), [`building`](#building), [`counter_large`](#counter_large), [`counter_small`](#counter_small), [`division_emblem`](#division_emblem), [`faction_logo`](#faction_logo)
-* [Interface](#interface) (`hoi4.image_interface`): [`gui_texture`](#gui_texture), [`modifier_stat_icon`](#modifier_stat_icon), [`super_event`](#super_event)
+* [Interface](#interface) (`hoi4.image_interface`): [`gui_texture`](#gui_texture), [`interface_skin`](#interface_skin), [`modifier_stat_icon`](#modifier_stat_icon), [`super_event`](#super_event)
 * [Animated sprites](#animated-sprites) (`hoi4.image_animation`): [`anim_blend_glow`](#anim_blend_glow), [`anim_blend_keyframes`](#anim_blend_keyframes), [`anim_scroll`](#anim_scroll), [`anim_spin`](#anim_spin)
 
 ## Icons
@@ -1154,6 +1154,61 @@ hoi4-imagegen call hoi4.image_interface '{"family": "super_event", "feature_slug
 <details><summary>Vanilla evidence for the name</summary>
 
 no vanilla super events; a mod's .gui names the sprite in full
+
+</details>
+
+### interface_skin
+
+No example image yet: the family is new in this release and its tests use drawn images.
+
+**Vanilla form (new).** One piece of the game's window skin. A reskin restyles the skin as one set with [`hoi4.image_reskin`](reference.md#reskin-mode), and each piece can also be made alone through `hoi4.image_interface`. The asset name is the piece id, which is the vanilla file's stem, and it alone fixes the canvas, frames, folder and file name. A piece installs over vanilla's own texture path, so every vanilla sprite that draws the texture shows the mod's art and no `.gfx` file is written. Measured on HOI4 1.20.1.0: the sprite blocks of `interface/core.gfx`, `interface/general_stuff.gfx`, `interface/countrytechtreeview.gfx`, `interface/countrydiplomacyview.gfx` and `interface/menubar.gfx`, the `ToolTip` text box in `interface/core.gui`, and the DDS header of every texture. Some textures differ from the `size` their sprite declares (`tiled_window2_1b_border` is 190x190 for a 192x192 sprite), and the piece takes the file's size. The pieces are the skin textures the `.gui` files name most often.
+
+| Piece | Vanilla file | Frame and frames | borderSize | Vanilla sprites that draw it |
+|---|---|---|---|---|
+| `tiled_window` | `gfx/interface/tiles/tiled_window.dds` | 192x192, 1 | 64x64 | `GFX_tiled_window` |
+| `tiled_window2_1b_border` | `gfx/interface/tiles/tiled_window2_1b_border.dds` | 190x190, 1 | 64x64 | `GFX_tiled_window2_1b_border` |
+| `tiled_window_1b_border` | `gfx/interface/tiles/tiled_window_1b_border.dds` | 190x190, 1 | 64x64 | `GFX_tiled_window_1b_border` |
+| `tiled_window_1b_thin_border` | `gfx/interface/tiles/tiled_window_1b_thin_border.dds` | 190x190, 1 | 64x64 | `GFX_tiled_window_1b_thin_border` |
+| `tiled_plain_bg` | `gfx/interface/tiles/tiled_plain_bg.dds` | 190x190, 1 | 64x64 | `GFX_tiled_plain_bg` |
+| `tiled_bg` | `gfx/interface/tiles/tiled_bg.dds` | 192x192, 1 | 64x64 | `GFX_tiled_bg` |
+| `tiled_window_small` | `gfx/interface/tiles/tiled_window_small.dds` | 95x95, 1 | 32x32 | `GFX_tiled_window_small`, `GFX_intel_ledger_tabbed_panel_bg` |
+| `tiles_dialog` | `gfx/interface/tiles/tiles_dialog.dds` | 96x96, 1 | 18x18 (the `ToolTip` box, the smallest user) | `ToolTip`, `GFX_focus_tooltip` and three more |
+| `tiled_mini_dialog` | `gfx/interface/tiles/tiled_mini_dialog.dds` | 26x26, 1 | 12x12 | `GFX_mini_tooltip`, `GFX_mini_bg` |
+| `button_123x34` | `gfx/interface/button_123x34.dds` | 123x36, 1 | none | `GFX_button_123x34` |
+| `button_148x34` | `gfx/interface/button_148x34.dds` | 148x36, 1 | none | `GFX_button_148x34` |
+| `button_221x34` | `gfx/interface/button_221x34.dds` | 221x36, 1 | none | `GFX_button_221x34` and two more |
+| `closebutton` | `gfx/interface/closebutton.dds` | 32x33, 1 | none | `GFX_closebutton`, `option_closebutton` |
+| `icon_button_45x32` | `gfx/interface/buttons/icon_button_45x32.dds` | 45x32, 2 (normal, selected) | none | `GFX_icon_button_45x32` |
+| `tab_large` | `gfx/interface/tab_large.dds` | 258x42, 2 (active, inactive) | none | `GFX_tab_large` |
+| `tab_small_110` | `gfx/interface/tab_small_110.dds` | 105x37, 2 (active, inactive) | none | `GFX_settings_ingame_tab` |
+| `scroll_up`, `scroll_down`, `scroll_left`, `scroll_right` | `gfx/interface/scroll_<way>.dds` | 16x16, 1 | none | `GFX_scroll_<way>` |
+| `scroll_drager` | `gfx/interface/scroll_drager.dds` | 16x16, 1 | none | `GFX_scroll_drager` |
+| `scroll_track`, `scroll_track_horisontal` | `gfx/interface/scroll_track*.dds` | 12x12, 1 | 4x4 | `GFX_scroll_track`, `GFX_scroll_track_horisontal` |
+| `scrollbar_vertical_bg` | `gfx/interface/scrollbar_vertical_bg.dds` | 18x156, 1 | 0x52 | `GFX_scrollbar_vertical_bg` |
+| `scrollbar_horisontal_bg` | `gfx/interface/scrollbar_horisontal_bg.dds` | 156x18, 1 | 52x0 | `GFX_scrollbar_horisontal_bg` |
+
+A text button has one frame: the game darkens or lights the whole plate for hover and press. A two-frame piece is drawn once and the tool makes its second state at vanilla's measured brightness: a tab's inactive state is 0.54 of the active one (`tab_small_110` 0.535), and the icon button's selected state 1.40 of the normal one.
+
+**The 9-slice check.** The game draws a piece with a border as a 9-slice: the corners as they are, the edges repeated along the window and the middle tiled. The `nine_slice` check measures how far the frame band reaches in from each edge (where the averaged colour leaves the middle's by more than 10 levels, or four times the middle's grain) and refuses a piece whose band passes vanilla's border (`GFX-NINE-SLICE-BORDER`). It also refuses a middle or edge band whose two ends differ by more than 6 levels, or 2.5 times the grain, because the repeat would show a seam (`GFX-NINE-SLICE-SEAM`). Vanilla's 14 bordered textures all pass: their bands reach 7 to 29 px inside a 64 px border and their ends differ by 1.7 levels at most. An axis with a border of 0 (the scrollbar backgrounds across) is drawn whole and is not measured.
+
+**Not covered.** The top bar (`gfx/interface/topbar/background.dds`, one 2346x87 picture whose cut-outs the topbar `.gui` lays about forty elements on) is not made: an image model cannot draw that layout at 27:1, so a reskin repaints or recolours vanilla's file by hand. `tiled_window_transparent` is left out because it has no look to restyle. A window's own art of another size is a `gui_texture`.
+
+| | |
+|---|---|
+| Group and tool | interface, `hoi4.image_interface` (and the set tool `hoi4.image_reskin`) |
+| Canvas and frames | the piece's vanilla frame and frame count (see the table); DDS, A8R8G8B8, no mipmaps, as vanilla |
+| Names the game looks up | vanilla's own sprites, which already point at the file the piece replaces. The install result's `overrides` lists them |
+| Installed files (example) | `gfx/interface/tiles/tiled_window.dds` for the piece `tiled_window` |
+| Processing | recipe `skin_piece` v1: a plate on transparency is trimmed to its outline and stretched to the frame (`trim_to_subject` → `resize`), an opaque picture is cropped from the middle (`cover_resize`, or `area_cover` with `crisp`), imported finished art at the frame or strip size is kept (`conform`). A two-frame piece adds `state_frames` |
+| Checks | `size`, `frames`, `checker`, `nine_slice`, `dds` |
+
+```sh
+hoi4-imagegen call hoi4.image_interface '{"family": "interface_skin", "feature_slug": "house_skin", "asset": "tiled_window", "brief": "Dark walnut plates with a thin brass line and small brass rivets", "approve": true, "idempotency_key": "house-skin-window-1"}'
+```
+
+<details><summary>Vanilla evidence for the name</summary>
+
+interface/countrytechtreeview.gfx GFX_tiled_window (corneredTileSpriteType, borderSize 64x64, textureFile gfx/interface/tiles/tiled_window.dds); interface/core.gui textBoxType ToolTip (textureFile gfx/interface/tiles/tiles_dialog.tga, which loads the .dds, borderSize 18x18); interface/general_stuff.gfx GFX_scrollbar_vertical_bg (borderSize 0x52)
 
 </details>
 
