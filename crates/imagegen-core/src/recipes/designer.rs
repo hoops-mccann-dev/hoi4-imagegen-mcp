@@ -802,8 +802,9 @@ mod tests {
         if scores[0].is_empty() {
             return;
         }
+        let chassis = scores[0].len();
         let m = scores.map(median);
-        eprintln!("median overlap with vanilla: turret {:.2}, gun {:.2}, suspension {:.2} ({} chassis)", m[0], m[1], m[2], scores[0].len());
+        eprintln!("median overlap with vanilla: turret {:.2}, gun {:.2}, suspension {:.2} ({} chassis)", m[0], m[1], m[2], chassis);
         assert!(m[0] >= 0.70 && m[1] >= 0.50 && m[2] >= 0.75, "{m:?}");
     }
 }
