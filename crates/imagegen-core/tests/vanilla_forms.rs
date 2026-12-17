@@ -233,7 +233,19 @@ fn portrait_backdrops_are_each_familys_own() {
         for c in 0..3 {
             assert!((med[c] - want[c]).abs() <= 0.3, "{f} channel {c}: {} vs {}\n{report}", med[c], want[c]);
         }
-        let share = within as f64 / labs.len() as f64;
+        // 1.20.3.0 keeps La Resistance's operatives in the leaders folders too (20 of the 269 leader files sit on
+        // the operative backdrop), and they belong to the operative family's backdrop, so they are not counted as
+        // special portraits of this family.
+        let operative = portrait_backdrop(Family::OperativePortrait).unwrap().0;
+        let own: Vec<&[f64; 3]> = labs.iter().filter(|l| f == Family::OperativePortrait || dist(&l[..], &operative) > limit).collect();
+        let within = own.iter().filter(|l| dist(&l[..], &want) <= limit).count();
+        report.push_str(&format!(
+            "  {} of {} files are on another family's backdrop, {within} of {} own files within {limit}\n",
+            labs.len() - own.len(),
+            labs.len(),
+            own.len()
+        ));
+        let share = within as f64 / own.len() as f64;
         assert!(share >= 0.85, "{f}: only {share:.3} of vanilla within the limit\n{report}");
         if f == Family::OperativePortrait {
             let glows: Vec<f64> = vanilla(&game, f).iter().filter_map(vanillamatch::backdrop_glow).collect();

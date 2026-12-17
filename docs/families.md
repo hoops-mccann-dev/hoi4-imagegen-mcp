@@ -8,7 +8,7 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 
 ## How to read an entry
 
-* **Canvas and frames** are measured from the installed game, HOI4 1.19.5.0.
+* **Canvas and frames** are measured from the installed game, HOI4 1.20.3.0.
 * **Names the game looks up** follow the vanilla evidence in `crates/imagegen-core/src/lookup.rs`, as fixed in v0.2.2. Where a script names the sprite in full the name is free. Where the game builds the name, the tool builds the same one and the install result's `script` field says what to write.
 * **Processing** is the family's fixed chain. The tool appends it and you cannot skip it. The steps listed are the ones that ran on the example. The examples were made with version 0.2.0. Since 0.3.2 more families have their own chain: raid icons get vanilla's gold gradient, doctrine icons black units with a pale outline and glow, special project icons are redrawn as line art, counters and division emblems always end in the unit recipe, and a landmark's small strip is a flat orange pictogram. Since 0.3.4 agency upgrades are cut to vanilla's round, muted vignette with its darkened edge. The [reference](reference.md#processing-chains) lists every chain.
 * **Checks** are the deterministic set that `hoi4.image_validate` always runs for the family. Composition and readability at game size go to the visual review.

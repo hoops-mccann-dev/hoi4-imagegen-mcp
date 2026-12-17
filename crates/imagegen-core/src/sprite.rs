@@ -97,7 +97,7 @@ pub fn shine_sprite(icon_name: &str, texture_path: &str) -> Result<SpriteEntry> 
     Ok(SpriteEntry {
         name: format!("{icon_name}_shine"),
         text,
-        caveat: "Shine block copied field for field from vanilla 1.19.5.0 goals_shine.gfx; required: a focus without it shows a ? in game (checked on 1.19.4.1, 2026-11-02).".into(),
+        caveat: "Shine block copied field for field from vanilla 1.20.3.0 goals_shine.gfx; required: a focus without it shows a ? in game (checked on 1.19.4.1, 2026-11-02).".into(),
     })
 }
 
