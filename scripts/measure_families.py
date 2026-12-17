@@ -466,6 +466,26 @@ FAMILIES = [
     F('event_picture_other', 'Event pictures not named report_/news_ (super events, test, etc.)',
       sprite=dict(file=r'eventpictures\.gfx$', name=r'^GFX_(?!report_event|news_event)', tex=r'event_pictures/'),
       dirs=['gfx/event_pictures::^(?!report_event|news_event)'], shelf=[], kind='gfx'),
+    F('tank_blueprint', 'Equipment designer blueprint of a tank chassis (line drawing, GFX_TC_)',
+      sprite=dict(file=r'tank_modules_blueprint_overlay\.gfx$', name=r'^GFX_TC_', tex=r'equipmentdesigner/'),
+      dirs=['gfx/interface/equipmentdesigner/tanks::_blueprint\\.dds$'], shelf=[],
+      notes=['a .gui window equipment_designer_<equipment type or archetype> names the sprite in its iconType equipment_image_overlay (interface/equipmentdesigner/_documentation.info)']),
+    F('airframe_blueprint', 'Equipment designer blueprint of a plane airframe (line drawing, GFX_TC_)',
+      sprite=dict(file=r'plane_modules_blueprint_overlay\.gfx$', name=r'^GFX_TC_', tex=r'equipmentdesigner/'),
+      dirs=[], shelf=[],
+      notes=['a .gui window equipment_designer_<airframe type> names the sprite in its iconType equipment_image_overlay (interface/equipmentdesigner/planes/plane_blueprints_generic.gui)']),
+    F('ship_module_piece', 'Ship designer module piece (GFX_SM_, a mount seen from above, 248 px tall)',
+      sprite=dict(file=r'equipmentdesignermodules\.gfx$', name=r'^GFX_SM_(?!.*@highlight)', tex=r'equipmentdesigner/naval/topviews/[a-z_]+/'),
+      dirs=[], shelf=[],
+      notes=['a .gui module window places the piece over the hull top view with iconType position x (interface/equipmentdesigner/ships/ship_hull_light.gui)']),
+    F('equipment_module_icon', 'Equipment designer module icon (GFX_EMI_ and GFX_SMI_)',
+      sprite=dict(file=r'(tank|plane)_modules_icons\.gfx$|equipmentdesignermoduleicons\.gfx$', name=r'^GFX_(EMI|SMI)_', tex=r'equipmentdesigner/'),
+      dirs=['gfx/interface/equipmentdesigner/tanks/modules', 'gfx/interface/equipmentdesigner/planes/modules', 'gfx/interface/equipmentdesigner/naval/modules/icons'], shelf=[],
+      script=[dict(dir='common/units/equipment/modules', pat=r'^\s*gfx\s*=\s*"?([A-Za-z0-9_\-\.]+)"?', prefixes=['GFX_EMI_', 'GFX_SMI_'], note='module `gfx` key; the engine tries GFX_EMI_<module key> first (interface/equipmentdesignermoduleicons.gfx naming note)')]),
+    F('ship_hull_topview', 'Ship designer hull top view (GFX_SD_tv_)',
+      sprite=dict(file=r'equipmentdesignerview\.gfx$', name=r'^GFX_SD_tv_', tex=r'equipmentdesigner/naval/topviews/'),
+      dirs=['gfx/interface/equipmentdesigner/naval/topviews::^topview_'], shelf=[],
+      notes=['a .gui window equipment_designer_<hull archetype> names the sprite in its iconType equipment_image (interface/equipmentdesigner/ships/ship_hull_light.gui)']),
     F('model_materials', 'Unit 3D model diffuse textures (gfx/models/units)', dirs=['gfx/models/units::diffuse|_spec|_normal'], shelf=['units/models_3d/air_materials', 'units/models_3d/land_materials', 'units/models_3d/naval_materials'], kind='file'),
 ]
 
@@ -712,6 +732,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.dirname(os.path.abspath(__file__)))
     ap.add_argument('--sample', type=int, default=48)
+    ap.add_argument('--only', default='', help='comma-separated family ids: measure only these and write only them (with the game version) to only.json')
     a = ap.parse_args()
     S = index_sprites()
     name_index = collections.defaultdict(list)
@@ -737,12 +758,24 @@ def main():
         if s['tex']:
             tex_users[norm(s['tex'])].append(s)
     out = []
+    only = [x for x in a.only.split(',') if x]
     for fam in FAMILIES:
+        if only and fam['id'] not in only:
+            continue
         r = measure_family(fam, S, name_index, tex_users, a.sample)
         r['script_references'] = [script_scan(sc, names_lc) for sc in fam['script']]
         r['notes'] = fam['notes']
         out.append(r)
         print('%-34s tex=%-5s dom=%s' % (fam['id'], r['measured_texture_count'], r['canvas_dominant']), file=sys.stderr)
+    if only:
+        # entries measured on their own run carry the game version they were measured on
+        ver = game_version_text()
+        for r in out:
+            r['game_version'] = ver
+        with open(os.path.join(a.out, 'only.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(out, f, indent=1)
+        print('wrote', os.path.join(a.out, 'only.json'), file=sys.stderr)
+        return
     ic = idea_categories(names_lc, name_to_sprite)
     chk = {}
     for label, d, depth in (('technology_keys', 'common/technologies', 1), ('equipment_keys', 'common/units/equipment', 1)):

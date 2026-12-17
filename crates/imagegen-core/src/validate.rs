@@ -575,6 +575,14 @@ pub fn validate_image(img: &Rgba, profile: &Profile, checks: &[String], opts: &O
                     let b = crate::recipes::line_art::STYLE.fit_box;
                     fitted = b[0].min(b[1]);
                 }
+                // a designer blueprint and a hull top view sit in vanilla's box, well inside the wide canvas
+                if profile.family == crate::family::Family::TankBlueprint {
+                    let b = crate::recipes::designer::PLANE_STYLE.fit_box.map(|v| v.min(crate::recipes::designer::TANK_STYLE.fit_box[0]));
+                    fitted = b[0].min(b[1]);
+                }
+                if profile.family == crate::family::Family::ShipHullTopview {
+                    fitted = crate::recipes::designer::HULL_BOX[0];
+                }
                 // a medal sits in vanilla's 33x56 box of its 56x84 frame, spanning two thirds of it
                 if profile.family == crate::family::Family::Medal && [f.width, f.height] == [56, 84] {
                     let b = crate::chain::MEDAL_BOX;

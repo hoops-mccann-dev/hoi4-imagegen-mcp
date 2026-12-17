@@ -74,8 +74,8 @@ There are 45 families in seven groups. The group names the tool that plans them.
 
 | Tool | Families |
 |---|---|
-| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine |
-| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement |
+| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, equipment_module_icon |
+| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, tank_blueprint, ship_hull_topview |
 | `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card |
 | `hoi4.image_flag` | flag |
 | `hoi4.image_unit` | counter_large, counter_small, division_emblem, building, faction_logo, agency_logo |
@@ -123,6 +123,9 @@ A chain is the caller's optional pre-steps followed by the family's mandatory fi
 | `doctrine` | `doctrine` | trim, fit 3 px inside the 1 px checked margin (the reach of the dark shadow around an accent, so the glow keeps the margin; 73 of 105 vanilla icons keep 1 px or less), then `doctrine_look`: the units filled black with vanilla's pale outline and glow, warm orange and yellow accents kept with a dark shadow | one DDS |
 | `vignette` | `agency_upgrade` | trim, then `round_vignette`: the subject cut to the disc inscribed in its centred square (clear pixels laid over vanilla's median disc colour), its mean saturation lowered to vanilla's median 0.249, its mean value moved to vanilla's median 0.423 to 75th percentile 0.466, gold and bronze tones held to vanilla's 75th percentile 0.218, and the edge darkened to vanilla's profile (0.47 of the inner value at the rim, back to 0.99 nine pixels in), then fit with the 8 px margin. An opaque picture works as a source too | one DDS |
 | `line_art` | `special_project_icon` | `line_art`: any image redrawn as vanilla's thin, pale white lines with nothing filled, then grayscale | one DDS |
+| `blueprint` | `tank_blueprint` | `blueprint`: the vehicle redrawn as vanilla's pure white lines about 3 px wide, its density brought to vanilla's for a tank or a plane. A name with `chassis` or `tank` is moved so its lowest line is row 210, vanilla's ground line. Any other one is centred like an airframe | one DDS |
+| `module_icon` | `equipment_module_icon` | trim, fit, then `steel_tint`: the luminance stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel set to vanilla's steel-blue colour for its luminance | one DDS |
+| `hull_topview` | `ship_hull_topview` | trim, fit into vanilla's box (0.90 by 0.30 of the canvas, centred), then `hull_shadow`: a black drop shadow 3 px right and 7 px down at alpha 135 | one DDS |
 | `picture` | decision pictures, news, super_event | flatten on black, cover-resize, grayscale for news | one DDS |
 | `report_card` v2 | `report_event` | flatten, then the report card: sepia, grain, tilt and a soft shadow fitted to vanilla, 210x176 with transparent corners | one DDS |
 | `phase_card` | `operation_picture` | flatten, then the report card on vanilla's phase picture mask: tilted clockwise and 4 px lower | one DDS |

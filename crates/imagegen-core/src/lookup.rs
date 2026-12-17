@@ -89,6 +89,9 @@ pub fn lookup_of(family: Family) -> Lookup {
         OperationIcon => l(FullName, "operation: icon = {sprite} and map_icon = {sprite}_map (the 48x48 map icon is written with the card)", "common/operations/00_operations.txt:1915 icon = GFX_operations_steal_blueprints and :1916 map_icon = GFX_operations_steal_blueprints_map -> interface/lar_operations.gfx:52 and :163 (85x85 and 48x48)", Some("steal_blueprints")),
         OperationPicture => l(FullName, "operation phase: picture = {sprite}", "common/operation_phases/lar_historical_operations.txt:47 picture = GFX_phase_bruneval_attack -> interface/lar_operations.gfx:187 GFX_phase_infiltrate_military_bribe (210x176)", Some("infiltrate_military_bribe")),
         CommanderTrait | PersonalTrait => l(EngineKey, "name the unit leader trait {asset} in common/unit_leader (its icon is GFX_trait_<trait key>)", "common/unit_leader/*.txt: 189 of 196 leader traits have GFX_trait_<key>; traits have no icon field; hoi4.exe has GFX_trait_; interface/aat_traits.gfx:10 GFX_trait_jaeger", Some("jaeger")),
+        EquipmentModuleIcon => l(EngineKey, "name the equipment module {asset} in common/units/equipment/modules (its designer icon is GFX_EMI_<module key>, or GFX_EMI_<module gfx> when no sprite has the key)", "interface/equipmentdesignermoduleicons.gfx:6 naming rule \"GFX_EMI_\" MODULE_KEY, and common/units/equipment/modules/00_tank_modules.txt:782 tank_anti_air_cannon -> interface/tank_modules_icons.gfx:5 GFX_EMI_tank_anti_air_cannon", Some("tank_anti_air_cannon")),
+        TankBlueprint => l(FullName, "a .gui window in interface/equipmentdesigner named equipment_designer_<equipment type or archetype>, size 508x248, with iconType = { name = \"equipment_image_overlay\" spriteType = \"{sprite}\" position = { x=0 y=0 } } and a containerWindowType named module_slots (the game picks the window by equipment type, then archetype, with an optional _<TAG>)", "interface/equipmentdesigner/_documentation.info:7 window lookup order, and interface/equipmentdesigner/tanks/tank_chassis_light_tank.gui:3 equipment_designer_light_tank_chassis and :10 spriteType = \"GFX_TC_light_tank_chassis\" -> interface/tank_modules_blueprint_overlay.gfx:8 (508x248)", Some("light_tank_chassis")),
+        ShipHullTopview => l(FullName, "a .gui window in interface/equipmentdesigner named equipment_designer_<hull archetype>, size 512x260, with iconType = { name = \"equipment_image\" spriteType = \"{sprite}\" position = { x=0 y=0 } } and a containerWindowType named module_slots that places the module pieces", "interface/equipmentdesigner/ships/ship_hull_light.gui:7 equipment_designer_ship_hull_light with spriteType = \"GFX_SD_tv_light\" -> interface/equipmentdesignerview.gfx:97 (508x248)", Some("light")),
         Doctrine => l(FullName, "doctrine: icon = {sprite}", "common/doctrines/subdoctrines/land/combat_support_subdoctrines.txt:282 icon = GFX_doctrine_air_cavalry_medium", None),
         ReportEvent | NewsEvent => l(FullName, "event: picture = {sprite}", "events/*.txt: 830 of 833 picture values are full GFX_ names (interface/eventpictures.gfx:14 GFX_news_event_polish_army)", None),
         Technology => l(EngineKey, "name the technology {asset} (its picture is GFX_<technology key>_medium). The picture alone does not put the technology in the tech tree: it needs a box in a tree, either a path from an existing vanilla technology (which needs a mod copy of that vanilla technology file under common/technologies) or the mod's own gridbox in a copy of interface/countrytechtreeview.gui (vanilla names its gridboxes like tech_support_tree). Without one the game logs \"Found no grid box for tech <technology key>\" and never draws the technology, whatever its x and y are. This tool writes neither", "interface/Technologies.gfx:183 GFX_infantry_weapons_medium for technology infantry_weapons; 429 of 552 technologies have GFX_<key>_medium; hoi4.exe pairs tech_icon with _medium", Some("infantry_weapons")),
@@ -114,7 +117,8 @@ pub fn lookup_of(family: Family) -> Lookup {
 /// all). Measured on HOI4 1.19.5.0 with all DLC (`interface/**/*.gfx` and `dlc/*/interface/**/*.gfx`, 25,769
 /// sprites of which 4,840 have the line, counting every `*SpriteType` block by its `name`). The install writes the
 /// line wherever vanilla uses it for most of a family's sprites: only the text icon (201 of 201) and the focus
-/// `_shine` companion (2,930 of 2,930, written by [`crate::recipes::focus_shine`]). Every other family is below 1%
+/// `_shine` companion (2,930 of 2,930, written by [`crate::recipes::focus_shine`]), and on HOI4 1.20.1.0 the designer
+/// blueprint (`GFX_TC_`, 371 of 371) and the module icon (`GFX_EMI_`, 249 of 250). Every other family is below 1%
 /// (focus 46 of 3,070, national spirit and idea 2 of 3,742, trait 20 of 231, technology 6 of 2,892) or has none.
 pub const VANILLA_LEGACY_LAZY_LOAD: &[(&str, u32, u32)] = &[
     ("focus", 46, 3070),
@@ -151,6 +155,10 @@ pub const VANILLA_LEGACY_LAZY_LOAD: &[(&str, u32, u32)] = &[
     ("faction_logo miniature", 0, 29),
     ("agency_logo", 0, 72),
     ("modifier_stat_icon", 0, 47),
+    ("equipment_module_icon (GFX_EMI_, 1.20.1.0)", 249, 250),
+    ("equipment_module_icon (GFX_SMI_, 1.20.1.0)", 0, 154),
+    ("tank_blueprint (1.20.1.0)", 371, 371),
+    ("ship_hull_topview (1.20.1.0)", 0, 6),
 ];
 
 /// One box of the tech tree a technology picture is sized for. The game picks the box from the technology, not

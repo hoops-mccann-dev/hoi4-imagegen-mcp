@@ -11896,6 +11896,842 @@
     "decode_failures": []
    },
    "notes": []
+  },
+  {
+   "id": "tank_blueprint",
+   "label": "Equipment designer blueprint of a tank chassis (line drawing, GFX_TC_)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/equipmentdesigner/tanks::_blueprint\\.dds$"
+   ],
+   "measured_texture_count": 81,
+   "canvas_dominant": "508x248",
+   "canvas_dominant_count": 81,
+   "canvas_distribution_top": {
+    "508x248": 81
+   },
+   "canvas_distinct": 1,
+   "canvas_outlier_examples": {
+    "508x248": "gfx/interface/equipmentdesigner/tanks/generic/generic_light_tank_blueprint.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 81
+   },
+   "mipmap_counts": {
+    "1": 81
+   },
+   "filename_first_token_top": {
+    "generic": 13,
+    "eng": 11,
+    "ger": 11,
+    "ita": 10,
+    "jap": 10,
+    "sov": 10
+   },
+   "pixels": {
+    "sampled": 48,
+    "median_fully_transparent_fraction": 0.8484,
+    "median_semi_transparent_fraction": 0.1424,
+    "median_opaque_fraction": 0.007,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 0.0,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     72.0,
+     54.0,
+     92.0,
+     37.0
+    ],
+    "median_chroma_of_opaque_px": 0.0,
+    "median_red_minus_blue": 0.0,
+    "median_luma": 255.0,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 81,
+    "gfx_files": [
+     [
+      "base:interface/tank_modules_blueprint_overlay.gfx",
+      81
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 81
+    },
+    "noOfFrames_values": {
+     "1(none)": 81
+    },
+    "attribute_keys": {
+     "name": 81,
+     "texturefile": 81,
+     "legacy_lazy_load": 81
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.0,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_TC_light_tank_chassis",
+      "generic_light_tank_blueprint.dds"
+     ],
+     [
+      "GFX_TC_light_tank_aa_chassis",
+      "generic_light_tank_anti_air_blueprint.dds"
+     ],
+     [
+      "GFX_TC_light_tank_artillery_chassis",
+      "generic_light_tank_artillery_blueprint.dds"
+     ],
+     [
+      "GFX_TC_light_tank_destroyer_chassis",
+      "generic_light_tank_destroyer_blueprint.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_TC": 81
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "chassis": {
+      "508x248": 13
+     },
+     "eng": {
+      "508x248": 11
+     },
+     "ger": {
+      "508x248": 11
+     },
+     "ita": {
+      "508x248": 10
+     },
+     "jap": {
+      "508x248": 10
+     },
+     "sov": {
+      "508x248": 10
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_TC_medium_tank_chassis_fra\"\n textureFile = \"gfx/interface/equipmentdesigner/tanks/fra/fra_medium_tank_blueprint.dds\"\n legacy_lazy_load = no\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/equipmentdesigner/tanks/generic/generic_light_tank_blueprint.dds"
+    ],
+    "gfx_files": [
+     "base:interface/tank_modules_blueprint_overlay.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [
+    "a .gui window equipment_designer_<equipment type or archetype> names the sprite in its iconType equipment_image_overlay (interface/equipmentdesigner/_documentation.info)"
+   ],
+   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "airframe_blueprint",
+   "label": "Equipment designer blueprint of a plane airframe (line drawing, GFX_TC_)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/equipmentdesigner/planes/eng",
+    "gfx/interface/equipmentdesigner/planes/fra",
+    "gfx/interface/equipmentdesigner/planes/generic",
+    "gfx/interface/equipmentdesigner/planes/ger",
+    "gfx/interface/equipmentdesigner/planes/ita",
+    "gfx/interface/equipmentdesigner/planes/jap"
+   ],
+   "measured_texture_count": 290,
+   "canvas_dominant": "508x248",
+   "canvas_dominant_count": 290,
+   "canvas_distribution_top": {
+    "508x248": 290
+   },
+   "canvas_distinct": 1,
+   "canvas_outlier_examples": {
+    "508x248": "gfx/interface/equipmentdesigner/planes/generic/generic_fighter_0.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 290
+   },
+   "mipmap_counts": {
+    "1": 290
+   },
+   "filename_first_token_top": {
+    "eng": 37,
+    "fra": 37,
+    "ger": 37,
+    "jap": 37,
+    "sov": 36,
+    "usa": 36
+   },
+   "pixels": {
+    "sampled": 48,
+    "median_fully_transparent_fraction": 0.9011,
+    "median_semi_transparent_fraction": 0.0969,
+    "median_opaque_fraction": 0.0019,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 0.0,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     42.0,
+     48.0,
+     45.5,
+     54.5
+    ],
+    "median_chroma_of_opaque_px": 0.0,
+    "median_red_minus_blue": 0.0,
+    "median_luma": 25.2695,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 290,
+    "gfx_files": [
+     [
+      "base:interface/plane_modules_blueprint_overlay.gfx",
+      290
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 290
+    },
+    "noOfFrames_values": {
+     "1(none)": 290
+    },
+    "attribute_keys": {
+     "name": 290,
+     "texturefile": 290,
+     "legacy_lazy_load": 290
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.0,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_TC_small_plane_airframe_0",
+      "generic_fighter_0.dds"
+     ],
+     [
+      "GFX_TC_small_plane_airframe_1",
+      "generic_fighter_1.dds"
+     ],
+     [
+      "GFX_TC_small_plane_airframe_2",
+      "generic_fighter_2.dds"
+     ],
+     [
+      "GFX_TC_small_plane_airframe_3",
+      "generic_fighter_3.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_TC": 290
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "eng": {
+      "508x248": 37
+     },
+     "fra": {
+      "508x248": 37
+     },
+     "ger": {
+      "508x248": 37
+     },
+     "jap": {
+      "508x248": 37
+     },
+     "sov": {
+      "508x248": 36
+     },
+     "usa": {
+      "508x248": 36
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_TC_medium_plane_fighter_airframe_4_fra\"\n textureFile = \"gfx/interface/equipmentdesigner/planes/fra/fra_heavy_fighter_4.dds\"\n legacy_lazy_load = no\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/equipmentdesigner/planes/generic/generic_fighter_0.dds"
+    ],
+    "gfx_files": [
+     "base:interface/plane_modules_blueprint_overlay.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [
+    "a .gui window equipment_designer_<airframe type> names the sprite in its iconType equipment_image_overlay (interface/equipmentdesigner/planes/plane_blueprints_generic.gui)"
+   ],
+   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "equipment_module_icon",
+   "label": "Equipment designer module icon (GFX_EMI_ and GFX_SMI_)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/equipmentdesigner/tanks/modules",
+    "gfx/interface/equipmentdesigner/planes/modules",
+    "gfx/interface/equipmentdesigner/naval/modules/icons"
+   ],
+   "measured_texture_count": 331,
+   "canvas_dominant": "56x42",
+   "canvas_dominant_count": 139,
+   "canvas_distribution_top": {
+    "56x42": 139,
+    "76x42": 135,
+    "70x43": 57
+   },
+   "canvas_distinct": 3,
+   "canvas_outlier_examples": {
+    "76x42": "gfx/interface/equipmentdesigner/module_icon_unknown.dds",
+    "70x43": "gfx/interface/equipmentdesigner/naval/modules/icons/submarine_aip_engine_1.dds",
+    "56x42": "gfx/interface/equipmentdesigner/planes/modules/airplane_light_mg_2_icon.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 331
+   },
+   "mipmap_counts": {
+    "1": 243,
+    "7": 88
+   },
+   "filename_first_token_top": {
+    "airplane": 88,
+    "tank": 73,
+    "lc": 30,
+    "armor": 14,
+    "emi": 12,
+    "dp": 11
+   },
+   "pixels": {
+    "sampled": 48,
+    "median_fully_transparent_fraction": 0.5425,
+    "median_semi_transparent_fraction": 0.2174,
+    "median_opaque_fraction": 0.2262,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 5.4534,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     7.5,
+     3.0,
+     0.0,
+     0.0
+    ],
+    "median_chroma_of_opaque_px": 50.0319,
+    "median_red_minus_blue": -22.4289,
+    "median_luma": 125.6041,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 404,
+    "gfx_files": [
+     [
+      "base:interface/equipmentdesignermoduleicons.gfx",
+      155
+     ],
+     [
+      "base:interface/tank_modules_icons.gfx",
+      132
+     ],
+     [
+      "base:interface/plane_modules_icons.gfx",
+      117
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 393,
+     "SpriteType": 11
+    },
+    "noOfFrames_values": {
+     "1(none)": 404
+    },
+    "attribute_keys": {
+     "name": 404,
+     "texturefile": 404,
+     "legacy_lazy_load": 249
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.03,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_EMI_unknown",
+      "module_icon_unknown.dds"
+     ],
+     [
+      "GFX_SMI_ship_light_battery",
+      "light_battery_icn.dds"
+     ],
+     [
+      "GFX_SMI_ship_light_battery_1",
+      "light_battery_icn_1.dds"
+     ],
+     [
+      "GFX_SMI_ship_light_battery_2",
+      "light_battery_icn_2.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_EMI": 250,
+     "GFX_SMI": 154
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 39,
+     "examples": [
+      "GFX_dp_light_battery_medium @ interface/Technologies.gfx",
+      "GFX_tank_module_aa_gun @ interface/equipmentdesignermodules.gfx",
+      "GFX_tank_module_auto_cannon @ interface/equipmentdesignermodules.gfx",
+      "GFX_tank_module_bogie_suspension @ interface/equipmentdesignermodules.gfx"
+     ]
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "2": {
+      "76x42": 25,
+      "56x42": 17
+     },
+     "1": {
+      "76x42": 27,
+      "70x43": 8
+     },
+     "3": {
+      "76x42": 26,
+      "70x43": 4
+     },
+     "turret": {
+      "56x42": 13,
+      "76x42": 7
+     },
+     "4": {
+      "76x42": 20
+     },
+     "type": {
+      "56x42": 13,
+      "76x42": 5
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_SMI_ship_armor_3\"\n textureFile = \"gfx/interface/equipmentdesigner/naval/modules/icons/armor_icn_3.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 8,
+    "examples": [
+     "gfx/interface/equipmentdesigner/naval/modules/icons/anti_air_1.dds",
+     "gfx/interface/equipmentdesigner/naval/modules/icons/depth_charge_1.dds",
+     "gfx/interface/equipmentdesigner/naval/modules/icons/depth_charge_2.dds",
+     "gfx/interface/equipmentdesigner/naval/modules/icons/depth_charge_3.dds",
+     "gfx/interface/equipmentdesigner/naval/modules/icons/depth_charge_4.dds"
+    ]
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [
+    {
+     "dir": "common/units/equipment/modules",
+     "regex": "^\\s*gfx\\s*=\\s*\"?([A-Za-z0-9_\\-\\.]+)\"?",
+     "note": "module `gfx` key; the engine tries GFX_EMI_<module key> first (interface/equipmentdesignermoduleicons.gfx naming note)",
+     "occurrences": 42,
+     "distinct": 40,
+     "explicit_GFX_form_occurrences": 0,
+     "bare_form_occurrences": 42,
+     "prefix_candidates_tried": [
+      "GFX_EMI_",
+      "GFX_SMI_"
+     ],
+     "distinct_resolution": {
+      "bare_resolved": 40
+     },
+     "unresolved_examples": [],
+     "top": [
+      {
+       "value": "ship_deck_space",
+       "uses": 2,
+       "file": "common/units/equipment/modules/00_ship_modules.txt"
+      },
+      {
+       "value": "ship_armor_thick_3",
+       "uses": 2,
+       "file": "common/units/equipment/modules/00_ship_modules.txt"
+      },
+      {
+       "value": "ship_heavy_battery_5",
+       "uses": 1,
+       "file": "common/units/equipment/modules/00_ship_modules.txt"
+      }
+     ]
+    }
+   ],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/equipmentdesigner/module_icon_unknown.dds",
+     "gfx/interface/equipmentdesigner/naval/modules/icons/submarine_aip_engine_1.dds",
+     "gfx/interface/equipmentdesigner/planes/modules/airplane_light_mg_2_icon.dds"
+    ],
+    "gfx_files": [
+     "base:interface/equipmentdesignermoduleicons.gfx",
+     "base:interface/tank_modules_icons.gfx",
+     "base:interface/plane_modules_icons.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [],
+   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "ship_hull_topview",
+   "label": "Ship designer hull top view (GFX_SD_tv_)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/equipmentdesigner/naval/topviews::^topview_"
+   ],
+   "measured_texture_count": 6,
+   "canvas_dominant": "508x248",
+   "canvas_dominant_count": 6,
+   "canvas_distribution_top": {
+    "508x248": 6
+   },
+   "canvas_distinct": 1,
+   "canvas_outlier_examples": {
+    "508x248": "gfx/interface/equipmentdesigner/naval/topviews/topview_cruiser.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 6
+   },
+   "mipmap_counts": {
+    "9": 6
+   },
+   "filename_first_token_top": {
+    "topview": 6
+   },
+   "pixels": {
+    "sampled": 6,
+    "median_fully_transparent_fraction": 0.7827,
+    "median_semi_transparent_fraction": 0.0609,
+    "median_opaque_fraction": 0.1525,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 0.0,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     23.5,
+     82.5,
+     10.0,
+     86.0
+    ],
+    "median_chroma_of_opaque_px": 13.6239,
+    "median_red_minus_blue": 5.9315,
+    "median_luma": 184.233,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 6,
+    "gfx_files": [
+     [
+      "base:interface/equipmentdesignerview.gfx",
+      6
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 6
+    },
+    "noOfFrames_values": {
+     "1(none)": 6
+    },
+    "attribute_keys": {
+     "name": 6,
+     "texturefile": 6
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.0,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_SD_tv_cruiser",
+      "topview_cruiser.dds"
+     ],
+     [
+      "GFX_SD_tv_carrier",
+      "topview_carrier.dds"
+     ],
+     [
+      "GFX_SD_tv_heavy",
+      "topview_battleship.dds"
+     ],
+     [
+      "GFX_SD_tv_super_heavy",
+      "topview_super_battleship.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_SD": 6
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "heavy": {
+      "508x248": 2
+     },
+     "cruiser": {
+      "508x248": 1
+     },
+     "carrier": {
+      "508x248": 1
+     },
+     "submarine": {
+      "508x248": 1
+     },
+     "light": {
+      "508x248": 1
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_SD_tv_heavy\"\n textureFile = \"gfx/interface/equipmentdesigner/naval/topviews/topview_battleship.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/equipmentdesigner/naval/topviews/topview_cruiser.dds"
+    ],
+    "gfx_files": [
+     "base:interface/equipmentdesignerview.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [
+    "a .gui window equipment_designer_<hull archetype> names the sprite in its iconType equipment_image (interface/equipmentdesigner/ships/ship_hull_light.gui)"
+   ],
+   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
+  },
+  {
+   "id": "ship_module_piece",
+   "label": "Ship designer module piece (GFX_SM_, a mount seen from above, 248 px tall)",
+   "kind": "gfx",
+   "texture_folders": [
+    "gfx/interface/equipmentdesigner/naval/topviews/carrier_hull",
+    "gfx/interface/equipmentdesigner/naval/topviews/cruiser_hull",
+    "gfx/interface/equipmentdesigner/naval/topviews/heavy_hull",
+    "gfx/interface/equipmentdesigner/naval/topviews/light_hull",
+    "gfx/interface/equipmentdesigner/naval/topviews/submarine",
+    "gfx/interface/equipmentdesigner/naval/topviews/super_heavy_hull"
+   ],
+   "measured_texture_count": 86,
+   "canvas_dominant": "21x248",
+   "canvas_dominant_count": 6,
+   "canvas_distribution_top": {
+    "21x248": 6,
+    "17x248": 4,
+    "25x248": 4,
+    "34x248": 4,
+    "33x248": 3,
+    "26x248": 3,
+    "20x248": 3,
+    "12x248": 3,
+    "62x248": 3,
+    "80x248": 3
+   },
+   "canvas_distinct": 48,
+   "canvas_outlier_examples": {
+    "33x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_fixed_anti_air.dds",
+    "17x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_front_anti_air.dds",
+    "31x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_mid_anti_air.dds",
+    "21x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_rear_anti_air.dds",
+    "36x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_fixed_light_battery.dds",
+    "26x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_mid_depth_charge.dds",
+    "25x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_rear_depth_charge.dds",
+    "34x248": "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_mid_mine_rails.dds"
+   },
+   "dds_tga_formats": {
+    "DDS A8R8G8B8 (uncompressed BGRA32)": 86
+   },
+   "mipmap_counts": {
+    "8": 81,
+    "1": 5
+   },
+   "filename_first_token_top": {
+    "cruiser": 22,
+    "heavy": 20,
+    "super": 15,
+    "light": 13,
+    "carrier": 9,
+    "submarine": 7
+   },
+   "pixels": {
+    "sampled": 48,
+    "median_fully_transparent_fraction": 0.9402,
+    "median_semi_transparent_fraction": 0.0339,
+    "median_opaque_fraction": 0.0173,
+    "fraction_files_with_any_alpha_below_255": 1.0,
+    "median_border_ring_alpha": 0.0097,
+    "median_corner_alpha": 0.0,
+    "median_content_margins_LTRB_px": [
+     2.0,
+     101.0,
+     2.0,
+     104.5
+    ],
+    "median_chroma_of_opaque_px": 2.8546,
+    "median_red_minus_blue": -2.1196,
+    "median_luma": 224.5232,
+    "alpha_class": "transparent background"
+   },
+   "pixel_decode_failures": [],
+   "registration": {
+    "sprite_count": 86,
+    "gfx_files": [
+     [
+      "base:interface/equipmentdesignermodules.gfx",
+      86
+     ]
+    ],
+    "sprite_block_types": {
+     "spriteType": 86
+    },
+    "noOfFrames_values": {
+     "1(none)": 86
+    },
+    "attribute_keys": {
+     "name": 86,
+     "texturefile": 86
+    },
+    "effectFile_values": {},
+    "loadType_values": {},
+    "name_equals_GFX_plus_texture_stem_fraction": 0.0,
+    "name_vs_texture_mismatch_examples": [
+     [
+      "GFX_SM_light_hull_anti_air",
+      "light_hull_fixed_anti_air.dds"
+     ],
+     [
+      "GFX_SM_light_hull_front_1_anti_air",
+      "light_hull_front_anti_air.dds"
+     ],
+     [
+      "GFX_SM_light_hull_mid_1_anti_air",
+      "light_hull_mid_anti_air.dds"
+     ],
+     [
+      "GFX_SM_light_hull_rear_1_anti_air",
+      "light_hull_rear_anti_air.dds"
+     ]
+    ],
+    "name_prefix_top": {
+     "GFX_SM": 86
+    },
+    "frame_width_derivation": {},
+    "companion_name_suffixes_found": {},
+    "companion_examples": {},
+    "other_sprites_aliasing_family_textures": {
+     "count": 0,
+     "examples": []
+    },
+    "last_name_token_vs_dominant_canvas": {
+     "air": {
+      "33x248": 2,
+      "16x248": 2
+     },
+     "battery": {
+      "36x248": 2,
+      "62x248": 2
+     },
+     "secondaries": {
+      "29x248": 2,
+      "24x248": 2
+     },
+     "torpedo": {
+      "21x248": 2,
+      "12x248": 2
+     },
+     "launcher": {
+      "17x248": 2,
+      "49x248": 1
+     },
+     "layer": {
+      "34x248": 3,
+      "37x248": 1
+     }
+    },
+    "example_block_verbatim": "spriteType = {\n name = \"GFX_SM_cruiser_hull_rear_1_medium_battery\"\n textureFile = \"gfx/interface/equipmentdesigner/naval/topviews/cruiser_hull/cruiser_hull_rear_1_medium_battery.dds\"\n }",
+    "example_with_frames_verbatim": null,
+    "example_with_effect_or_animation_verbatim": null
+   },
+   "textures_on_disk_in_dirs_not_registered_by_any_family_sprite": {
+    "count": 0,
+    "examples": []
+   },
+   "sprites_with_missing_texture": {
+    "count": 0,
+    "examples": []
+   },
+   "script_references": [],
+   "evidence_paths": {
+    "example_textures": [
+     "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_fixed_anti_air.dds",
+     "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_front_anti_air.dds",
+     "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_mid_anti_air.dds",
+     "gfx/interface/equipmentdesigner/naval/topviews/light_hull/light_hull_rear_anti_air.dds"
+    ],
+    "gfx_files": [
+     "base:interface/equipmentdesignermodules.gfx"
+    ]
+   },
+   "shelf_files": {},
+   "notes": [
+    "a .gui module window places the piece over the hull top view with iconType position x (interface/equipmentdesigner/ships/ship_hull_light.gui)"
+   ],
+   "game_version": "1.20.1.0 (Operation Postern v1.20.1.0.0fd1 (724a)); Steam build id 26921304"
   }
  ],
  "idea_categories": {

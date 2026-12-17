@@ -425,6 +425,8 @@ pub fn shelf_folder(f: Family) -> Option<&'static str> {
         ModifierStatIcon => "icons/modifiers",
         SuperEvent => "event_art/super_event",
         GuiTexture | ModelReference | AnimBlendGlow | AnimBlendKeyframes | AnimScroll | AnimSpin => return None,
+        // not on the kit's shelf: the references come from the game folders only
+        EquipmentModuleIcon | TankBlueprint | ShipHullTopview => return None,
     })
 }
 
@@ -454,6 +456,18 @@ fn texture_dirs(f: Family, gui_kind: Option<GuiTextureKind>) -> Vec<Dir> {
         DecisionCategoryIcon => vec![dir("gfx/interface/decisions", true).pre(&["decision_category"]).not_pre(&["decision_cat_"])],
         StateModifier => vec![dir("gfx/interface/state_modifiers", true)],
         SpecialProjectIcon => vec![dir("gfx/interface/special_project/project_icons", true)],
+        // tank and plane modules (56x42) and ship modules (76x42); the size filter keeps the canvas asked for
+        EquipmentModuleIcon => vec![
+            dir("gfx/interface/equipmentdesigner/tanks/modules", false),
+            dir("gfx/interface/equipmentdesigner/planes/modules", false),
+            dir("gfx/interface/equipmentdesigner/naval/modules/icons", false),
+        ],
+        // the tank chassis blueprints (not their slot overlays) and the plane airframes of every country folder
+        TankBlueprint => vec![
+            dir("gfx/interface/equipmentdesigner/tanks", true).end(&["_blueprint"]),
+            dir("gfx/interface/equipmentdesigner/planes", true).not_has(&["background", "popup", "icon", "niche"]),
+        ],
+        ShipHullTopview => vec![dir("gfx/interface/equipmentdesigner/naval/topviews", false).pre(&["topview_"])],
         Raid => vec![dir("gfx/interface/military_raids", true).pre(&["raid_target_", "raid_type_", "raid_unit_"])],
         MioDepartment => vec![dir("gfx/interface/military_industrial_organization/department_icons", true)],
         MioTrait => vec![dir("gfx/interface/military_industrial_organization/trait_icons", true)],

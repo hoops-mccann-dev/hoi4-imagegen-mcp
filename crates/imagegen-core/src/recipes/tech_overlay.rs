@@ -21,6 +21,15 @@
 //!
 //! So the overlay is stamped into the finished picture, in vanilla's place, glyphs and colours; no sprite or script
 //! changes are needed.
+//!
+//! **Equipment designer module icons** (HOI4 1.20.1.0) bake the same serif numerals into their textures, in orange:
+//! 94 of the 331 module icons of `gfx/interface/equipmentdesigner/` carry one (for example
+//! `tank_module_heavy_cannon_2.dds`, `naval/modules/icons/heavy_battery_icn_3.dds`). The glyphs are the technology
+//! ones, 13 px tall. Their colour runs down the rows from pale yellow (253, 241, 118) through orange (228, 145, 65)
+//! to a dark red-brown bottom serif (171, 76, 32) ([`MODULE_ROWS`]), and their black shadow is heavier: alpha 203 one
+//! pixel out, 153 two pixels out, 75 three pixels out. They sit in the bottom right: on 56x42 their left edge at x 37
+//! and top at y 26, on 76x42 their right edge at x 72 and top at y 26, on 70x43 their right edge at x 66 and top at
+//! y 27 ([`module_position`]). No module icon has the gem.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -73,6 +82,38 @@ pub const GOLD_ROWS: [[u8; 3]; 13] = [
 ];
 /// Shadow alpha at 1, 2 and 3 px from a glyph or the gem.
 pub const SHADOW: [f64; 3] = [143.0, 30.0, 4.0];
+/// The module icon numeral's colour, row by row from the top (medians over vanilla's 94 numbered module icons).
+pub const MODULE_ROWS: [[u8; 3]; 13] = [
+    [253, 241, 118],
+    [211, 187, 79],
+    [227, 184, 78],
+    [237, 178, 77],
+    [226, 153, 71],
+    [228, 145, 65],
+    [231, 135, 60],
+    [229, 125, 55],
+    [230, 115, 55],
+    [232, 109, 48],
+    [224, 105, 44],
+    [221, 109, 55],
+    [171, 76, 32],
+];
+/// The module icon numeral's shadow alpha at 1, 2 and 3 px (medians of the black pixels around vanilla's numerals).
+pub const MODULE_SHADOW: [f64; 3] = [203.0, 153.0, 75.0];
+
+/// The colours of a badge: technology gold or module icon orange.
+#[derive(Debug, Clone, Copy)]
+pub struct BadgeLook {
+    /// Glyph colour by row.
+    pub rows: &'static [[u8; 3]; 13],
+    /// Shadow alpha at 1, 2 and 3 px.
+    pub shadow: [f64; 3],
+}
+
+/// The technology pictures' gold numeral.
+pub const TECH_LOOK: BadgeLook = BadgeLook { rows: &GOLD_ROWS, shadow: SHADOW };
+/// The module icons' orange numeral.
+pub const MODULE_LOOK: BadgeLook = BadgeLook { rows: &MODULE_ROWS, shadow: MODULE_SHADOW };
 const GEM_LIGHT: [u8; 3] = [117, 184, 224];
 const GEM_MID: [u8; 3] = [53, 107, 155];
 const GEM_DARK: [u8; 3] = [22, 45, 85];
@@ -140,6 +181,12 @@ fn coverage(w: u32, h: u32, f: impl Fn([f64; 2]) -> bool) -> Vec<f64> {
 
 /// The badge alone, on a transparent canvas with a 3 px border for the shadow.
 pub fn badge(o: &TechOverlay) -> Result<Rgba> {
+    badge_with(o, TECH_LOOK)
+}
+
+/// [`badge`] in the given colours.
+pub fn badge_with(o: &TechOverlay, look: BadgeLook) -> Result<Rgba> {
+    let shadow = look.shadow;
     let text = roman(o.tier)?;
     let text_w: u32 = text.chars().map(glyph_width).sum::<u32>() + GLYPH_GAP * (text.len() as u32 - 1);
     let lead = if o.gem { GEM[0] + GEM_GAP } else { 0 };
@@ -179,7 +226,7 @@ pub fn badge(o: &TechOverlay) -> Result<Rgba> {
             for x in 0..gw {
                 let a = cov[(y * gw + x) as usize];
                 if a > 0.0 {
-                    let rgb = GOLD_ROWS[y as usize];
+                    let rgb = look.rows[y as usize];
                     body.set_px(x0 + x, y + 3, [rgb[0], rgb[1], rgb[2], (a * 255.0).round() as u8]);
                 }
             }
@@ -201,12 +248,12 @@ pub fn badge(o: &TechOverlay) -> Result<Rgba> {
                 }
             }
             let a = if best <= 1.0 {
-                SHADOW[0]
+                shadow[0]
             } else if best < 3.5 {
                 let i = (best.floor() as usize).min(2);
                 let f = best - i as f64;
-                let next = SHADOW.get(i).copied().unwrap_or(0.0);
-                SHADOW[i - 1] + (next - SHADOW[i - 1]) * f.min(1.0)
+                let next = shadow.get(i).copied().unwrap_or(0.0);
+                shadow[i - 1] + (next - shadow[i - 1]) * f.min(1.0)
             } else {
                 0.0
             };
@@ -231,13 +278,49 @@ pub fn vanilla_position(o: &TechOverlay, canvas: [u32; 2]) -> Result<[i64; 2]> {
     Ok([text_x - lead - 3, top as i64 - 3])
 }
 
+/// Width of the numerals of a tier, without the shadow border.
+pub fn numeral_width(tier: u32) -> Result<u32> {
+    let text = roman(tier)?;
+    Ok(text.chars().map(glyph_width).sum::<u32>() + GLYPH_GAP * (text.len() as u32 - 1))
+}
+
+/// Where vanilla puts a module icon's numeral: the top-left corner of the badge image (including its 3 px shadow
+/// border). On 56x42 the numerals start at x 37, on 76x42 they end at x 72 and on 70x43 at x 66; any other canvas
+/// ends them 4 px from the right edge and 3 px from the bottom.
+pub fn module_position(o: &TechOverlay, canvas: [u32; 2]) -> Result<[i64; 2]> {
+    let w = i64::from(numeral_width(o.tier)?);
+    let (left, top) = match canvas {
+        [56, 42] => (37, 26),
+        [76, 42] => (72 - w + 1, 26),
+        [70, 43] => (66 - w + 1, 27),
+        [cw, ch] => (i64::from(cw) - 4 - w, i64::from(ch) - 3 - i64::from(GLYPH_HEIGHT)),
+    };
+    Ok([left - 3, top - 3])
+}
+
+/// Stamp vanilla's orange tier numeral on a finished module icon. Module icons have no gem.
+pub fn stamp_module(img: &Rgba, o: &TechOverlay) -> Result<Rgba> {
+    if o.gem {
+        return Err(Error::Invalid("module icons have no gem: vanilla draws only the numeral".into()));
+    }
+    let pos = match o.position {
+        Some([x, y]) => [i64::from(x) - 3, i64::from(y) - 3],
+        None => module_position(o, [img.width, img.height])?,
+    };
+    place(img, o, &badge_with(o, MODULE_LOOK)?, pos)
+}
+
 /// Stamp the overlay on a finished technology picture. The badge must fit inside the canvas.
 pub fn stamp(img: &Rgba, o: &TechOverlay) -> Result<Rgba> {
     let b = badge(o)?;
-    let [x, y] = match o.position {
+    let pos = match o.position {
         Some([x, y]) => [i64::from(x) - 3, i64::from(y) - 3],
         None => vanilla_position(o, [img.width, img.height])?,
     };
+    place(img, o, &b, pos)
+}
+
+fn place(img: &Rgba, o: &TechOverlay, b: &Rgba, [x, y]: [i64; 2]) -> Result<Rgba> {
     // the visible badge (without its shadow border) must lie inside the picture
     if x + 3 < 0 || y + 3 < 0 || x + i64::from(b.width) - 3 > i64::from(img.width) || y + i64::from(b.height) - 3 > i64::from(img.height) {
         return Err(Error::Invalid(format!(
@@ -252,7 +335,7 @@ pub fn stamp(img: &Rgba, o: &TechOverlay) -> Result<Rgba> {
         )));
     }
     let mut out = img.clone();
-    out.paste_over(&b, x, y);
+    out.paste_over(b, x, y);
     Ok(out)
 }
 
@@ -262,6 +345,44 @@ mod tests {
 
     fn overlay(tier: u32, gem: bool) -> TechOverlay {
         TechOverlay { tier, gem, position: None }
+    }
+
+    /// The box of the orange numeral pixels, as the vanilla probe measured them.
+    fn orange_box(img: &Rgba) -> [u32; 4] {
+        let mut b = [u32::MAX, u32::MAX, 0, 0];
+        for y in 0..img.height {
+            for x in 0..img.width {
+                let p = img.px(x, y);
+                if p[3] >= 128 && p[0] > 120 && i32::from(p[0]) - i32::from(p[2]) > 60 {
+                    b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+                }
+            }
+        }
+        b
+    }
+
+    #[test]
+    fn module_numerals_sit_where_vanillas_do_in_vanillas_orange() {
+        let steel = |w, h| Rgba::filled(w, h, [83, 110, 128, 255]);
+        // vanilla: I and II on 56x42 start at x 37, I to III on 76x42 end at x 72, I on 70x43 ends at x 66
+        for (canvas, tier, want) in [
+            ([56, 42], 1, [37, 26, 44, 38]),
+            ([56, 42], 2, [37, 26, 53, 38]),
+            ([76, 42], 1, [65, 26, 72, 38]),
+            ([76, 42], 2, [56, 26, 72, 38]),
+            ([76, 42], 3, [47, 26, 72, 38]),
+            ([70, 43], 1, [59, 27, 66, 39]),
+        ] {
+            let out = stamp_module(&steel(canvas[0], canvas[1]), &overlay(tier, false)).unwrap();
+            assert_eq!(orange_box(&out), want, "{canvas:?} tier {tier}");
+        }
+        let out = stamp_module(&steel(56, 42), &overlay(1, false)).unwrap();
+        // pale yellow at the top serif, dark red-brown at the bottom one, black shadow beside the stem
+        let top = out.px(40, 26);
+        let bottom = out.px(40, 38);
+        assert!(top[1] > 200 && bottom[1] < 100 && bottom[0] > 150, "{top:?} {bottom:?}");
+        assert!(out.px(36, 32)[0] < 40, "shadow left of the numeral: {:?}", out.px(36, 32));
+        assert!(stamp_module(&steel(56, 42), &overlay(1, true)).is_err(), "no gem on a module icon");
     }
 
     #[test]

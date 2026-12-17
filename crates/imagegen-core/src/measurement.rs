@@ -37,6 +37,12 @@ impl Measurement {
         self.root.get("game_version").and_then(Value::as_str).unwrap_or("")
     }
 
+    /// Game build one entry was measured from: its own `game_version` when it was measured on a later run on its
+    /// own (`scripts/measure_families.py --only`), else the file's.
+    pub fn entry_game_version(&self, id: &str) -> &str {
+        self.entry(id).and_then(|e| e.get("game_version")).and_then(Value::as_str).unwrap_or_else(|| self.game_version())
+    }
+
     /// Ids of every measured entry.
     pub fn entry_ids(&self) -> Vec<&str> {
         self.entries().filter_map(|e| e.get("id").and_then(Value::as_str)).collect()
@@ -127,7 +133,7 @@ impl Measurement {
         let pct = if count == 0 { 0.0 } else { dn as f64 * 100.0 / count as f64 };
         let mut s = format!(
             "Measured on HOI4 {} ({}): {count} textures in {}; {}x{} is {dn} files ({pct:.1} percent)",
-            self.game_version().split(' ').next().unwrap_or(""),
+            self.entry_game_version(id).split(' ').next().unwrap_or(""),
             id,
             self.folders(id).join(", "),
             dom[0],
@@ -162,6 +168,11 @@ pub fn entries_of(family: Family) -> &'static [&'static str] {
         CommanderTrait => &["commander_trait_icon"],
         PersonalTrait => &["personal_trait_icon"],
         Doctrine => &["doctrine_icon"],
+        EquipmentModuleIcon => &["equipment_module_icon"],
+        TankBlueprint => &["tank_blueprint"],
+        AirframeBlueprint => &["airframe_blueprint"],
+        ShipModulePiece => &["ship_module_piece"],
+        ShipHullTopview => &["ship_hull_topview"],
         ReportEvent => &["event_picture_report"],
         NewsEvent => &["event_picture_news"],
         DecisionCategoryPicture => &["decision_category_picture"],
@@ -194,7 +205,7 @@ mod tests {
     fn the_embedded_measurement_is_the_1_19_5_0_run() {
         let m = data();
         assert!(m.game_version().starts_with("1.19.5.0"), "{}", m.game_version());
-        assert_eq!(m.entry_ids().len(), 45);
+        assert_eq!(m.entry_ids().len(), 50);
         assert_eq!(m.dominant("focus_icon").unwrap().0, [100, 88]);
         assert_eq!(parse_size("146x54"), Some([146, 54]));
         assert!(m.summary("decision_icon").unwrap().contains("33x32 is 223 files"));
@@ -219,6 +230,23 @@ mod tests {
         assert_eq!(text("launcher_settings_sha256"), "1dc5d1a666b8843268449376b2d6d7a2f70045086c4c02babd5974847ce133d4");
         assert_eq!(text("game_checksum_manifest_sha256"), "771814d81faf7bae0f32819380c1114c61bbec1c897b060cecd1592f104f2b76");
         assert_eq!(text("textures_listing_sha256"), "4db4e8280fdb6b4bf1923b3bb6194b27c993dfa2aba95740f7f3325970165150");
+    }
+
+    /// The equipment designer entries were measured later, on their own run on HOI4 1.20.1.0, and say so; every
+    /// other entry keeps the file's 1.19.5.0.
+    #[test]
+    fn entries_measured_on_their_own_run_name_their_build() {
+        let m = data();
+        for id in ["tank_blueprint", "airframe_blueprint", "equipment_module_icon", "ship_hull_topview", "ship_module_piece"] {
+            assert!(m.entry_game_version(id).starts_with("1.20.1.0"), "{id}: {}", m.entry_game_version(id));
+            assert!(m.summary(id).unwrap().starts_with("Measured on HOI4 1.20.1.0 ("), "{id}");
+        }
+        assert!(m.entry_game_version("focus_icon").starts_with("1.19.5.0"));
+        assert_eq!(m.dominant("tank_blueprint").unwrap(), ([508, 248], 81));
+        assert_eq!(m.dominant("airframe_blueprint").unwrap(), ([508, 248], 290));
+        assert_eq!(m.dominant("equipment_module_icon").unwrap(), ([56, 42], 139));
+        assert_eq!(m.dominant("ship_hull_topview").unwrap(), ([508, 248], 6));
+        assert_eq!(m.dominant("ship_module_piece").unwrap().0, [21, 248]);
     }
 
     #[test]

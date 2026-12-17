@@ -18,6 +18,7 @@
 //! | Companions the game looks up (small emblem, text icon, miniature, half size) | Rust only, fitted to vanilla | [`derived`] |
 //! | Unit art: silhouette to vanilla material, NATO box frame 2 | Rust only, fitted to vanilla | [`unit_art`] |
 //! | Special project line drawing | Rust only, fitted to vanilla | [`line_art`] |
+//! | Equipment designer blueprint, module icon steel tint, hull top view shadow | Rust only, fitted to vanilla | [`designer`] |
 //! | Raid icon gold gradient and outline | Rust only, fitted to vanilla | [`raid`] |
 //! | Doctrine black units, pale outline and glow | Rust only, fitted to vanilla | [`doctrine`] |
 //! | Technology tier numeral and gem | Rust only, fitted to vanilla | [`tech_overlay`] |
@@ -31,6 +32,7 @@ pub mod achievement;
 pub mod advisor;
 pub mod bop;
 pub mod derived;
+pub mod designer;
 pub mod doctrine;
 #[cfg(feature = "face-detect")]
 pub mod face;

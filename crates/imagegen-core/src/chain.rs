@@ -25,6 +25,9 @@
 //! | `landmark_strip` v1 | building | `fit_subject`, `second_frame`: the ruined state, a second candidate of the same asset (or one `conform`) |
 //! | `unit_counter` v1 | battalion and on-map counters | `unit_glyph` (silhouette to vanilla's material), `nato_frame` (the NATO box as frame 2), or one `conform` for an imported finished strip that is already in vanilla's material; any other strip is drawn again from its frame 1 (`frame_of`, `unit_glyph`, `nato_frame`) |
 //! | `division_symbol` v1 | division emblem | `unit_glyph`, or `conform` for an imported finished 76x42 symbol already in vanilla's material |
+//! | `blueprint` v1 | designer blueprint | `blueprint` (any image to vanilla's white line drawing, a tank chassis on the ground line, an airframe centred) or `conform` for imported finished art |
+//! | `module_icon` v1 | equipment module icon | `fit_subject`, `steel_tint` (vanilla's steel-blue ramp), or one `conform` for imported finished art |
+//! | `hull_topview` v1 | ship hull top view | `fit_in_box` (vanilla's hull box), `hull_shadow` (vanilla's black drop shadow), or one `conform` for imported finished art |
 //! | `line_art` v1 | special project icon | `line_art` (any image to vanilla's pale line drawing) or `conform` for imported finished art, then `grayscale` |
 //! | `portrait` v1 | the four portraits | `flatten_on`, `extract_portrait` (or `conform` for a finished 156x210) |
 //! | `advisor_card` v1 | advisor card | `advisor_card` (or `conform` for a finished 65x67 card) |
@@ -162,6 +165,12 @@ pub enum Recipe {
     BopSide,
     /// A model reference on real alpha (`backdrop: "transparent"`): solid subject, clear surroundings, nothing moved.
     Cutout,
+    /// An equipment designer blueprint: any image redrawn as vanilla's white line drawing.
+    Blueprint,
+    /// An equipment module icon: the fitted part on vanilla's steel-blue ramp.
+    ModuleIcon,
+    /// A ship hull top view: the hull fitted into vanilla's box with its black drop shadow.
+    HullTopview,
 }
 
 impl Recipe {
@@ -194,6 +203,9 @@ impl Recipe {
             Recipe::FilledIcon => "filled_icon",
             Recipe::BopSide => "bop_side",
             Recipe::Cutout => "cutout",
+            Recipe::Blueprint => "blueprint",
+            Recipe::ModuleIcon => "module_icon",
+            Recipe::HullTopview => "hull_topview",
         }
     }
 
@@ -211,6 +223,7 @@ impl Recipe {
             // v2 (0.3.6): the pack's palette snap and edge glow
             Recipe::KeptUnitArt => 2,
             Recipe::BopSide => crate::recipes::bop::RECIPE_VERSION,
+            Recipe::Blueprint | Recipe::ModuleIcon | Recipe::HullTopview => crate::recipes::designer::RECIPE_VERSION,
             _ => 1,
         }
     }
@@ -240,6 +253,9 @@ pub fn recipe_of(profile: &Profile) -> Recipe {
         Family::CounterLarge | Family::CounterSmall => Recipe::UnitCounter,
         Family::DivisionEmblem => Recipe::DivisionSymbol,
         Family::SpecialProjectIcon => Recipe::LineArt,
+        Family::TankBlueprint => Recipe::Blueprint,
+        Family::EquipmentModuleIcon => Recipe::ModuleIcon,
+        Family::ShipHullTopview => Recipe::HullTopview,
         Family::Raid => Recipe::Raid,
         Family::Doctrine => Recipe::Doctrine,
         Family::AgencyUpgrade => Recipe::Vignette,
@@ -369,7 +385,8 @@ pub struct FinishOptions {
     pub counter_symbol: Option<String>,
     /// The asset name, used to infer the NATO symbol.
     pub asset: Option<String>,
-    /// Technology only: the tier numeral (and gem) to stamp where vanilla bakes it into the picture.
+    /// Technology and module icons: the tier numeral (and, on technology, the gem) to stamp where vanilla bakes it
+    /// into the picture.
     pub overlay: Option<crate::recipes::tech_overlay::TechOverlay>,
     /// Kept-colours unit art with a style pack: the look measured on the pack's references for the family (the glyph
     /// size the fit scales to, and the palette and glow of the `snap_palette` and `edge_glow` switches). `None`
@@ -445,8 +462,8 @@ pub fn plan_finishing_with(
     let mut ops: Vec<Op> = Vec::new();
     let mut finishers = Vec::new();
     let mut notes = Vec::new();
-    if opts.overlay.is_some() && profile.family != Family::Technology {
-        return Err(Error::Invalid(format!("overlay (a tier numeral) is for technology pictures, not {}", profile.family)));
+    if opts.overlay.is_some() && !matches!(profile.family, Family::Technology | Family::EquipmentModuleIcon) {
+        return Err(Error::Invalid(format!("overlay (a tier numeral) is for technology pictures and module icons, not {}", profile.family)));
     }
     match recipe {
         Recipe::Icon | Recipe::BopSide => {
@@ -600,6 +617,41 @@ pub fn plan_finishing_with(
             }
             if profile.imagegen.grayscale {
                 ops.push(Op::Grayscale);
+            }
+        }
+        Recipe::Blueprint => {
+            if imported && accepted_single(size) {
+                ops.push(Op::Conform { width: size[0], height: size[1] });
+            } else {
+                // like line_art, the recipe reads the subject from alpha or from a flat background and redraws every
+                // line in white; a tank chassis stands on vanilla's ground line, an airframe is centred
+                let ground = crate::recipes::designer::is_ground_vehicle(opts.asset.as_deref().unwrap_or(""));
+                ops.push(Op::Blueprint { width: canvas[0], height: canvas[1], ground });
+            }
+        }
+        Recipe::ModuleIcon => {
+            if imported && accepted_single(size) {
+                ops.push(Op::Conform { width: size[0], height: size[1] });
+            } else {
+                ops = transparent_icon_ops(img, canvas, keyed, profile.margin)?;
+                ops.push(Op::SteelTint);
+            }
+            // vanilla's orange tier numeral goes on last, so the steel tint never recolours it
+            if let Some(overlay) = &opts.overlay {
+                crate::recipes::tech_overlay::roman(overlay.tier)?;
+                if overlay.gem {
+                    return Err(Error::Invalid("module icons have no gem: vanilla draws only the numeral".into()));
+                }
+                ops.push(Op::ModuleNumeral { overlay: overlay.clone() });
+            }
+        }
+        Recipe::HullTopview => {
+            if imported && accepted_single(size) {
+                ops.push(Op::Conform { width: size[0], height: size[1] });
+            } else {
+                let b = crate::recipes::designer::hull_box(canvas);
+                ops = subject_fit_ops(img, canvas, b, keyed, crisp)?;
+                ops.push(Op::HullShadow);
             }
         }
         Recipe::Portrait => {
@@ -839,6 +891,9 @@ pub fn required_stages(profile: &Profile) -> Vec<Vec<&'static str>> {
         Recipe::UnitCounter => vec![vec!["unit_glyph", "conform"], vec!["nato_frame", "conform"]],
         Recipe::DivisionSymbol => vec![vec!["unit_glyph", "conform"]],
         Recipe::LineArt => vec![vec!["line_art", "conform"]],
+        Recipe::Blueprint => vec![vec!["blueprint", "conform"]],
+        Recipe::ModuleIcon => vec![vec!["fit_subject", "conform"], vec!["steel_tint", "conform"]],
+        Recipe::HullTopview => vec![vec!["fit_in_box", "area_fit", "conform"], vec!["hull_shadow", "conform"]],
         Recipe::Raid if profile.processing().keep_colours => vec![vec!["fit_subject", "conform"]],
         Recipe::Raid => vec![vec!["fit_subject", "conform"], vec!["gold_gradient", "conform"]],
         Recipe::Doctrine => vec![vec!["fit_subject", "conform"], vec!["doctrine_look", "conform"]],

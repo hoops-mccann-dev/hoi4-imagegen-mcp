@@ -165,6 +165,21 @@ pub enum Op {
         /// Canvas height.
         height: u32,
     },
+    /// Equipment designer blueprints: the subject read from alpha (or from a flat background), fitted into vanilla's
+    /// box and redrawn as vanilla's pale white lines on a transparent `width` x `height` canvas. A tank chassis
+    /// (`ground`) stands on vanilla's ground line, an airframe is centred. See `recipes::designer`.
+    Blueprint {
+        /// Canvas width.
+        width: u32,
+        /// Canvas height.
+        height: u32,
+        /// Stand the drawing on the ground line (a tank chassis) instead of centring it.
+        ground: bool,
+    },
+    /// Equipment module icons: every visible pixel recoloured on vanilla's steel-blue ramp. See `recipes::designer`.
+    SteelTint,
+    /// Ship hull top views: vanilla's black drop shadow laid under the hull. See `recipes::designer`.
+    HullShadow,
     /// Raid icons: the fitted subject recoloured on vanilla's gold ramp, light at the top and dark at the bottom, with
     /// the black outline on its edge. See `recipes::raid`.
     GoldGradient,
@@ -175,6 +190,12 @@ pub enum Op {
     /// backdrop, brought into vanilla's saturation, value and gold-tone range and darkened at the edge like vanilla's
     /// round vignettes. See `recipes::vignette`.
     RoundVignette,
+    /// Equipment designer module icons: stamp vanilla's orange tier numeral in the bottom right. See
+    /// `recipes::tech_overlay::stamp_module`.
+    ModuleNumeral {
+        /// The tier (the gem is refused) and an optional position.
+        overlay: crate::recipes::tech_overlay::TechOverlay,
+    },
     /// Technology pictures: stamp the tier numeral (and the capital-ship gem) where vanilla bakes it into the texture.
     /// See `recipes::tech_overlay`.
     TechOverlay {
@@ -303,10 +324,14 @@ impl Op {
             Op::UnitGlyph { .. } => "unit_glyph",
             Op::NatoFrame { .. } => "nato_frame",
             Op::LineArt { .. } => "line_art",
+            Op::Blueprint { .. } => "blueprint",
+            Op::SteelTint => "steel_tint",
+            Op::HullShadow => "hull_shadow",
             Op::GoldGradient => "gold_gradient",
             Op::DoctrineLook => "doctrine_look",
             Op::RoundVignette => "round_vignette",
             Op::TechOverlay { .. } => "tech_overlay",
+            Op::ModuleNumeral { .. } => "module_numeral",
             Op::FrameOf { .. } => "frame_of",
             Op::BlackToAlpha => "black_to_alpha",
             Op::GlowFrames { .. } => "glow_frames",
@@ -394,10 +419,14 @@ pub fn apply(img: &Rgba, op: &Op) -> Result<Rgba> {
             crate::recipes::unit_art::counter_strip(img, *kind, &marks)
         }
         Op::LineArt { width, height } => crate::recipes::line_art::line_art(img, *width, *height),
+        Op::Blueprint { width, height, ground } => crate::recipes::designer::blueprint(img, *width, *height, *ground),
+        Op::SteelTint => crate::recipes::designer::steel_tint(img),
+        Op::HullShadow => crate::recipes::designer::hull_shadow(img),
         Op::GoldGradient => crate::recipes::raid::gold_gradient(img),
         Op::DoctrineLook => crate::recipes::doctrine::doctrine_look(img),
         Op::RoundVignette => crate::recipes::vignette::round_vignette(img),
         Op::TechOverlay { overlay } => crate::recipes::tech_overlay::stamp(img, overlay),
+        Op::ModuleNumeral { overlay } => crate::recipes::tech_overlay::stamp_module(img, overlay),
         Op::FrameOf { frames, index } => {
             let parts = img.split_frames(*frames)?;
             parts.into_iter().nth(*index as usize).ok_or_else(|| Error::Invalid(format!("frame {index} of a {frames}-frame strip does not exist")))
@@ -450,6 +479,7 @@ pub fn upscale_factor(img: &Rgba, op: &Op) -> Option<f64> {
             Some((aw / sw).min(ah / sh))
         }
         Op::LineArt { width, height } => crate::recipes::line_art::fit_scale(img, *width, *height),
+        Op::Blueprint { width, height, ground } => crate::recipes::designer::blueprint_fit_scale(img, *width, *height, *ground),
         Op::FitInBox { box_width, box_height, min_alpha, .. } | Op::AreaFit { box_width, box_height, min_alpha, .. } => {
             let b = img.alpha_bbox(*min_alpha)?;
             Some((f64::from(*box_width) / f64::from(b[2] - b[0])).min(f64::from(*box_height) / f64::from(b[3] - b[1])))
@@ -1012,6 +1042,9 @@ mod tests {
             Op::DoctrineLook,
             Op::RoundVignette,
             Op::TechOverlay { overlay: crate::recipes::tech_overlay::TechOverlay { tier: 2, gem: false, position: None } },
+            Op::ModuleNumeral { overlay: crate::recipes::tech_overlay::TechOverlay { tier: 2, gem: false, position: None } },
+            Op::SteelTint,
+            Op::HullShadow,
             Op::FrameOf { frames: 2, index: 0 },
         ] {
             let tag = serde_json::to_value(&op).unwrap()["op"].as_str().unwrap().to_string();

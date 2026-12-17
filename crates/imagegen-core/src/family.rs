@@ -178,12 +178,17 @@ families! {
     CommanderTrait => ("commander_trait", Icon, "commander trait icon"),
     PersonalTrait => ("personal_trait", Icon, "personal trait icon"),
     Doctrine => ("doctrine", Icon, "doctrine icon"),
+    EquipmentModuleIcon => ("equipment_module_icon", Icon, "equipment designer module icon"),
     ReportEvent => ("report_event", Picture, "report event picture"),
     NewsEvent => ("news_event", Picture, "news event picture"),
     DecisionCategoryPicture => ("decision_category_picture", Picture, "decision category picture"),
     OperationPicture => ("operation_picture", Picture, "intelligence operation picture"),
     Technology => ("technology", Picture, "technology picture"),
     Achievement => ("achievement", Picture, "achievement icon"),
+    TankBlueprint => ("tank_blueprint", Picture, "tank designer blueprint drawing"),
+    AirframeBlueprint => ("airframe_blueprint", Picture, "plane designer blueprint drawing"),
+    ShipHullTopview => ("ship_hull_topview", Picture, "ship designer hull top view"),
+    ShipModulePiece => ("ship_module_piece", Picture, "ship designer module piece"),
     LeaderPortrait => ("leader_portrait", Portrait, "leader portrait"),
     CommanderPortrait => ("commander_portrait", Portrait, "commander portrait"),
     OperativePortrait => ("operative_portrait", Portrait, "operative portrait"),
@@ -253,7 +258,7 @@ mod tests {
 
     #[test]
     fn groups_partition_the_families() {
-        assert_eq!(Family::ALL.len(), 45);
+        assert_eq!(Family::ALL.len(), 50);
         let mut total = 0;
         for g in Group::ALL {
             let fams = g.families();
