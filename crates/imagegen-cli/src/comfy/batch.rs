@@ -4,7 +4,7 @@
 //!
 //! 1. checks the list, the cap and the key, and saves the account baseline (ids that were there before this tool made anything)
 //! 2. creates one Pod, and records its id in the route file before anything else, so no crash can leave a Pod unrecorded
-//! 3. waits for ComfyUI behind RunPod's proxy, then for the workflow's installer (started by the Pod's own start command)
+//! 3. waits for ComfyUI behind RunPod's proxy, then for the image's status file to end in `READY` (the image prepares the models)
 //! 4. runs each item's API workflow, fetches its files the moment it is done, and makes the small cut locally
 //! 5. terminates the Pod, and reads the Pod list back to see that it is gone
 //!
@@ -29,12 +29,12 @@ use super::*;
 
 /// How many boot polls, 10 seconds apart, before the Pod is given up on.
 const MAX_BOOT_POLLS: u32 = 180;
-/// How many install polls, 10 seconds apart, before the install is given up on.
-const MAX_INSTALL_POLLS: u32 = 240;
+/// How many status polls, 5 seconds apart, before the preparation is given up on.
+const MAX_PREPARE_POLLS: u32 = 480;
 /// How many render polls, 5 seconds apart, before one item is given up on.
 const MAX_RENDER_POLLS: u32 = 400;
-/// The node class that shows the workflow's installer has finished and ComfyUI has restarted.
-const READY_NODE: &str = "Hoi4SaveDDS";
+/// The file, in the run's state folder, that keeps the whole status text of the Pod.
+const STATUS_FILE: &str = "pod-status.log";
 /// The folder, inside the project, that holds the PNGs of a run.
 const PNG_DIR: &str = ".hoi4-imagegen/batch";
 
@@ -238,6 +238,19 @@ struct Run<'c, 'e> {
     allowance: f64,
     max_secs: f64,
     proxy: PodProxy,
+    /// The last status text read from the Pod.
+    status: String,
+}
+
+/// The last line of a status text that has any text.
+fn last_line(text: &str) -> &str {
+    text.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("")
+}
+
+/// The last `n` lines of a status text.
+fn tail(text: &str, n: usize) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    lines[lines.len().saturating_sub(n)..].iter().map(|l| l.to_string()).collect()
 }
 
 impl Run<'_, '_> {
@@ -280,19 +293,43 @@ impl Run<'_, '_> {
         Err(err("pod_boot_timeout", "ComfyUI did not answer on the Pod in time"))
     }
 
-    fn wait_install(&mut self) -> Result<f64, Value> {
+    /// Add the last status line to the message of a fault that stopped the wait.
+    fn with_status(&self, mut e: Value) -> Value {
+        let line = last_line(&self.status);
+        if !line.is_empty() {
+            let m = e["message"].as_str().unwrap_or("").to_string();
+            e["message"] = json!(format!("{m}. The Pod's last status line was: {line}"));
+        }
+        e
+    }
+
+    /// Wait for the image to prepare the models: poll its status file every 5 seconds until it ends in `READY`.
+    fn wait_prepare(&mut self) -> Result<f64, Value> {
         self.progress.stage("install");
         let from = self.timer.elapsed();
-        for _ in 0..MAX_INSTALL_POLLS {
-            self.tick()?;
-            match self.proxy.has_node(READY_NODE) {
-                Ok(true) => return Ok(self.timer.elapsed() - from),
-                Ok(false) => {}
+        for _ in 0..MAX_PREPARE_POLLS {
+            if let Err(e) = self.tick() {
+                return Err(self.with_status(e));
+            }
+            match self.proxy.status_log() {
+                Ok(Some(text)) => {
+                    if text != self.status {
+                        let _ = std::fs::write(self.d.join(STATUS_FILE), text.as_bytes());
+                        self.status = text;
+                    }
+                    if self.status.trim_end().ends_with("READY") {
+                        return Ok(self.timer.elapsed() - from);
+                    }
+                    if let Some(l) = self.status.lines().find(|l| l.contains("FAILED:")) {
+                        return Err(err("install_failed", format!("the Pod could not prepare the portrait workflow: {}", l.trim())));
+                    }
+                }
+                Ok(None) => {}
                 Err(e) => return Err(err_of(&e, true)),
             }
-            self.nap(10);
+            self.nap(5);
         }
-        Err(err("install_failed", "the workflow's nodes did not appear on the Pod in time"))
+        Err(self.with_status(err("install_failed", "the Pod did not finish preparing the portrait workflow in time")))
     }
 }
 
@@ -314,8 +351,8 @@ fn text_of(g: &Value, node: &str) -> String {
     g.pointer(&format!("/{node}/inputs/text")).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// Check that the workflow the installer wrote has a diffusion loader of the chosen model. The graph is not changed: the
-/// workflow's own `apply_variant.py` has already written the loader.
+/// Check that the workflow the image prepared has a diffusion loader of the chosen model. The graph is not changed: the
+/// image has already written the loader.
 fn check_loader(g: &Value, model: &str) -> Result<(), (&'static str, String)> {
     let marker = pod::model_marker(model).ok_or(("list_invalid", format!("the model '{model}' is not known")))?;
     let mut found = 0;
@@ -544,7 +581,7 @@ enum FetchError {
 }
 
 impl Run<'_, '_> {
-    /// The API workflows of the modes the list uses, read once from the Pod, where the installer has put them with the model's
+    /// The API workflows of the modes the list uses, read once from the Pod, where the image has put them with the model's
     /// loader already written. Each is checked against the chosen model and not changed.
     fn workflows_for(&mut self, l: &List) -> Result<Vec<(String, Value)>, Value> {
         let mut out: Vec<(String, Value)> = Vec::new();
@@ -730,6 +767,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         allowance: (cap - spent_before).max(0.0),
         max_secs: (a.max_minutes * 60).saturating_sub(90).max(30) as f64,
         proxy,
+        status: String::new(),
     };
     let create_s = run.timer.elapsed();
     let mut results: Vec<Value> = Vec::new();
@@ -762,13 +800,14 @@ fn bare_run<'c, 'e>(
         allowance,
         max_secs: (max_minutes * 60) as f64,
         proxy: PodProxy::new("unused", "unused-password", ctx.transport.clone()).expect("a fixed id is valid"),
+        status: String::new(),
     }
 }
 
 fn drive(run: &mut Run<'_, '_>, l: &Loaded, results: &mut Vec<Value>, render_s: &mut Vec<f64>, timings: &mut Value) -> Result<(), Value> {
     timings["boot_s"] = json!(round(run.wait_boot()?, 1));
-    timings["install_s"] = json!(round(run.wait_install()?, 1));
-    // the workflow's installer downloads its models inside the install step, so the two cannot be told apart from outside
+    timings["prepare_s"] = json!(round(run.wait_prepare()?, 1));
+    // the image's status lines do not give the download time on its own
     timings["download_s"] = Value::Null;
     let workflows = run.workflows_for(&l.list)?;
     let total = l.list.items.len() as u64;
@@ -832,6 +871,7 @@ fn finish(
         "workflow": pod::WORKFLOW_ID, "model": l.list.model,
         "pod": {"id": run.pod_id, "card": card.id, "cloud": card.cloud, "usd_per_hour": price},
         "timings": timings,
+        "install_log_tail": tail(&run.status, 5),
         "items": results,
         "failed": failed,
         "usd_spent": usd,

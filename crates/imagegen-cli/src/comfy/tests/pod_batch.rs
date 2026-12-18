@@ -9,6 +9,8 @@ use imagegen_providers::pod;
 
 const POD: &str = "pod1";
 const PROMPT_ID: &str = "pr-1";
+const STATUS: &str = "/api/userdata/hoi4_portraits_status.log";
+const READY_TEXT: &str = "09:41:02 +1s starting\n09:41:37 +35s downloading the models\n09:43:10 +128s READY";
 
 fn t2i_workflow() -> Value {
     json!({
@@ -56,11 +58,13 @@ fn history_entry(name: &str) -> String {
     )
 }
 
-/// The routes of ComfyUI behind the proxy, for the item names given. The workflows are the ones the installer wrote on the Pod.
+/// The routes of ComfyUI behind the proxy, for the item names given. The workflows are the ones the image has on the Pod.
 fn proxy_routes(rig: &Rig, names: &[&str]) {
     let f = &rig.fixture;
     f.respond(Method::Get, "/system_stats", 200, &[], "{}");
-    f.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
+    // the image's status file: two lines, then READY
+    f.respond(Method::Get, STATUS, 200, &[], "09:41:02 +1s starting\n");
+    f.respond(Method::Get, STATUS, 200, &[], READY_TEXT);
     f.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json", 200, &[], t2i_workflow().to_string());
     f.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_source.api.json", 200, &[], source_workflow().to_string());
     f.respond(Method::Post, "/upload/image", 200, &[], r#"{"name":"uploaded.png","subfolder":"","type":"input"}"#);
@@ -275,7 +279,7 @@ fn the_workflow_that_is_posted_carries_the_model_the_prompt_the_seed_and_the_nam
     let req = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/prompt")).unwrap();
     let body: Value = serde_json::from_slice(&req.body).unwrap();
     let g = &body["prompt"];
-    assert_eq!(g["2"], t2i_workflow()["2"], "the loader is the one the installer wrote, untouched");
+    assert_eq!(g["2"], t2i_workflow()["2"], "the loader is the one the image wrote, untouched");
     assert_eq!(g["7"]["inputs"]["text"], "hoi4_portrait style, a marshal");
     assert_eq!(g["11"]["inputs"]["seed"], 41);
     assert_eq!(g["13"]["inputs"]["source_filename"], "gen_marshal.png");
@@ -286,6 +290,10 @@ fn the_workflow_that_is_posted_carries_the_model_the_prompt_the_seed_and_the_nam
     assert!(password.len() >= 12);
     assert!(req.headers.iter().any(|(k, v)| k == "Authorization" && v == &format!("Bearer {password}")), "the proxy gets the Pod's own password");
     assert!(!cb["cmd"][0].as_str().unwrap().contains(password), "the password is not in the start script");
+    assert_eq!(cb["image"], pod::POD_IMAGE);
+    assert_eq!((cb["env"]["HOI4_PORTRAITS_VARIANT"].as_str(), cb["env"]["HOI4_PORTRAITS_GGUF"].as_str()), (Some("gguf"), Some("Q8_0")));
+    let cmd = cb["cmd"][0].as_str().unwrap();
+    assert!(cmd.find("hoi4-watchdog.sh").unwrap() < cmd.find("exec /usr/bin/tini -s -g -- /opt/hoi4-portraits/docker/entrypoint.sh").unwrap());
     assert!(!v.to_string().contains(password), "the password is not in the answer");
 }
 
@@ -487,7 +495,7 @@ fn the_workflows_are_read_from_the_pods_user_data_route_and_nothing_else_is_fetc
     let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(true), "{v}");
     let urls: Vec<String> = rig.fixture.requests().iter().map(|r| r.url.clone()).collect();
-    let wf = urls.iter().find(|u| u.contains("/api/userdata/")).expect("the workflow was read from the Pod");
+    let wf = urls.iter().find(|u| u.contains("/api/userdata/workflows")).expect("the workflow was read from the Pod");
     assert_eq!(wf, "https://pod1-8188.proxy.runpod.net/api/userdata/workflows%2Fhoi4_portraits%2Fhoi4_portrait_text_to_image.api.json");
     assert!(urls.iter().all(|u| !u.contains("raw.githubusercontent.com")), "no workflow file comes from GitHub: {urls:?}");
 }
@@ -545,6 +553,122 @@ fn a_workflow_whose_loader_is_not_the_chosen_model_stops_the_run_and_the_pod_is_
     assert!(sent(&rig, Method::Post).iter().all(|u| !u.ends_with("/prompt")), "nothing was queued");
 }
 
+#[test]
+fn the_fp8_create_body_has_the_variant_and_no_quantization() {
+    let rig = Rig::new(true);
+    let mut env = MapEnv(rig.env.0.clone());
+    env.0.insert("HF_TOKEN".into(), "hf_synthetic".into());
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    let p = rig.dir.path().join("fp8.json");
+    std::fs::write(&p, json!({"schema": 1, "model": "fp8", "items": [item("gen_marshal", "country_leader")]}).to_string()).unwrap();
+    rig.fixture.clear_route(Method::Get, "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json");
+    rig.fixture.respond(
+        Method::Get,
+        "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json",
+        200,
+        &[],
+        t2i_workflow().to_string().replace("flux-2-klein-9b-Q8_0.gguf", "flux-2-klein-9b-fp8.safetensors"),
+    );
+    let ctx = Ctx { env: &env, transport: rig.fixture.clone(), sleeper: Arc::new(NoSleep), project_root: rig.dir.path() };
+    let v = batch::run_batch(&ctx, &run_args(Some(p)));
+    let create = rig.fixture.requests().into_iter().find(|r| r.method == Method::Post && r.url.ends_with("/v2/pods")).unwrap();
+    let cb: Value = serde_json::from_slice(&create.body).unwrap();
+    assert_eq!(cb["env"]["HOI4_PORTRAITS_VARIANT"], "fp8", "{v}");
+    assert!(cb["env"].get("HOI4_PORTRAITS_GGUF").is_none());
+    assert_eq!(cb["env"]["HF_TOKEN"], "hf_synthetic");
+}
+
+#[test]
+fn a_failed_status_ends_the_run_with_install_failed_carrying_the_reason_and_the_pod_is_terminated() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    rig.fixture.clear_route(Method::Get, STATUS);
+    rig.fixture.respond(Method::Get, STATUS, 200, &[], "09:41:02 +1s starting\n09:41:40 +38s FAILED: no space left on the container disk\n");
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["error"]["code"], "install_failed", "{v}");
+    assert!(v["error"]["message"].as_str().unwrap().contains("FAILED: no space left on the container disk"));
+    assert_eq!(v["items"][0]["error"]["code"], "install_failed");
+    assert_eq!(v["terminated"], json!(true));
+    assert_eq!(sent(&rig, Method::Delete), vec!["https://api.runpod.io/v2/pods/pod1".to_string()]);
+    assert!(v["install_log_tail"].as_array().unwrap().iter().any(|l| l.as_str().unwrap().contains("FAILED")));
+    assert!(sent(&rig, Method::Post).iter().all(|u| !u.ends_with("/prompt")), "nothing was queued");
+    assert!(std::fs::read_to_string(rig.dir.path().join("pod-status.log")).unwrap().contains("FAILED"));
+}
+
+#[test]
+fn the_time_limit_during_prepare_reports_the_last_status_line() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    rig.fixture.clear_route(Method::Get, STATUS);
+    rig.fixture.respond(Method::Get, STATUS, 200, &[], "09:41:02 +1s starting\n09:41:37 +35s downloading the models\n");
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let mut a = run_args(Some(list));
+    a.max_minutes = 5;
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["error"]["code"], "max_minutes_reached", "{v}");
+    assert!(v["error"]["message"].as_str().unwrap().contains("09:41:37 +35s downloading the models"), "{v}");
+    assert_eq!(v["terminated"], json!(true));
+    assert_eq!(v["install_log_tail"].as_array().unwrap().len(), 2);
+}
+
+/// The maintainer's rule: a run removes only what it created. Foreign things that appear on the account after the baseline was
+/// saved (the user started other work during the run) are never deleted, in a normal, a failed and a killed run.
+#[test]
+fn only_the_recorded_pod_is_deleted_whatever_else_appears_on_the_account() {
+    for case in ["normal", "failed", "killed"] {
+        let rig = Rig::new(true);
+        account_routes(&rig, 0.16);
+        proxy_routes(&rig, &["gen_marshal"]);
+        // the baseline read sees an empty account, every later read also lists a foreign Pod, a foreign volume and a foreign endpoint
+        rig.fixture.clear_route(Method::Get, "$/v2/pods");
+        rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
+        rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[{"id":"pod-foreign","name":"someone-else"}]}"#);
+        rig.fixture.respond(Method::Get, "/v2/networkvolumes", 200, &[], r#"[{"id":"vol-foreign","name":"mine"}]"#);
+        for (m, u) in [
+            (Method::Delete, "/v2/pods/pod-foreign"),
+            (Method::Delete, "/v2/networkvolumes/vol-foreign"),
+            (Method::Delete, "/v2/serverless/ep-foreign"),
+        ] {
+            rig.fixture.respond(m, u, 204, &[], "");
+        }
+        let mut max_minutes = 60;
+        match case {
+            "failed" => {
+                rig.fixture.clear_route(Method::Get, STATUS);
+                rig.fixture.respond(Method::Get, STATUS, 200, &[], "09:41:02 +1s FAILED: synthetic fault\n");
+            }
+            "killed" => {
+                rig.fixture.clear_route(Method::Get, STATUS);
+                rig.fixture.respond(Method::Get, STATUS, 200, &[], "09:41:02 +1s downloading the models\n");
+                max_minutes = 5;
+            }
+            _ => {}
+        }
+        let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+        let mut a = run_args(Some(list));
+        a.max_minutes = max_minutes;
+        let v = batch::run_batch(&rig.ctx(), &a);
+        assert_eq!(v["ok"], json!(case == "normal"), "{case}: {v}");
+        let writes: Vec<String> = rig
+            .fixture
+            .requests()
+            .iter()
+            .filter(|r| r.url.contains("api.runpod.io") && r.method != Method::Get)
+            .map(|r| format!("{:?} {}", r.method, r.url))
+            .collect();
+        assert!(writes.iter().all(|w| !w.contains("foreign")), "{case}: a foreign id was written to: {writes:?}");
+        assert_eq!(sent(&rig, Method::Delete), vec!["https://api.runpod.io/v2/pods/pod1".to_string()], "{case}: only our Pod is deleted");
+        assert_eq!(writes.len(), 2, "{case}: one create and one delete, nothing else: {writes:?}");
+        assert!(rig.fixture.requests().iter().all(|r| !r.url.contains("networkvolumes")), "{case}: volumes are never read or touched");
+        // the foreign Pod is on the list read back, so our Pod counts as gone and theirs is left alone
+        assert_eq!(v["terminated"], json!(true), "{case}: {v}");
+    }
+}
+
 // ---- the samples in docs/samples/comfy
 
 #[test]
@@ -573,13 +697,14 @@ fn sample_batch_run() {
     let rig = Rig::new(true);
     account_routes(&rig, 0.16);
     proxy_routes(&rig, &["gen_marshal", "gen_advisor"]);
-    // one "not yet" from ComfyUI, one from the installer and one from the first item make the timings deterministic
+    // one "not yet" from ComfyUI, one from the status file and one from the first item make the timings deterministic
     rig.fixture.clear_route(Method::Get, "/system_stats");
     rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
     rig.fixture.respond(Method::Get, "/system_stats", 200, &[], "{}");
-    rig.fixture.clear_route(Method::Get, "/object_info/Hoi4SaveDDS");
-    rig.fixture.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], "{}");
-    rig.fixture.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
+    rig.fixture.clear_route(Method::Get, STATUS);
+    rig.fixture.respond(Method::Get, STATUS, 404, &[], "not found");
+    rig.fixture.respond(Method::Get, STATUS, 200, &[], "09:41:02 +1s starting\n");
+    rig.fixture.respond(Method::Get, STATUS, 200, &[], READY_TEXT);
     rig.fixture.clear_route(Method::Get, "/history/pr-1");
     rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], "{}");
     rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], history_entry("gen_marshal"));

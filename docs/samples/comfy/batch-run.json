@@ -2,6 +2,11 @@
   "billable_left": [],
   "error": null,
   "failed": [],
+  "install_log_tail": [
+    "09:41:02 +1s starting",
+    "09:41:37 +35s downloading the models",
+    "09:43:10 +128s READY"
+  ],
   "items": [
     {
       "character": "AAA_gen_marshal",
@@ -58,7 +63,7 @@
     "boot_s": 10.0,
     "create_s": 20.0,
     "download_s": null,
-    "install_s": 10.0,
+    "prepare_s": 10.0,
     "render_s_per_item": [
       48.0,
       48.0

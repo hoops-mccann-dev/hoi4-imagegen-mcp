@@ -605,7 +605,7 @@ pub fn next_step(code: &str) -> &'static str {
         "pod_create_failed" => "RunPod did not start the Pod. Read the message. Another GPU card (--card) or the SECURE cloud may have stock. Nothing is billed for a Pod that was not created.",
         "pod_boot_timeout" => "The Pod did not answer in time and was terminated. Try again, or choose another card with --card.",
         "pod_auth_failed" => "The Pod refused the password this tool sent. The Pod was terminated. Try again.",
-        "install_failed" => "The portrait workflow did not finish installing on the Pod, and the Pod was terminated. Try again, and report it if it repeats.",
+        "install_failed" => "The Pod did not finish preparing the portrait workflow (the message holds its last status line), and the Pod was terminated. Try again, and report it if it repeats.",
         "max_minutes_reached" => "The run reached --max-minutes. The Pod was terminated and the items already fetched are kept. Raise --max-minutes for a longer list.",
         "workflow_pin_mismatch" => "The workflow file did not match the pinned release. Nothing was run. Update hoi4-imagegen.",
         "no_batch_running" => "No Pod batch of this tool is running.",

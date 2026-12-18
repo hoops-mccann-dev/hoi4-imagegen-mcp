@@ -3,10 +3,12 @@
 //! Built from RunPod's and the workflow's public documentation only. Every answer in the tests is synthetic, and nothing
 //! here has run against a real RunPod account.
 //!
-//! The Pod runs the image `runpod/comfyui` on container disk only. Its start command is replaced by a short script that
-//! starts a watchdog first, then the image's own start script, then (in the background) the workflow's own
-//! `install_runpod.sh` at the pinned release. ComfyUI is reached through RunPod's proxy,
-//! `https://{id}-8188.proxy.runpod.net`, with the Pod's `COMFYUI_PASSWORD` sent as `Authorization: Bearer`.
+//! The Pod runs the portrait workflow's own image (`ghcr.io/klimpaskov/comfyui-hoi4-portraits-runpod`), which has the nodes and
+//! the workflows built in, on container disk only. Its start command is replaced by a short script that starts a watchdog
+//! first, then hands over to the image's own entry point. The entry point prepares the models in the background (only the model
+//! files are fetched at start) and then starts the base image's `/start.sh`. It writes its progress to a status file that
+//! ComfyUI serves. ComfyUI is reached through RunPod's proxy, `https://{id}-8188.proxy.runpod.net`, with the Pod's
+//! `COMFYUI_PASSWORD` sent as `Authorization: Bearer`.
 //!
 //! The watchdog lives inside the Pod, so it deletes the Pod after the time limit even when the computer that started the run
 //! is switched off. It uses the Pod-scoped `RUNPOD_API_KEY` and `RUNPOD_POD_ID` that RunPod sets in every Pod, and falls back to
@@ -23,20 +25,14 @@ use crate::common::ApiKey;
 use crate::transport::{error_message, send, HostPolicy, HttpRequest, HttpResponse, HttpTransport, Method};
 use crate::types::{ErrorKind, ProviderError};
 
-/// The Pod image. The tag is the one RunPod's documentation uses for a ComfyUI Pod.
-pub const POD_IMAGE: &str = "runpod/comfyui:4.0.0-comfyuiv0.45.0-cuda12.8";
-/// The workflow release this route is pinned to.
-pub const RELEASE_TAG: &str = "v1.0.3";
+/// The Pod image. The tag is `test` for now. The release pins a version tag.
+pub const POD_IMAGE: &str = "ghcr.io/klimpaskov/comfyui-hoi4-portraits-runpod:test";
 /// How the list names the workflow.
 pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.3";
-/// The runtime archive of that release (the workflow's own RunPod command downloads the same file).
-pub const RELEASE_URL: &str = "https://github.com/klimPaskov/comfyui-hoi4-portraits/releases/download/v1.0.3/HOI4-Portrait-RunPod.tar.gz";
-/// SHA-256 of that archive, read from the release's asset digest.
-pub const RELEASE_SHA256: &str = "77ddf11e6a82331b1adac89f40699cacc31a3e20c1a6b39764d02928a74ea19d";
-/// Where ComfyUI lives in the image.
-pub const COMFY_ROOT: &str = "/workspace/runpod-slim/ComfyUI";
-/// Where the workflow's runtime archive is unpacked.
-pub const RUNTIME_DIR: &str = "/workspace/hoi4-portrait-runpod";
+/// The image's entry point, which prepares the models in the background and then runs the base image's start script.
+pub const ENTRYPOINT: &str = "/usr/bin/tini -s -g -- /opt/hoi4-portraits/docker/entrypoint.sh";
+/// The status file the image writes under ComfyUI, as ComfyUI's user-data route names it.
+pub const STATUS_ROUTE: &str = "/api/userdata/hoi4_portraits_status.log";
 /// The port the Pod exposes.
 pub const PROXY_PORT: u16 = 8188;
 /// The default card, with the cloud and the list price the estimate uses when RunPod's catalogue cannot be read.
@@ -66,18 +62,18 @@ pub const LICENCE: &str = "FLUX.2 Klein is under the FLUX Non-Commercial License
 /// The models a list may name.
 pub const MODELS: [&str; 3] = ["gguf-q8", "gguf-q5", "fp8"];
 
-/// The arguments the workflow's installer takes for a model.
-pub fn install_args(model: &str) -> Option<&'static str> {
+/// The environment the image reads for a model: `HOI4_PORTRAITS_VARIANT` and, for a GGUF model, `HOI4_PORTRAITS_GGUF`.
+pub fn model_env(model: &str) -> Option<(&'static str, Option<&'static str>)> {
     match model {
-        "gguf-q8" => Some("--variant gguf --gguf-quants Q8_0"),
-        "gguf-q5" => Some("--variant gguf --gguf-quants Q5_K_M"),
-        "fp8" => Some("--variant fp8"),
+        "gguf-q8" => Some(("gguf", Some("Q8_0"))),
+        "gguf-q5" => Some(("gguf", Some("Q5_K_M"))),
+        "fp8" => Some(("fp8", None)),
         _ => None,
     }
 }
 
-/// A part of the model file name that the diffusion loader of the chosen model carries. The installer's own
-/// `apply_variant.py` writes the loader, and this is only used to check that it did.
+/// A part of the model file name that the diffusion loader of the chosen model carries. The image's own
+/// preparation writes the loader, and this is only used to check that it did.
 pub fn model_marker(model: &str) -> Option<&'static str> {
     match model {
         "gguf-q8" => Some("Q8_0"),
@@ -87,7 +83,7 @@ pub fn model_marker(model: &str) -> Option<&'static str> {
     }
 }
 
-/// The id of the API workflow of a mode. The installer puts it at `user/default/workflows/hoi4_portraits/<id>.api.json`.
+/// The id of the API workflow of a mode. The image has it at `user/default/workflows/hoi4_portraits/<id>.api.json`.
 pub fn workflow_id(mode: &str) -> Option<&'static str> {
     match mode {
         "source" => Some("hoi4_portrait_source"),
@@ -135,52 +131,8 @@ WATCHDOG_END
 chmod +x /tmp/hoi4-watchdog.sh
 setsid nohup /tmp/hoi4-watchdog.sh > /tmp/hoi4-watchdog.log 2>&1 &
 
-# 2. The install job. It waits for the image's own start script to bring ComfyUI up, runs the workflow's installer at the
-# pinned release, then restarts ComfyUI with the same arguments so that it loads the workflow's nodes.
-cat > /tmp/hoi4-install.sh <<'INSTALL_END'
-#!/bin/bash
-set -u
-COMFY_ROOT=__COMFY_ROOT__
-RUNTIME_DIR=__RUNTIME_DIR__
-say() { echo "[hoi4-install] $*"; }
-comfy_pid() { pgrep -f '[p]ython.*[m]ain.py' | head -n 1; }
-comfy_port() { tr '\0' ' ' < "/proc/$1/cmdline" | sed -n 's/.*--port[ =]\([0-9][0-9]*\).*/\1/p'; }
-up=0
-for _ in $(seq 1 900); do
-  pid=$(comfy_pid)
-  if [ -n "$pid" ] && [ -f "$COMFY_ROOT/main.py" ]; then
-    port=$(comfy_port "$pid")
-    port=${port:-8188}
-    if curl -fs -m 3 -o /dev/null "http://127.0.0.1:${port}/system_stats"; then up=1; break; fi
-  fi
-  sleep 2
-done
-if [ "$up" != 1 ]; then say "ComfyUI did not start"; exit 1; fi
-say "ComfyUI is up, downloading the portrait workflow release"
-mkdir -p "$RUNTIME_DIR"
-if ! curl -fsSL -m 900 -o /tmp/hoi4-runtime.tar.gz "__RELEASE_URL__"; then say "release download failed"; exit 1; fi
-if ! echo "__RELEASE_SHA__  /tmp/hoi4-runtime.tar.gz" | sha256sum -c - > /dev/null 2>&1; then say "release checksum mismatch"; exit 1; fi
-tar -xzf /tmp/hoi4-runtime.tar.gz -C "$RUNTIME_DIR" && rm -f /tmp/hoi4-runtime.tar.gz
-say "installing"
-if ! bash "$RUNTIME_DIR/scripts/install_runpod.sh" "$COMFY_ROOT" __INSTALL_ARGS__; then say "install failed"; exit 1; fi
-say "restarting ComfyUI so that it loads the workflow nodes"
-pid=$(comfy_pid)
-if [ -n "$pid" ]; then
-  cwd=$(readlink "/proc/$pid/cwd")
-  cmd=()
-  while IFS= read -r -d '' a; do cmd+=("$a"); done < "/proc/$pid/cmdline"
-  while IFS= read -r -d '' kv; do export "$kv" 2> /dev/null || true; done < "/proc/$pid/environ"
-  kill "$pid"
-  for _ in $(seq 1 20); do kill -0 "$pid" 2> /dev/null || break; sleep 1; done
-  kill -9 "$pid" 2> /dev/null || true
-  cd "$cwd" && setsid nohup "${cmd[@]}" > /tmp/hoi4-comfyui.log 2>&1 &
-fi
-say "done"
-INSTALL_END
-setsid nohup /bin/bash /tmp/hoi4-install.sh > /tmp/hoi4-install.log 2>&1 &
-
-# 3. The image's own start script, as its ENTRYPOINT runs it.
-exec /usr/bin/tini -s -g -- /start.sh
+# 2. The image's own entry point. It prepares the models in the background and then runs the base image's start script.
+exec __ENTRYPOINT__
 "##;
 
 /// The text of the start script for a time limit in minutes and a model. `None` for a model that is not known or a limit of 0.
@@ -188,16 +140,8 @@ pub fn start_script(max_minutes: u64, model: &str) -> Option<String> {
     if max_minutes == 0 || max_minutes > 24 * 60 {
         return None;
     }
-    let args = install_args(model)?;
-    Some(
-        SCRIPT
-            .replace("__MAXS__", &(max_minutes * 60).to_string())
-            .replace("__COMFY_ROOT__", COMFY_ROOT)
-            .replace("__RUNTIME_DIR__", RUNTIME_DIR)
-            .replace("__RELEASE_URL__", RELEASE_URL)
-            .replace("__RELEASE_SHA__", RELEASE_SHA256)
-            .replace("__INSTALL_ARGS__", args),
-    )
+    model_env(model)?;
+    Some(SCRIPT.replace("__MAXS__", &(max_minutes * 60).to_string()).replace("__ENTRYPOINT__", ENTRYPOINT))
 }
 
 /// The start arguments of the Pod: the shell runs the script, and the script ends in the image's own entry point.
@@ -235,6 +179,11 @@ pub fn create_body(spec: &PodSpec) -> Result<Value, String> {
     let args = start_args(spec.max_minutes, &spec.model).ok_or_else(|| format!("cannot build the start command for model '{}'", spec.model))?;
     let mut env = serde_json::Map::new();
     env.insert("COMFYUI_PASSWORD".into(), json!(spec.password));
+    let (variant, gguf) = model_env(&spec.model).ok_or_else(|| format!("the model '{}' is not known", spec.model))?;
+    env.insert("HOI4_PORTRAITS_VARIANT".into(), json!(variant));
+    if let Some(q) = gguf {
+        env.insert("HOI4_PORTRAITS_GGUF".into(), json!(q));
+    }
     if spec.model == "fp8" {
         let token = spec.hf_token.as_deref().filter(|t| !t.is_empty()).ok_or("the fp8 model needs a Hugging Face token")?;
         env.insert("HF_TOKEN".into(), json!(token));
@@ -340,16 +289,13 @@ impl PodProxy {
         }
     }
 
-    /// True when the node class is registered, which is when the workflow's installer has finished and ComfyUI restarted.
-    pub fn has_node(&self, class: &str) -> Result<bool, ProviderError> {
-        match self.call(HttpRequest::get(format!("{}/object_info/{}", self.base, pct(class)))) {
-            Ok(r) if r.status == 200 => {
-                let v: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
-                Ok(v.get(class).is_some())
-            }
-            Ok(r) if r.status == 401 || r.status == 403 => Err(self.status_error(&r, "/object_info")),
-            Ok(_) => Ok(false),
-            Err(e) if e.kind == ErrorKind::Transport => Ok(false),
+    /// The status text the image writes while it prepares the Pod. `None` while the file is not written yet (404).
+    pub fn status_log(&self) -> Result<Option<String>, ProviderError> {
+        match self.call(HttpRequest::get(format!("{}{STATUS_ROUTE}", self.base))) {
+            Ok(r) if r.status == 200 => Ok(Some(String::from_utf8_lossy(&r.body).into_owned())),
+            Ok(r) if r.status == 401 || r.status == 403 => Err(self.status_error(&r, "the status file")),
+            Ok(_) => Ok(None),
+            Err(e) if e.kind == ErrorKind::Transport => Ok(None),
             Err(e) => Err(e),
         }
     }
@@ -419,7 +365,7 @@ impl PodProxy {
         Ok(v.get(prompt_id).cloned())
     }
 
-    /// The API workflow the installer put on the Pod, read through ComfyUI's own user-data route.
+    /// The API workflow the image has on the Pod, read through ComfyUI's own user-data route.
     pub fn workflow(&self, id: &str) -> Result<Value, ProviderError> {
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
             return Err(ProviderError::new(ErrorKind::BadRequest, RetryClass::Terminal, format!("'{id}' is not a workflow id")));
@@ -464,28 +410,19 @@ mod tests {
     }
 
     #[test]
-    fn the_start_script_starts_the_watchdog_first_and_ends_in_the_images_own_entry_point() {
+    fn the_start_script_starts_the_watchdog_first_and_ends_in_the_images_entrypoint() {
         let s = start_script(45, "gguf-q8").unwrap();
         let watchdog = s.find("hoi4-watchdog.sh").unwrap();
-        let install = s.find("hoi4-install.sh").unwrap();
-        let entry = s.find("exec /usr/bin/tini -s -g -- /start.sh").unwrap();
-        assert!(watchdog < install && install < entry, "the watchdog starts first and the image's start script last");
+        let entry = s.find("exec /usr/bin/tini -s -g -- /opt/hoi4-portraits/docker/entrypoint.sh").unwrap();
+        assert!(watchdog < entry, "the watchdog starts first and the image's entry point last");
+        assert!(s.trim_end().ends_with("entrypoint.sh"), "{s}");
         assert!(s.contains("sleep 2700"), "45 minutes");
         assert!(s.contains("-X DELETE"));
         assert!(s.contains("https://api.runpod.io/v2/pods/${RUNPOD_POD_ID}"));
         assert!(s.contains("Authorization: Bearer ${RUNPOD_API_KEY}"));
         assert!(s.contains("runpodctl pod stop \"${RUNPOD_POD_ID}\""), "the fallback stops the Pod");
-        assert!(s.contains("--variant gguf --gguf-quants Q8_0"));
-        assert!(s.contains(RELEASE_URL) && s.contains(RELEASE_SHA256));
+        assert!(!s.contains("install") && !s.contains("curl -fsSL"), "no install job: {s}");
         assert!(!s.contains("__"), "every placeholder is filled: {s}");
-    }
-
-    #[test]
-    fn the_start_script_cannot_match_itself_when_it_looks_for_the_running_comfyui() {
-        // the script's own command line is in the process list, so the search must not match the script's own text
-        let s = start_script(60, "fp8").unwrap();
-        assert!(!s.replace("[p]ython", "").contains("python"));
-        assert!(s.contains("'[p]ython.*[m]ain.py'"));
     }
 
     #[test]
@@ -500,7 +437,7 @@ mod tests {
         let a = start_args(60, "gguf-q5").unwrap();
         assert_eq!(a["entrypoint"], json!(["/bin/bash", "-c"]));
         assert_eq!(a["cmd"].as_array().unwrap().len(), 1);
-        assert!(a["cmd"][0].as_str().unwrap().contains("Q5_K_M"));
+        assert!(a["cmd"][0].as_str().unwrap().contains("entrypoint.sh"));
     }
 
     #[test]
@@ -513,6 +450,11 @@ mod tests {
         assert!(b.get("mounts").is_none(), "container disk only, no volume");
         assert_eq!(b["env"]["COMFYUI_PASSWORD"], "synthetic-password-0123");
         assert!(b["env"].get("HF_TOKEN").is_none());
+        assert_eq!(b["image"], "ghcr.io/klimpaskov/comfyui-hoi4-portraits-runpod:test");
+        assert_eq!(b["env"]["HOI4_PORTRAITS_VARIANT"], "gguf");
+        assert_eq!(b["env"]["HOI4_PORTRAITS_GGUF"], "Q8_0");
+        let cmd = b["cmd"][0].as_str().unwrap();
+        assert!(cmd.find("hoi4-watchdog.sh").unwrap() < cmd.find("entrypoint.sh").unwrap(), "the watchdog comes before the entry point");
         assert_eq!(b["stopAt"], "2026-12-17T20:00:00Z");
         assert!(!b["cmd"][0].as_str().unwrap().contains("synthetic-password"), "the password is in the environment, never in the script");
     }
@@ -524,6 +466,9 @@ mod tests {
         s.hf_token = Some("hf_synthetic".into());
         let b = create_body(&s).unwrap();
         assert_eq!(b["env"]["HF_TOKEN"], "hf_synthetic");
+        assert_eq!(b["env"]["HOI4_PORTRAITS_VARIANT"], "fp8");
+        assert!(b["env"].get("HOI4_PORTRAITS_GGUF").is_none());
+        assert_eq!(create_body(&spec("gguf-q5")).unwrap()["env"]["HOI4_PORTRAITS_GGUF"], "Q5_K_M");
         assert!(!b["cmd"][0].as_str().unwrap().contains("hf_synthetic"), "the token is never in the script");
         let mut short = spec("gguf-q8");
         short.password = "short".into();
@@ -565,14 +510,20 @@ mod tests {
     }
 
     #[test]
-    fn the_node_check_reads_the_registered_classes() {
+    fn the_status_file_is_read_through_the_proxy_and_a_404_means_not_yet() {
         let fx = Arc::new(FixtureTransport::new());
-        fx.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], "{}");
+        fx.respond(Method::Get, "/api/userdata/hoi4_portraits_status.log", 404, &[], "not found");
         let p = PodProxy::new("abc123", "synthetic-password-0123", fx.clone()).unwrap();
-        assert!(!p.has_node("Hoi4SaveDDS").unwrap());
-        fx.clear_route(Method::Get, "/object_info/Hoi4SaveDDS");
-        fx.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
-        assert!(p.has_node("Hoi4SaveDDS").unwrap());
+        assert_eq!(p.status_log().unwrap(), None);
+        fx.clear_route(Method::Get, "/api/userdata/hoi4_portraits_status.log");
+        fx.respond(Method::Get, "/api/userdata/hoi4_portraits_status.log", 200, &[], "09:41:02 +35s downloading the models\nREADY");
+        assert!(p.status_log().unwrap().unwrap().ends_with("READY"));
+        let sent = fx.requests();
+        assert_eq!(sent[1].url, "https://abc123-8188.proxy.runpod.net/api/userdata/hoi4_portraits_status.log");
+        assert!(sent[1].headers.iter().any(|(k, v)| k == "Authorization" && v == "Bearer synthetic-password-0123"));
+        fx.clear_route(Method::Get, "/api/userdata/hoi4_portraits_status.log");
+        fx.respond(Method::Get, "/api/userdata/hoi4_portraits_status.log", 401, &[], "{}");
+        assert_eq!(p.status_log().unwrap_err().code, Some("pod_auth_failed"));
     }
 
     #[test]
@@ -636,7 +587,7 @@ mod tests {
             assert!(workflow_id(m).unwrap().starts_with("hoi4_portrait_"));
         }
         for m in MODELS {
-            assert!(install_args(m).is_some() && model_marker(m).is_some());
+            assert!(model_env(m).is_some() && model_marker(m).is_some());
         }
         assert!(workflow_id("batch").is_none());
         assert_eq!(pod_cost_per_hour(&json!({"cost": 0.16})), Some(0.16));

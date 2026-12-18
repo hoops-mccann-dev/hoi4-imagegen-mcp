@@ -8,6 +8,7 @@
   "failed": [
     "gen_marshal"
   ],
+  "install_log_tail": [],
   "items": [
     {
       "error": {
