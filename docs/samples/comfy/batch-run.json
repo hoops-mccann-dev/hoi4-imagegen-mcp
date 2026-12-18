@@ -17,12 +17,16 @@
           "small": null
         },
         "game_png": ".hoi4-imagegen/batch/gen_marshal_game.png",
-        "master_png": ".hoi4-imagegen/batch/gen_marshal_master.png"
+        "master_png": ".hoi4-imagegen/batch/gen_marshal_master.png",
+        "processed_png": null,
+        "restored_png": null
       },
       "id": "gen_marshal",
+      "model": "gguf-q8",
       "ok": true,
       "role": "country_leader",
       "seconds": 48.0,
+      "seed": 41,
       "sprite": {
         "large": "GFX_gen_marshal",
         "small": null
@@ -37,12 +41,16 @@
           "small": "gfx/leaders/AAA/gen_advisor_small.dds"
         },
         "game_png": ".hoi4-imagegen/batch/gen_advisor_game.png",
-        "master_png": ".hoi4-imagegen/batch/gen_advisor_master.png"
+        "master_png": ".hoi4-imagegen/batch/gen_advisor_master.png",
+        "processed_png": null,
+        "restored_png": null
       },
       "id": "gen_advisor",
+      "model": "gguf-q8",
       "ok": true,
       "role": "advisor",
       "seconds": 48.0,
+      "seed": 41,
       "sprite": {
         "large": "GFX_gen_advisor",
         "small": "GFX_gen_advisor_small"

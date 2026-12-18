@@ -838,3 +838,45 @@ fn a_render_failure_names_the_node_and_the_exception() {
     assert_eq!(m, "node 51 (SyntheticRemoveBackground): torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB");
     assert_eq!(batch::execution_error_for_test(&json!({"status": {"messages": []}})), "ComfyUI gave no error details");
 }
+
+/// The prepared input and the restored picture are kept beside the master when the history lists them, and the record names
+/// the seed and the model that made the portrait.
+#[test]
+fn the_processed_and_restored_stages_are_kept_and_the_seed_is_recorded() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    rig.fixture.clear_route(Method::Get, "/history/pr-1");
+    let stages = r#""18":{"images":[{"filename":"gen_marshal_00001.png","subfolder":"hoi4_portraits/1024x1365","type":"output"}]},
+            "21":{"images":[{"filename":"gen_marshal_00001.png","subfolder":"hoi4_portraits/1024x1365/processed","type":"output"}]},
+            "22":{"images":[{"filename":"gen_marshal_00001.png","subfolder":"hoi4_portraits/1024x1365/restored","type":"output"}]},"#;
+    let entry = history_entry("gen_marshal")
+        .replace(r#""18":{"images":[{"filename":"gen_marshal_00001.png","subfolder":"hoi4_portraits/1024x1365","type":"output"}]},"#, stages);
+    assert!(entry.contains("restored"), "the fixture was rewritten");
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], entry);
+    rig.fixture.respond(Method::Get, "gen_marshal_00001.png&subfolder=hoi4_portraits%2F1024x1365%2Fprocessed", 200, &[], png());
+    rig.fixture.respond(Method::Get, "gen_marshal_00001.png&subfolder=hoi4_portraits%2F1024x1365%2Frestored", 200, &[], png());
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let files = &v["items"][0]["files"];
+    for stage in ["processed_png", "restored_png"] {
+        let rel = files[stage].as_str().unwrap_or_else(|| panic!("{stage} missing: {files}"));
+        assert!(rig.dir.path().join(rel).is_file(), "{rel}");
+    }
+    assert_eq!(v["items"][0]["seed"], json!(41), "the item's own seed");
+    assert_eq!(v["items"][0]["model"], json!("gguf-q8"));
+}
+
+/// A text item has no stages before the style, so both are null.
+#[test]
+fn a_text_item_has_no_processed_or_restored_stage() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["items"][0]["files"]["processed_png"], Value::Null);
+    assert_eq!(v["items"][0]["files"]["restored_png"], Value::Null);
+}

@@ -435,6 +435,17 @@ fn build_workflow(item: &Item, base: &Value, uploaded: Option<&str>) -> Result<V
     Ok(g)
 }
 
+/// The seed the kept portrait was made with: the sampler of the first style candidate (node 43 of a source workflow, node 11
+/// of a text workflow), as it stands after the item's own seed was applied. `None` for a mode without a style sampler.
+fn seed_of(item: &Item, graph: &Value) -> Option<u64> {
+    let node = match item.mode.as_str() {
+        "source" => "43",
+        "processing_only" => return None,
+        _ => "11",
+    };
+    graph.pointer(&format!("/{node}/inputs/seed")).and_then(Value::as_u64)
+}
+
 /// The small portrait, cut from the master: the top of the picture at the small size's shape, then scaled.
 fn small_cut(master_png: &[u8]) -> Result<Vec<u8>, String> {
     let (img, _) = pixels::decode(master_png, Some("master.png"), DecodeLimits::default()).map_err(|e| e.to_string())?;
@@ -520,6 +531,7 @@ impl Run<'_, '_> {
                     "id": item.id, "ok": true, "seconds": round(rendered, 1),
                     "character": item.character, "role": item.role,
                     "files": files["files"], "sprite": files["sprite"], "error": Value::Null,
+                    "seed": seed_of(item, &graph), "model": l.list.model,
                 });
                 if let Some(a) = &item.attribution {
                     v["attribution"] = a.clone();
@@ -558,6 +570,19 @@ impl Run<'_, '_> {
         let game_rel = format!("{PNG_DIR}/{}_game.png", item.name);
         io(write_file(&l.root, &master_rel, &master))?;
         io(write_file(&l.root, &game_rel, &game))?;
+        // the stages before the style: the prepared input and the restored picture, at the master's framing. A source item
+        // has both. A text item has neither, so they are optional.
+        let mut stages = serde_json::Map::new();
+        for stage in ["processed", "restored"] {
+            let mut rel = Value::Null;
+            if let Some(f) = by(&pngs, &format!("1024x1365/{stage}")) {
+                let bytes = view(self, &f)?;
+                let path = format!("{PNG_DIR}/{}_{stage}.png", item.name);
+                io(write_file(&l.root, &path, &bytes))?;
+                rel = json!(path);
+            }
+            stages.insert(format!("{stage}_png"), rel);
+        }
         let wants = |s: &str| item.sizes.iter().any(|x| x == s);
         let mut large_path = Value::Null;
         let mut small_path = Value::Null;
@@ -573,7 +598,10 @@ impl Run<'_, '_> {
             small_path = json!(rel);
         }
         Ok(json!({
-            "files": {"dds": {"large": large_path, "small": small_path}, "game_png": game_rel, "master_png": master_rel},
+            "files": {
+                "dds": {"large": large_path, "small": small_path}, "game_png": game_rel, "master_png": master_rel,
+                "processed_png": stages["processed_png"], "restored_png": stages["restored_png"],
+            },
             "sprite": {
                 "large": if wants("large") { json!(format!("GFX_{}", item.name)) } else { Value::Null },
                 "small": if wants("small") { json!(format!("GFX_{}_small", item.name)) } else { Value::Null },
