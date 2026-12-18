@@ -342,6 +342,17 @@ ComfyUI runs the same workflow templates on RunPod serverless or on a ComfyUI se
 
 FLUX.2 Klein is under the FLUX Non-Commercial License. Check that it fits your use before you publish a mod with its pictures.
 
+### By hand, with the ready RunPod template
+
+To make portraits in ComfyUI yourself, without this tool, deploy the public template [HOI4 Portraits ComfyUI](https://console.runpod.io/deploy?template=b9ubvqo5do&ref=9t44ghaf) (the link is a referral link). It starts RunPod's own ComfyUI image with the HOI4 portrait workflows installed on launch. It uses no volume, so nothing is kept and nothing bills after you remove the Pod.
+
+1. Pick a GPU with 16 GB or more and set `COMFYUI_PASSWORD` to 12 characters or more.
+2. Deploy, then open port 8188 from **Connect** and sign in with that password. The models download in the background, one to six minutes after start.
+3. Open **Workflows**, then **hoi4_portraits**, and generate.
+4. Download your results, then terminate the Pod.
+
+The [portrait workflow's guide](https://github.com/klimPaskov/comfyui-hoi4-portraits#runpod) has the details.
+
 ### Your RunPod account may be shared
 
 Other programs may own endpoints and pods on the same RunPod account. This tool acts only on ids it made itself.
