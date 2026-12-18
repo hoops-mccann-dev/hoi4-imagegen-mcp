@@ -1,13 +1,17 @@
 //! Google Gemini API adapter (image models).
 //!
-//! The Gemini docs (retrieved 2026-10-31) document `POST /v1beta/interactions` with `model`, an `input` array of
-//! typed blocks (`text`, and `image` blocks carrying `mime_type` and base64 `data`) and a `response_format` of
-//! `{type: "image", mime_type, aspect_ratio, image_size}`. The page shows no raw image response, so the parser
-//! reads the documented content schema: image blocks inside `steps[].content[]`. Real recordings are still
-//! pending (no key with balance); the fixtures in the tests are synthetic.
+//! The Gemini docs (retrieved 2026-10-31; `gemini-nano-banana-3` verified live 2026-12-18) document
+//! `POST /v1beta/interactions` with `model`, an `input` array of typed blocks (`text`, and `image` blocks
+//! carrying `mime_type` and base64 `data`) and a `response_format` of
+//! `{type: "image", mime_type, aspect_ratio, image_size}` (plus `background` on models with native alpha).
+//! The 2026-12-18 live recording for `gemini-nano-banana-3` confirmed HTTP 200 with `steps[0]` holding a
+//! `thought` step (no `content`), `steps[1]` holding `model_output` with an image block in `content[]`,
+//! `model: "gemini-nano-banana-3"`, `usage.output_tokens_by_modality` showing 1120 image tokens at 1K,
+//! and a true 1024x1024 8-bit RGBA PNG (78.4% alpha=0) when `response_format.background` is `"transparent"`.
+//! Other Gemini models remain synthetic-only until recorded with a key.
 //!
-//! Imagen is shut down and is not offered. Gemini has no native transparency: alpha must be proven from pixels
-//! or produced by a matte workflow.
+//! Imagen is shut down and is not offered. Older Gemini models have no native transparency: alpha must be
+//! proven from pixels or produced by a matte workflow.
 
 use std::sync::Arc;
 
@@ -19,7 +23,8 @@ use crate::common::{b64, b64_decode, basis, check_model, descriptor_from, per_im
 use crate::sizing::nearest_ratio;
 use crate::transport::{send, HostPolicy, HttpRequest, HttpTransport};
 use crate::types::{
-    CallContext, CostEstimate, ErrorKind, Funding, ImageProvider, ImageRequest, ProviderDescriptor, ProviderError, ProviderOutput, SizeRule,
+    AlphaSupport, CallContext, CostEstimate, ErrorKind, Funding, ImageProvider, ImageRequest, ProviderDescriptor, ProviderError, ProviderOutput,
+    SizeRule,
 };
 
 /// Default API base.
@@ -61,6 +66,7 @@ impl GeminiProvider {
     /// Request body, public for wire-format tests.
     pub fn build_body(&self, req: &ImageRequest) -> Result<Value, ProviderError> {
         let (ratio, tier) = self.format_for(req)?;
+        let model = check_model(&self.desc, req)?;
         let mut input = vec![json!({"type": "text", "text": req.prompt})];
         let image_block = |png: &[u8]| json!({"type": "image", "mime_type": "image/png", "data": b64(png)});
         if let Some(edit) = &req.edit {
@@ -69,10 +75,14 @@ impl GeminiProvider {
         for r in &req.refs {
             input.push(image_block(&r.png));
         }
+        let mut response_format = json!({"type": "image", "mime_type": "image/png", "aspect_ratio": ratio, "image_size": tier});
+        if model.alpha != AlphaSupport::None {
+            response_format["background"] = json!(if req.transparent { "transparent" } else { "opaque" });
+        }
         Ok(json!({
             "model": req.model,
             "input": input,
-            "response_format": {"type": "image", "mime_type": "image/png", "aspect_ratio": ratio, "image_size": tier},
+            "response_format": response_format,
             "store": false,
         }))
     }
@@ -156,7 +166,7 @@ impl ImageProvider for GeminiProvider {
     }
 
     fn default_model(&self, _editing: bool) -> String {
-        self.cfg.model.clone().or_else(|| self.desc.recommended().map(|m| m.id.clone())).unwrap_or_else(|| "gemini-nano-banana-2.1".into())
+        self.cfg.model.clone().or_else(|| self.desc.recommended().map(|m| m.id.clone())).unwrap_or_else(|| "gemini-nano-banana-3".into())
     }
 
     fn prepare(&self, req: &ImageRequest) -> Result<(u32, u32), ProviderError> {
@@ -307,7 +317,38 @@ mod tests {
         let mut r = request("gemini-nano-banana-2.1");
         r.edit = Some(EditSpec { base_png: png(), mask_png: Some(png()) });
         assert!(p.edit(&r, &CallContext::new()).unwrap_err().message.contains("mask"));
-        assert_eq!(p.default_model(true), "gemini-nano-banana-2.1");
+        assert_eq!(p.default_model(true), "gemini-nano-banana-3");
+    }
+
+    #[test]
+    fn nano_banana_3_sets_background_and_parses_leading_thought_step() {
+        let p = provider(Arc::new(FixtureTransport::new()), Some("g-test-000000"));
+        let mut r = request("gemini-nano-banana-3");
+        r.transparent = true;
+        assert_eq!(p.build_body(&r).unwrap()["response_format"]["background"], "transparent");
+        r.transparent = false;
+        assert_eq!(p.build_body(&r).unwrap()["response_format"]["background"], "opaque");
+        assert!(p.build_body(&request("gemini-nano-banana-2.1")).unwrap()["response_format"].get("background").is_none());
+
+        // Matches the 2026-12-18 recorded envelope shape (thought step before model_output, no id required).
+        let fixture = Arc::new(FixtureTransport::new());
+        let body = json!({
+            "status": "completed",
+            "object": "interaction",
+            "model": "gemini-nano-banana-3",
+            "service_tier": "standard",
+            "steps": [
+                {"type": "thought", "signature": "sig"},
+                {"type": "model_output", "content": [{"type": "image", "mime_type": "image/png", "data": b64(&png())}]}
+            ],
+            "usage": {"total_input_tokens": 18, "total_output_tokens": 1120, "total_thought_tokens": 772, "total_tokens": 1910}
+        });
+        fixture.respond(Method::Post, "/v1beta/interactions", 200, &[], serde_json::to_vec(&body).unwrap());
+        let p = provider(fixture, Some("g-test-000000"));
+        let out = p.generate(&request("gemini-nano-banana-3"), &CallContext::new()).unwrap();
+        assert_eq!(out.image, png());
+        assert_eq!(out.model_echo.as_deref(), Some("gemini-nano-banana-3"));
+        assert_eq!(out.actual_usd, Some(0.0336));
     }
 
     #[test]

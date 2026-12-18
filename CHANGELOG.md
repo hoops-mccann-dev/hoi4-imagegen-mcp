@@ -11,6 +11,7 @@ Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mc
 - Medal strips: medals install as vanilla's frame strips with their large twin (issue 35).
 - `chroma_key` can also key enclosed key-colour regions, for hollow frames (issue 36).
 - For HOI4 Agentic Setup: `hoi4-imagegen status --json` reports the sign-in, pacing and any fallback, and `hoi4-imagegen fallback end --json` ends a rate-limit hold.
+- Gemini Nano Banana 3 (`gemini-nano-banana-3`) is now the recommended Gemini API model, with native RGBA transparency via `response_format.background` (`transparent`/`opaque`). Verified live on 2026-12-18 (1024x1024 8-bit RGBA PNG, 1120 image output tokens at 1K).
 - 26 tools in all.
 
 ## 0.4.9 (2026-12-10)
