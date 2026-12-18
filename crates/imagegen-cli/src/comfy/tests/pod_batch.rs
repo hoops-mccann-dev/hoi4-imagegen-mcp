@@ -197,6 +197,9 @@ struct RouteProbe {
     seen: std::sync::Mutex<Vec<(bool, bool)>>,
 }
 impl Sleeper for RouteProbe {
+    fn simulated(&self) -> bool {
+        true
+    }
     fn sleep(&self, _d: Duration) {
         let owned = comfy_route::load(&self.dir).map(|r| r.owns_pod(POD)).unwrap_or(false);
         let baseline = comfy_route::load_baseline(&self.dir).is_some();

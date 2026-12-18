@@ -17,6 +17,9 @@ const EP: &str = "ep-synthetic-1";
 struct NoSleep;
 impl Sleeper for NoSleep {
     fn sleep(&self, _d: Duration) {}
+    fn simulated(&self) -> bool {
+        true
+    }
 }
 
 struct Rig {
@@ -417,6 +420,9 @@ fn cancel_during_a_run_cancels_the_runpod_job() {
     let p = provider_for(&rig.ctx(), &d, &comfy_route::load(&d).unwrap(), "remote").unwrap();
     struct CancelOnSleep(imagegen_providers::CancelToken);
     impl Sleeper for CancelOnSleep {
+        fn simulated(&self) -> bool {
+            true
+        }
         fn sleep(&self, _d: Duration) {
             self.0.cancel();
         }

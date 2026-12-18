@@ -45,6 +45,9 @@ struct ProbeSleep {
     seen: std::sync::Mutex<Vec<(String, String, Option<String>)>>,
 }
 impl Sleeper for ProbeSleep {
+    fn simulated(&self) -> bool {
+        true
+    }
     fn sleep(&self, _d: Duration) {
         if let Some(p) = comfy_route::read_progress(&self.dir) {
             if p.active {

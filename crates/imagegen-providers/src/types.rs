@@ -428,6 +428,12 @@ impl CancelToken {
 pub trait Sleeper: Send + Sync {
     /// Sleep for `d`.
     fn sleep(&self, d: Duration);
+
+    /// True for a test sleeper that sleeps nothing: a caller that times its waits then counts the requested sleeps
+    /// only, so a timing in its output does not depend on how fast the machine is.
+    fn simulated(&self) -> bool {
+        false
+    }
 }
 
 /// Real sleeping.

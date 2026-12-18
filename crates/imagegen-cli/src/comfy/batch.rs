@@ -196,11 +196,15 @@ pub fn check(ctx: &Ctx<'_>, a: &CheckArgs) -> Value {
 struct Timer {
     start: Instant,
     sim: f64,
+    simulated: bool,
 }
 
 impl Timer {
     /// Real time, or the time the polling has slept when that is more (a test sleeps nothing, so it counts the naps).
     fn elapsed(&self) -> f64 {
+        if self.simulated {
+            return self.sim;
+        }
         self.start.elapsed().as_secs_f64().max(self.sim)
     }
 }
@@ -681,7 +685,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         d: d.clone(),
         client: client.clone(),
         progress: progress.clone(),
-        timer: Timer { start: t_create, sim: 0.0 },
+        timer: Timer { start: t_create, sim: 0.0, simulated: ctx.sleeper.simulated() },
         pod_id: pod_id.clone(),
         price,
         allowance: (cap - spent_before).max(0.0),
@@ -713,7 +717,7 @@ fn bare_run<'c, 'e>(
         d: d.to_path_buf(),
         client: client.clone(),
         progress: progress.clone(),
-        timer: Timer { start: Instant::now(), sim: 0.0 },
+        timer: Timer { start: Instant::now(), sim: 0.0, simulated: ctx.sleeper.simulated() },
         pod_id: pod_id.to_string(),
         price,
         allowance,
