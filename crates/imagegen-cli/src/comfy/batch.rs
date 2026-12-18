@@ -537,7 +537,8 @@ impl Run<'_, '_> {
                 continue;
             }
             self.tick()?;
-            let id = pod::workflow_id(&it.mode).ok_or_else(|| err("workflow_pin_mismatch", format!("there is no workflow for mode '{}'", it.mode)))?;
+            let id =
+                pod::workflow_id(&it.mode).ok_or_else(|| err("workflow_pin_mismatch", format!("there is no workflow for mode '{}'", it.mode)))?;
             let g = self.proxy.workflow(id).map_err(|e| err_of(&e, true))?;
             check_loader(&g, &l.model).map_err(|(c, m)| err(c, m))?;
             out.push((it.mode.clone(), g));
@@ -721,13 +722,7 @@ fn bare_run<'c, 'e>(
     }
 }
 
-fn drive(
-    run: &mut Run<'_, '_>,
-    l: &Loaded,
-    results: &mut Vec<Value>,
-    render_s: &mut Vec<f64>,
-    timings: &mut Value,
-) -> Result<(), Value> {
+fn drive(run: &mut Run<'_, '_>, l: &Loaded, results: &mut Vec<Value>, render_s: &mut Vec<f64>, timings: &mut Value) -> Result<(), Value> {
     timings["boot_s"] = json!(round(run.wait_boot()?, 1));
     timings["install_s"] = json!(round(run.wait_install()?, 1));
     // the workflow's installer downloads its models inside the install step, so the two cannot be told apart from outside

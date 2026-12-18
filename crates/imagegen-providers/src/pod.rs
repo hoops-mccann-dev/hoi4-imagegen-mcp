@@ -612,10 +612,7 @@ mod tests {
         let p = PodProxy::new("abc123", "synthetic-password-0123", fx.clone()).unwrap();
         assert_eq!(p.workflow("hoi4_portrait_source").unwrap()["1"]["class_type"], "X");
         let sent = fx.requests();
-        assert_eq!(
-            sent[0].url,
-            "https://abc123-8188.proxy.runpod.net/api/userdata/workflows%2Fhoi4_portraits%2Fhoi4_portrait_source.api.json"
-        );
+        assert_eq!(sent[0].url, "https://abc123-8188.proxy.runpod.net/api/userdata/workflows%2Fhoi4_portraits%2Fhoi4_portrait_source.api.json");
         assert!(sent[0].headers.iter().any(|(k, _)| k == "Authorization"));
         assert!(p.workflow("../x").is_err());
     }
