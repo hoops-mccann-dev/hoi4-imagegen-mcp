@@ -68,6 +68,7 @@ fn proxy_routes(rig: &Rig, names: &[&str]) {
     f.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json", 200, &[], t2i_workflow().to_string());
     f.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_source.api.json", 200, &[], source_workflow().to_string());
     f.respond(Method::Post, "/upload/image", 200, &[], r#"{"name":"uploaded.png","subfolder":"","type":"input"}"#);
+    f.respond(Method::Post, "/free", 200, &[], "{}");
     f.respond(Method::Post, "/prompt", 200, &[], format!(r#"{{"prompt_id":"{PROMPT_ID}","number":1,"node_errors":{{}}}}"#));
     for n in names {
         f.respond(Method::Get, "/history/pr-1", 200, &[], history_entry(n));
@@ -879,4 +880,27 @@ fn a_text_item_has_no_processed_or_restored_stage() {
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["items"][0]["files"]["processed_png"], Value::Null);
     assert_eq!(v["items"][0]["files"]["restored_png"], Value::Null);
+}
+
+/// Before every item after the first the run asks ComfyUI to unload its models, so a later item starts with the GPU's
+/// memory free.
+#[test]
+fn every_item_after_the_first_starts_with_the_memory_freed() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_a", "gen_b", "gen_c"]);
+    let list = write_list(&rig, json!([item("gen_a", "country_leader"), item("gen_b", "army"), item("gen_c", "advisor")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let calls: Vec<String> = rig
+        .fixture
+        .requests()
+        .iter()
+        .filter(|r| r.method == Method::Post && (r.url.ends_with("/free") || r.url.ends_with("/prompt")))
+        .map(|r| if r.url.ends_with("/free") { "free".to_string() } else { "prompt".to_string() })
+        .collect();
+    assert_eq!(calls, ["prompt", "free", "prompt", "free", "prompt"], "{calls:?}");
+    let body = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/free")).unwrap().body;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body, json!({"unload_models": true, "free_memory": true}));
 }

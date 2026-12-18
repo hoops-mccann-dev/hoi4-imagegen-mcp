@@ -377,6 +377,17 @@ impl PodProxy {
             .ok_or_else(|| ProviderError::new(ErrorKind::MalformedResponse, RetryClass::ReconcileFirst, "/prompt returned no prompt_id"))
     }
 
+    /// Ask ComfyUI to unload its models and free the GPU's memory (`POST /free`). The workflow's background removal and face
+    /// nodes load models of their own beside FLUX, so on a 20 GB card the models an earlier item left loaded can leave too
+    /// little memory for the next item.
+    pub fn free_memory(&self) -> Result<(), ProviderError> {
+        let resp = self.call(HttpRequest::post_json(format!("{}/free", self.base), &json!({"unload_models": true, "free_memory": true})))?;
+        if resp.status != 200 {
+            return Err(self.status_error(&resp, "/free"));
+        }
+        Ok(())
+    }
+
     /// The history entry of a prompt. `None` while ComfyUI has not finished it.
     pub fn history(&self, prompt_id: &str) -> Result<Option<Value>, ProviderError> {
         let resp = self.call(HttpRequest::get(format!("{}/history/{}", self.base, pct(prompt_id))))?;

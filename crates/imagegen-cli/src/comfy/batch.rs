@@ -900,6 +900,11 @@ fn drive(run: &mut Run<'_, '_>, l: &Loaded, results: &mut Vec<Value>, render_s: 
             .find(|(m, _)| m == &item.mode)
             .map(|(_, g)| g)
             .ok_or_else(|| err("workflow_pin_mismatch", "no workflow for the mode"))?;
+        // every item starts with the GPU's memory free: the models an earlier item left loaded ran a 20 GB card out of
+        // memory in the background removal of a later source item. A failed request only costs the reload it would save.
+        if i > 0 {
+            let _ = run.proxy.free_memory();
+        }
         let v = run.render_item(l, item, base)?;
         if v["ok"] == json!(true) {
             render_s.push(v["seconds"].as_f64().unwrap_or(0.0));
