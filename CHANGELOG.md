@@ -14,7 +14,7 @@ Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mc
 - 26 tools in all.
 - ComfyUI on RunPod, still not verified on real RunPod: `comfy progress`, `comfy cancel` and `comfy remove`. The tool acts only on RunPod ids it created and recorded, so other programs on the same account are never touched. A refused call names the key permission it needs (`key_scope_missing`).
 - ComfyUI route fixes: a local server is looked at only after `comfy use local`, `comfy stop` says it stops nothing on the local route, and `comfy test` prints a start line in text mode.
-- `comfy batch check` and `comfy batch run`: portraits for a list on one RunPod Pod that is terminated at the end, with a dollar cap checked before the Pod is made, a watchdog inside the Pod, and recovery of a recorded Pod by the next command. Built from the documentation and tested against synthetic answers only. It has not run on a real Pod.
+- `comfy batch check` and `comfy batch run`: portraits for a list on one RunPod Pod that is terminated at the end, with a dollar cap checked before the Pod is made, a watchdog inside the Pod, and recovery of a recorded Pod by the next command. It runs the portrait workflow release v1.0.3, reads the workflows its installer put on the Pod and takes the output files from ComfyUI's history. Built from the documentation and tested against synthetic answers only. It has not run on a real Pod.
 - `hoi4-imagegen config set|get setup-keychain` chooses whether the keys that HOI4 Agentic Setup saved are read (not verified on a Mac).
 
 ## 0.4.9 (2026-12-10)

@@ -16,7 +16,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use imagegen_core::error::RetryClass;
-use imagegen_core::hashing::sha256_hex;
 use serde_json::{json, Value};
 
 use crate::comfyui::{multipart, pct, Part};
@@ -27,18 +26,13 @@ use crate::types::{ErrorKind, ProviderError};
 /// The Pod image. The tag is the one RunPod's documentation uses for a ComfyUI Pod.
 pub const POD_IMAGE: &str = "runpod/comfyui:4.0.0-comfyuiv0.45.0-cuda12.8";
 /// The workflow release this route is pinned to.
-pub const RELEASE_TAG: &str = "v1.0.2";
+pub const RELEASE_TAG: &str = "v1.0.3";
 /// How the list names the workflow.
-pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.2";
+pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.3";
 /// The runtime archive of that release (the workflow's own RunPod command downloads the same file).
-pub const RELEASE_URL: &str = "https://github.com/klimPaskov/comfyui-hoi4-portraits/releases/download/v1.0.2/HOI4-Portrait-RunPod.tar.gz";
+pub const RELEASE_URL: &str = "https://github.com/klimPaskov/comfyui-hoi4-portraits/releases/download/v1.0.3/HOI4-Portrait-RunPod.tar.gz";
 /// SHA-256 of that archive, read from the release's asset digest.
-pub const RELEASE_SHA256: &str = "9388a573c81db6bf72a8fcbf92052a876871e386461b06de5ba20f5995f660dd";
-/// Where the workflow files are read from, at the pinned tag. The runtime archive holds only the editor files, so the
-/// API-format workflows come from the tag itself, each checked against the hash below.
-pub const WORKFLOW_RAW_BASE: &str = "https://raw.githubusercontent.com/klimPaskov/comfyui-hoi4-portraits/v1.0.2/workflows";
-/// The host of the workflow files.
-pub const WORKFLOW_HOST: &str = "raw.githubusercontent.com";
+pub const RELEASE_SHA256: &str = "77ddf11e6a82331b1adac89f40699cacc31a3e20c1a6b39764d02928a74ea19d";
 /// Where ComfyUI lives in the image.
 pub const COMFY_ROOT: &str = "/workspace/runpod-slim/ComfyUI";
 /// Where the workflow's runtime archive is unpacked.
@@ -69,57 +63,25 @@ pub fn install_args(model: &str) -> Option<&'static str> {
     }
 }
 
-/// The diffusion loader node class and model file the workflow's own `apply_variant.py` writes into an API workflow for a model.
-pub fn loader_for(model: &str) -> Option<(&'static str, &'static str)> {
+/// A part of the model file name that the diffusion loader of the chosen model carries. The installer's own
+/// `apply_variant.py` writes the loader, and this is only used to check that it did.
+pub fn model_marker(model: &str) -> Option<&'static str> {
     match model {
-        "gguf-q8" => Some(("UnetLoaderGGUF", "flux-2-klein-9b-Q8_0.gguf")),
-        "gguf-q5" => Some(("UnetLoaderGGUF", "flux-2-klein-9b-Q5_K_M.gguf")),
-        "fp8" => Some(("UNETLoader", "flux-2-klein-9b-fp8.safetensors")),
+        "gguf-q8" => Some("Q8_0"),
+        "gguf-q5" => Some("Q5_K_M"),
+        "fp8" => Some("fp8"),
         _ => None,
     }
 }
 
-/// The API-format workflow of a mode: its file name and the SHA-256 of the file at the pinned tag.
-pub fn workflow_pin(mode: &str) -> Option<(&'static str, &'static str)> {
+/// The id of the API workflow of a mode. The installer puts it at `user/default/workflows/hoi4_portraits/<id>.api.json`.
+pub fn workflow_id(mode: &str) -> Option<&'static str> {
     match mode {
-        "source" => Some(("hoi4_portrait_source.api.json", "543b922db414922cc9cbd7ca334448705ea46dc2d61871d535a7d2709bdfa616")),
-        "text_to_image" => Some(("hoi4_portrait_text_to_image.api.json", "1fe7d7f6ac27e9293a286dc457ba81954c7accb3319ca72963e4f90b7521df49")),
-        "processing_only" => Some(("hoi4_portrait_processing_only.api.json", "145bd951059129aa7993b9ae7a23de788965668a622fa0f460f3fc4fe8d6a406")),
+        "source" => Some("hoi4_portrait_source"),
+        "text_to_image" => Some("hoi4_portrait_text_to_image"),
+        "processing_only" => Some("hoi4_portrait_processing_only"),
         _ => None,
     }
-}
-
-/// Fetch the API workflow of a mode from the pinned tag and check it against its pinned hash.
-pub fn fetch_workflow(transport: &dyn HttpTransport, mode: &str) -> Result<Value, ProviderError> {
-    let (file, sha) = workflow_pin(mode)
-        .ok_or_else(|| ProviderError::new(ErrorKind::BadRequest, RetryClass::Terminal, format!("there is no workflow for mode '{mode}'")))?;
-    fetch_workflow_from(transport, &format!("{WORKFLOW_RAW_BASE}/{file}"), sha)
-}
-
-/// Fetch one workflow file and check its hash. The destination is the workflow host only.
-pub fn fetch_workflow_from(transport: &dyn HttpTransport, url: &str, sha: &str) -> Result<Value, ProviderError> {
-    let policy = HostPolicy::api(&[WORKFLOW_HOST]);
-    let resp = send(transport, &policy, &HttpRequest::get(url))?;
-    if resp.status != 200 {
-        return Err(ProviderError::new(
-            ErrorKind::ServerError,
-            RetryClass::SafeSameInputs,
-            format!("the workflow file could not be read (HTTP {})", resp.status),
-        )
-        .with_code("runpod_unreachable"));
-    }
-    if sha256_hex(&resp.body) != sha {
-        return Err(ProviderError::new(
-            ErrorKind::MalformedResponse,
-            RetryClass::Terminal,
-            "the workflow file does not match the hash pinned for the release",
-        )
-        .with_code("workflow_pin_mismatch"));
-    }
-    serde_json::from_slice(&resp.body).map_err(|e| {
-        ProviderError::new(ErrorKind::MalformedResponse, RetryClass::Terminal, format!("the workflow file is not JSON: {e}"))
-            .with_code("workflow_pin_mismatch")
-    })
 }
 
 /// A random password of 24 letters and digits, for one Pod.
@@ -444,6 +406,21 @@ impl PodProxy {
         Ok(v.get(prompt_id).cloned())
     }
 
+    /// The API workflow the installer put on the Pod, read through ComfyUI's own user-data route.
+    pub fn workflow(&self, id: &str) -> Result<Value, ProviderError> {
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+            return Err(ProviderError::new(ErrorKind::BadRequest, RetryClass::Terminal, format!("'{id}' is not a workflow id")));
+        }
+        let resp = self.call(HttpRequest::get(format!("{}/api/userdata/workflows%2Fhoi4_portraits%2F{id}.api.json", self.base)))?;
+        if resp.status != 200 {
+            return Err(self.status_error(&resp, "the workflow file"));
+        }
+        serde_json::from_slice(&resp.body).map_err(|e| {
+            ProviderError::new(ErrorKind::MalformedResponse, RetryClass::Terminal, format!("the workflow file is not JSON: {e}"))
+                .with_code("workflow_pin_mismatch")
+        })
+    }
+
     /// One output file.
     pub fn view(&self, filename: &str, subfolder: &str, kind: &str) -> Result<Vec<u8>, ProviderError> {
         let url = format!("{}/view?filename={}&subfolder={}&type={}", self.base, pct(filename), pct(subfolder), pct(kind));
@@ -623,33 +600,35 @@ mod tests {
     }
 
     #[test]
-    fn the_workflow_is_checked_against_its_pinned_hash() {
-        let fx = FixtureTransport::new();
-        let body = br#"{"1":{"class_type":"X","inputs":{}}}"#;
-        fx.respond(Method::Get, "synthetic.api.json", 200, &[], body.to_vec());
-        let url = format!("{WORKFLOW_RAW_BASE}/synthetic.api.json");
-        assert!(fetch_workflow_from(&fx, &url, &sha256_hex(body)).is_ok());
-        assert_eq!(fetch_workflow_from(&fx, &url, &"0".repeat(64)).unwrap_err().code, Some("workflow_pin_mismatch"));
+    fn the_workflow_is_read_from_the_pods_own_user_data_route() {
+        let fx = Arc::new(FixtureTransport::new());
+        fx.respond(
+            Method::Get,
+            "/api/userdata/workflows%2Fhoi4_portraits%2Fhoi4_portrait_source.api.json",
+            200,
+            &[],
+            r#"{"1":{"class_type":"X","inputs":{}}}"#,
+        );
+        let p = PodProxy::new("abc123", "synthetic-password-0123", fx.clone()).unwrap();
+        assert_eq!(p.workflow("hoi4_portrait_source").unwrap()["1"]["class_type"], "X");
+        let sent = fx.requests();
+        assert_eq!(
+            sent[0].url,
+            "https://abc123-8188.proxy.runpod.net/api/userdata/workflows%2Fhoi4_portraits%2Fhoi4_portrait_source.api.json"
+        );
+        assert!(sent[0].headers.iter().any(|(k, _)| k == "Authorization"));
+        assert!(p.workflow("../x").is_err());
     }
 
     #[test]
-    fn the_workflow_host_is_the_only_destination() {
-        let fx = FixtureTransport::new();
-        let err = fetch_workflow_from(&fx, "https://example.com/x.api.json", "0").unwrap_err();
-        assert_eq!(err.kind, ErrorKind::Blocked);
-        assert!(fx.requests().is_empty(), "nothing was sent");
-    }
-
-    #[test]
-    fn every_mode_and_model_has_a_pin_and_a_loader() {
+    fn every_mode_and_model_is_known() {
         for m in ["source", "text_to_image", "processing_only"] {
-            let (file, sha) = workflow_pin(m).unwrap();
-            assert!(file.ends_with(".api.json") && sha.len() == 64);
+            assert!(workflow_id(m).unwrap().starts_with("hoi4_portrait_"));
         }
         for m in MODELS {
-            assert!(install_args(m).is_some() && loader_for(m).is_some());
+            assert!(install_args(m).is_some() && model_marker(m).is_some());
         }
-        assert!(workflow_pin("batch").is_none());
+        assert!(workflow_id("batch").is_none());
         assert_eq!(pod_cost_per_hour(&json!({"cost": 0.16})), Some(0.16));
         assert_eq!(pod_cost_per_hour(&json!({})), None);
         assert!(valid_pod_id("abc-123_x") && !valid_pod_id("a.b") && !valid_pod_id(""));

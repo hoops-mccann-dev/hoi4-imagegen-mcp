@@ -95,6 +95,7 @@ fn status_with_no_key_and_no_route_says_none_and_spends_nothing() {
     assert_eq!(v["remote"]["verified_on_real_runpod"], false);
     assert_eq!(v["local"]["endpoint"], comfy_route::DEFAULT_LOCAL_ENDPOINT);
     assert_eq!(v["local"]["reachable"], Value::Null, "the local route is not chosen, so no local server is looked at");
+    assert!(v["local"]["message"].as_str().unwrap().contains("`comfy use local`"), "the message tells the user how to choose the local route");
     assert!(rig.urls().is_empty(), "a fresh status makes no request at all: {:?}", rig.urls());
     assert!(rig.urls().iter().all(|u| !u.contains("runpod")), "no key: no RunPod call at all");
 }

@@ -12,7 +12,7 @@ const PROMPT_ID: &str = "pr-1";
 
 fn t2i_workflow() -> Value {
     json!({
-        "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-9b.safetensors", "weight_dtype": "default"}},
+        "2": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "flux-2-klein-9b-Q8_0.gguf"}},
         "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "x"}},
         "11": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 4}},
         "13": {"class_type": "Hoi4OutputFilename", "inputs": {"source_filename": "text_to_image.png", "suffix": ""}},
@@ -22,14 +22,10 @@ fn t2i_workflow() -> Value {
 fn source_workflow() -> Value {
     json!({
         "2": {"class_type": "Hoi4LoadImage", "inputs": {"image": "source_portrait.jpg"}},
-        "11": {"class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-9b.safetensors", "weight_dtype": "default"}},
+        "11": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "flux-2-klein-9b-Q8_0.gguf"}},
         "37": {"class_type": "CLIPTextEncode", "inputs": {"text": "make this portrait hoi4_portrait style"}},
         "43": {"class_type": "KSampler", "inputs": {"seed": 757254001619850u64, "steps": 4}},
     })
-}
-
-fn workflows(mode: &str) -> Result<Value, Value> {
-    Ok(if mode == "source" { source_workflow() } else { t2i_workflow() })
 }
 
 fn master() -> Vec<u8> {
@@ -50,24 +46,30 @@ fn account_routes(rig: &Rig, cost: f64) {
     f.respond(Method::Delete, "/v2/pods/pod1", 204, &[], "");
 }
 
-/// The routes of ComfyUI behind the proxy, for the item names given.
+/// The history entry of a finished prompt that saved the files of `name`, as the workflow's savers list them.
+fn history_entry(name: &str) -> String {
+    format!(
+        r#"{{"{PROMPT_ID}":{{"status":{{"status_str":"success","completed":true}},"outputs":{{
+            "18":{{"images":[{{"filename":"{name}_00001.png","subfolder":"hoi4_portraits/1024x1365","type":"output"}}]}},
+            "19":{{"images":[{{"filename":"{name}_00001.png","subfolder":"hoi4_portraits/156x210","type":"output"}}]}},
+            "20":{{"hoi4_dds":[{{"filename":"{name}_00001.dds","subfolder":"hoi4_portraits/156x210/dds","type":"output"}}]}}}}}}}}"#
+    )
+}
+
+/// The routes of ComfyUI behind the proxy, for the item names given. The workflows are the ones the installer wrote on the Pod.
 fn proxy_routes(rig: &Rig, names: &[&str]) {
     let f = &rig.fixture;
     f.respond(Method::Get, "/system_stats", 200, &[], "{}");
     f.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
+    f.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json", 200, &[], t2i_workflow().to_string());
+    f.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_source.api.json", 200, &[], source_workflow().to_string());
     f.respond(Method::Post, "/upload/image", 200, &[], r#"{"name":"uploaded.png","subfolder":"","type":"input"}"#);
     f.respond(Method::Post, "/prompt", 200, &[], format!(r#"{{"prompt_id":"{PROMPT_ID}","number":1,"node_errors":{{}}}}"#));
-    f.respond(
-        Method::Get,
-        "/history/pr-1",
-        200,
-        &[],
-        format!(r#"{{"{PROMPT_ID}":{{"status":{{"status_str":"success","completed":true}},"outputs":{{}}}}}}"#),
-    );
     for n in names {
+        f.respond(Method::Get, "/history/pr-1", 200, &[], history_entry(n));
         f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F1024x1365"), 200, &[], master());
         f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F156x210&"), 200, &[], png());
-        f.respond(Method::Get, &format!("{n}_00001.dds"), 200, &[], game_dds());
+        f.respond(Method::Get, &format!("{n}_00001.dds&subfolder=hoi4_portraits%2F156x210%2Fdds"), 200, &[], game_dds());
     }
 }
 
@@ -158,7 +160,7 @@ fn fp8_needs_a_token_and_the_check_says_so() {
 fn a_run_refuses_a_list_that_fails_the_check_and_creates_nothing() {
     let rig = Rig::new(true);
     let list = write_list(&rig, json!([{"id": "gen_bad", "mode": "source", "name": "gen_bad", "out": "x"}]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(false));
     assert_eq!(v["error"]["code"], "list_invalid");
     assert!(rig.fixture.requests().is_empty(), "nothing was sent");
@@ -171,7 +173,7 @@ fn the_dollar_cap_is_checked_before_the_pod_is_created() {
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
     let mut a = run_args(Some(list));
     a.max_usd = Some(0.05);
-    let v = batch::run_batch(&rig.ctx(), &a, &workflows);
+    let v = batch::run_batch(&rig.ctx(), &a);
     assert_eq!(v["error"]["code"], "spend_cap_reached", "{v}");
     assert!(sent(&rig, Method::Post).is_empty(), "no Pod was created");
     assert!(comfy_route::load_baseline(rig.dir.path()).is_none(), "nothing was saved either");
@@ -184,7 +186,7 @@ fn spend_already_made_counts_against_the_cap() {
     let log = rig.log();
     log.reserve("old", 0.95);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["error"]["code"], "spend_cap_reached", "0.95 spent and 0.16 worst case pass the 1.00 cap: {v}");
     assert!(sent(&rig, Method::Post).is_empty());
 }
@@ -214,7 +216,7 @@ fn the_pod_is_recorded_after_the_baseline_and_before_anything_waits() {
     let probe = Arc::new(RouteProbe { dir: rig.dir.path().to_path_buf(), seen: Default::default() });
     let ctx = Ctx { env: &rig.env, transport: rig.fixture.clone(), sleeper: probe.clone(), project_root: rig.dir.path() };
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
-    let v = batch::run_batch(&ctx, &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&ctx, &run_args(Some(list)));
     assert_eq!(v["ok"], json!(true), "{v}");
     let seen = probe.seen.lock().unwrap().clone();
     assert!(!seen.is_empty() && seen.iter().all(|s| *s == (true, true)), "recorded and baselined at every wait: {seen:?}");
@@ -229,7 +231,7 @@ fn a_run_fetches_each_file_writes_the_dds_and_terminates_the_pod() {
     account_routes(&rig, 0.16);
     proxy_routes(&rig, &["gen_marshal", "gen_advisor"]);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["terminated"], json!(true));
     assert_eq!(v["billable_left"], json!([]));
@@ -265,14 +267,12 @@ fn the_workflow_that_is_posted_carries_the_model_the_prompt_the_seed_and_the_nam
     account_routes(&rig, 0.16);
     proxy_routes(&rig, &["gen_marshal"]);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(true), "{v}");
     let req = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/prompt")).unwrap();
     let body: Value = serde_json::from_slice(&req.body).unwrap();
     let g = &body["prompt"];
-    assert_eq!(g["2"]["class_type"], "UnetLoaderGGUF");
-    assert_eq!(g["2"]["inputs"]["unet_name"], "flux-2-klein-9b-Q8_0.gguf");
-    assert!(g["2"]["inputs"].get("weight_dtype").is_none());
+    assert_eq!(g["2"], t2i_workflow()["2"], "the loader is the one the installer wrote, untouched");
     assert_eq!(g["7"]["inputs"]["text"], "hoi4_portrait style, a marshal");
     assert_eq!(g["11"]["inputs"]["seed"], 41);
     assert_eq!(g["13"]["inputs"]["source_filename"], "gen_marshal.png");
@@ -299,7 +299,7 @@ fn a_source_item_uploads_its_picture_and_keeps_its_attribution() {
         json!([{"id": "gen_marshal", "mode": "source", "source": "sources/marshal.png", "name": "gen_marshal", "out": "gfx/leaders/AAA",
                 "role": "country_leader", "attribution": attribution}]),
     );
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["items"][0]["attribution"], attribution);
     let up = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/upload/image")).unwrap();
@@ -319,7 +319,7 @@ fn a_failed_item_does_not_stop_the_others() {
     rig.fixture.respond(Method::Post, "/prompt", 200, &[], r#"{"prompt_id":"pr-0","node_errors":{"7":{"errors":["bad"]}}}"#);
     rig.fixture.respond(Method::Post, "/prompt", 200, &[], format!(r#"{{"prompt_id":"{PROMPT_ID}","node_errors":{{}}}}"#));
     let list = write_list(&rig, json!([item("gen_first", "country_leader"), item("gen_second", "country_leader")]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(false));
     assert_eq!(v["failed"], json!(["gen_first"]));
     assert_eq!(v["items"][0]["error"]["code"], "workflow_rejected");
@@ -333,7 +333,7 @@ fn a_pod_that_never_boots_is_terminated_and_reported() {
     account_routes(&rig, 0.16);
     rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(false));
     assert_eq!(v["error"]["code"], "pod_boot_timeout", "{v}");
     assert_eq!(v["terminated"], json!(true));
@@ -349,7 +349,7 @@ fn the_time_limit_stops_the_run_and_terminates_the_pod() {
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
     let mut a = run_args(Some(list));
     a.max_minutes = 5;
-    let v = batch::run_batch(&rig.ctx(), &a, &workflows);
+    let v = batch::run_batch(&rig.ctx(), &a);
     assert_eq!(v["error"]["code"], "max_minutes_reached", "{v}");
     assert_eq!(v["terminated"], json!(true));
 }
@@ -364,7 +364,7 @@ fn the_dollar_cap_stops_a_run_whose_pod_costs_more_than_the_catalogue_said() {
     let mut a = run_args(Some(list));
     a.max_usd = Some(0.05);
     a.max_minutes = 15;
-    let v = batch::run_batch(&rig.ctx(), &a, &workflows);
+    let v = batch::run_batch(&rig.ctx(), &a);
     assert_eq!(v["error"]["code"], "spend_cap_reached", "{v}");
     assert_eq!(v["terminated"], json!(true));
 }
@@ -379,7 +379,7 @@ fn a_pod_that_stays_listed_after_the_delete_is_not_reported_gone() {
     rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[]}"#);
     rig.fixture.respond(Method::Get, "$/v2/pods", 200, &[], r#"{"pods":[{"id":"pod1","name":"x"}]}"#);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
-    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["terminated"], json!(false), "{v}");
     assert_eq!(v["billable_left"], json!(["pod1"]));
     assert_eq!(v["ok"], json!(false));
@@ -475,6 +475,73 @@ fn remove_ends_the_recorded_pods_too() {
     assert_eq!(sent(&rig, Method::Delete), vec!["https://api.runpod.io/v2/pods/pod1".to_string()]);
 }
 
+#[test]
+fn the_workflows_are_read_from_the_pods_user_data_route_and_nothing_else_is_fetched() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let urls: Vec<String> = rig.fixture.requests().iter().map(|r| r.url.clone()).collect();
+    let wf = urls.iter().find(|u| u.contains("/api/userdata/")).expect("the workflow was read from the Pod");
+    assert_eq!(wf, "https://pod1-8188.proxy.runpod.net/api/userdata/workflows%2Fhoi4_portraits%2Fhoi4_portrait_text_to_image.api.json");
+    assert!(urls.iter().all(|u| !u.contains("raw.githubusercontent.com")), "no workflow file comes from GitHub: {urls:?}");
+}
+
+#[test]
+fn the_files_are_the_ones_the_history_lists_with_their_subfolders() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    // the savers named the files differently from any counter this tool could guess
+    rig.fixture.clear_route(Method::Get, "/history/pr-1");
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], history_entry("odd_name").replace("_00001", "_00007"));
+    for (tail, body) in [("1024x1365", master()), ("156x210&", png())] {
+        rig.fixture.respond(Method::Get, &format!("odd_name_00007.png&subfolder=hoi4_portraits%2F{tail}"), 200, &[], body);
+    }
+    rig.fixture.respond(Method::Get, "odd_name_00007.dds&subfolder=hoi4_portraits%2F156x210%2Fdds", 200, &[], game_dds());
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let views: Vec<String> = rig.fixture.requests().iter().filter(|r| r.url.contains("/view?")).map(|r| r.url.clone()).collect();
+    assert_eq!(views.len(), 3, "{views:?}");
+    assert!(views.iter().all(|u| u.contains("odd_name_00007")), "{views:?}");
+    assert!(rig.dir.path().join("gfx/leaders/AAA/gen_marshal.dds").is_file());
+}
+
+#[test]
+fn a_finished_prompt_with_no_listed_dds_is_an_output_missing_item() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    rig.fixture.clear_route(Method::Get, "/history/pr-1");
+    let no_dds = history_entry("gen_marshal").replace("hoi4_dds", "other");
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], no_dds);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(false), "{v}");
+    assert_eq!(v["items"][0]["error"]["code"], "output_missing");
+    assert_eq!(v["terminated"], json!(true));
+    assert!(!rig.dir.path().join("gfx/leaders/AAA/gen_marshal.dds").exists());
+}
+
+#[test]
+fn a_workflow_whose_loader_is_not_the_chosen_model_stops_the_run_and_the_pod_is_terminated() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    // the Pod's workflow loads the Q5 model while the list chose Q8
+    rig.fixture.clear_route(Method::Get, "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json");
+    let other = t2i_workflow().to_string().replace("Q8_0", "Q5_K_M");
+    rig.fixture.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_text_to_image.api.json", 200, &[], other);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["error"]["code"], "workflow_pin_mismatch", "{v}");
+    assert_eq!(v["terminated"], json!(true));
+    assert!(sent(&rig, Method::Post).iter().all(|u| !u.ends_with("/prompt")), "nothing was queued");
+}
+
 // ---- the samples in docs/samples/comfy
 
 #[test]
@@ -512,15 +579,10 @@ fn sample_batch_run() {
     rig.fixture.respond(Method::Get, "/object_info/Hoi4SaveDDS", 200, &[], r#"{"Hoi4SaveDDS":{"input":{}}}"#);
     rig.fixture.clear_route(Method::Get, "/history/pr-1");
     rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], "{}");
-    rig.fixture.respond(
-        Method::Get,
-        "/history/pr-1",
-        200,
-        &[],
-        format!(r#"{{"{PROMPT_ID}":{{"status":{{"status_str":"success","completed":true}},"outputs":{{}}}}}}"#),
-    );
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], history_entry("gen_marshal"));
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], history_entry("gen_advisor"));
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
-    let mut v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let mut v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["ok"], json!(true), "{v}");
     // the create call and each fetch take microseconds here, and a real run measures them
     v["timings"]["create_s"] = json!(20.0);
@@ -539,7 +601,7 @@ fn sample_batch_run_failed() {
     account_routes(&rig, 0.16);
     rig.fixture.respond(Method::Get, "/system_stats", 502, &[], "bad gateway");
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
-    let mut v = batch::run_batch(&rig.ctx(), &run_args(Some(list)), &workflows);
+    let mut v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
     assert_eq!(v["error"]["code"], "pod_boot_timeout");
     v["timings"]["create_s"] = json!(20.0);
     assert_sample("batch-run-failed.json", &v);

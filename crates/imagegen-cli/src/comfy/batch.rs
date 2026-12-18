@@ -298,26 +298,20 @@ fn text_of(g: &Value, node: &str) -> String {
     g.pointer(&format!("/{node}/inputs/text")).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// Write the model into every diffusion loader, as the workflow's own `apply_variant.py` does for an API workflow.
-fn set_loader(g: &mut Value, model: &str) -> Result<(), (&'static str, String)> {
-    let (class, file) = pod::loader_for(model).ok_or(("list_invalid", format!("the model '{model}' has no loader")))?;
+/// Check that the workflow the installer wrote has a diffusion loader of the chosen model. The graph is not changed: the
+/// workflow's own `apply_variant.py` has already written the loader.
+fn check_loader(g: &Value, model: &str) -> Result<(), (&'static str, String)> {
+    let marker = pod::model_marker(model).ok_or(("list_invalid", format!("the model '{model}' is not known")))?;
     let mut found = 0;
-    if let Some(obj) = g.as_object_mut() {
-        for (_, n) in obj.iter_mut() {
-            let is_loader = matches!(n.get("class_type").and_then(Value::as_str), Some("UNETLoader") | Some("UnetLoaderGGUF"));
-            if !is_loader {
-                continue;
-            }
-            n["class_type"] = json!(class);
-            if let Some(inputs) = n.get_mut("inputs").and_then(Value::as_object_mut) {
-                inputs.remove("weight_dtype");
-                inputs.insert("unet_name".into(), json!(file));
-                if class == "UNETLoader" {
-                    inputs.insert("weight_dtype".into(), json!("default"));
-                }
-            }
-            found += 1;
+    for n in g.as_object().into_iter().flat_map(|o| o.values()) {
+        if !matches!(n.get("class_type").and_then(Value::as_str), Some("UNETLoader") | Some("UnetLoaderGGUF")) {
+            continue;
         }
+        let file = n.pointer("/inputs/unet_name").and_then(Value::as_str).unwrap_or_default();
+        if !file.contains(marker) {
+            return Err(("workflow_pin_mismatch", format!("the workflow on the Pod loads '{file}', not the model '{model}'")));
+        }
+        found += 1;
     }
     if found == 0 {
         return Err(("workflow_pin_mismatch", "the workflow has no diffusion loader".to_string()));
@@ -325,17 +319,9 @@ fn set_loader(g: &mut Value, model: &str) -> Result<(), (&'static str, String)> 
     Ok(())
 }
 
-/// What one mode writes: the suffix the workflow puts after the name, and the output folders it saves under.
-fn out_name(item: &Item) -> String {
-    let suffix = if item.mode == "source" { "_1" } else { "" };
-    // the workflow's savers append a five-digit counter that starts at 1 in a folder that has no file of that name
-    format!("{}{suffix}_00001", item.name)
-}
-
 /// Make the workflow of one item from the pinned API workflow of its mode.
-fn build_workflow(item: &Item, base: &Value, model: &str, uploaded: Option<&str>) -> Result<Value, (&'static str, String)> {
+fn build_workflow(item: &Item, base: &Value, uploaded: Option<&str>) -> Result<Value, (&'static str, String)> {
     let mut g = base.clone();
-    set_loader(&mut g, model)?;
     match item.mode.as_str() {
         "source" | "processing_only" => {
             let img = uploaded.ok_or(("source_missing", "the picture was not uploaded".to_string()))?;
@@ -412,7 +398,7 @@ impl Run<'_, '_> {
                 Err(e) => return stop_or_item(self, &e),
             }
         };
-        let graph = match build_workflow(item, base, &l.list.model, uploaded.as_deref()) {
+        let graph = match build_workflow(item, base, uploaded.as_deref()) {
             Ok(g) => g,
             Err((code, msg)) => return Ok(item_error(item, secs(self), code, msg)),
         };
@@ -443,7 +429,7 @@ impl Run<'_, '_> {
         }
         let rendered = secs(self);
         self.progress.stage("fetch");
-        match self.fetch_files(l, item) {
+        match self.fetch_files(l, item, &entry) {
             Ok(files) => {
                 let mut v = json!({
                     "id": item.id, "ok": true, "seconds": round(rendered, 1),
@@ -460,20 +446,23 @@ impl Run<'_, '_> {
         }
     }
 
-    fn fetch_files(&self, l: &Loaded, item: &Item) -> Result<Value, FetchError> {
-        let name = out_name(item);
-        let view = |s: &Run<'_, '_>, sub: &str, ext: &str| -> Result<Vec<u8>, FetchError> {
-            s.proxy.view(&format!("{name}.{ext}"), &format!("hoi4_portraits/{sub}"), "output").map_err(|e| {
+    fn fetch_files(&self, l: &Loaded, item: &Item, entry: &Value) -> Result<Value, FetchError> {
+        let missing = |what: &str| FetchError::Item("output_missing", format!("ComfyUI listed no {what} for the item"));
+        let view = |s: &Run<'_, '_>, f: &Listed| -> Result<Vec<u8>, FetchError> {
+            s.proxy.view(&f.filename, &f.subfolder, "output").map_err(|e| {
                 if e.code == Some("pod_auth_failed") {
                     FetchError::Stop(err_of(&e, true))
                 } else {
-                    FetchError::Item("output_missing", format!("cannot fetch {name}.{ext}: {}", e.message))
+                    FetchError::Item("output_missing", format!("cannot fetch {}: {}", f.filename, e.message))
                 }
             })
         };
-        let master = view(self, "1024x1365", "png")?;
-        let game = view(self, "156x210", "png")?;
-        let large_dds = view(self, "156x210/dds", "dds")?;
+        let pngs = listed(entry, "images");
+        let ddss = listed(entry, "hoi4_dds");
+        let by = |v: &[Listed], tail: &str| v.iter().find(|f| f.subfolder == tail || f.subfolder.ends_with(&format!("/{tail}"))).cloned();
+        let master = view(self, &by(&pngs, "1024x1365").ok_or_else(|| missing("master PNG"))?)?;
+        let game = view(self, &by(&pngs, "156x210").ok_or_else(|| missing("game PNG"))?)?;
+        let large_dds = view(self, &by(&ddss, "156x210/dds").ok_or_else(|| missing("DDS"))?)?;
         match dds::parse_header(&large_dds) {
             Ok(h) if h.width == 156 && h.height == 210 => {}
             Ok(h) => return Err(FetchError::Item("output_invalid", format!("the DDS is {}x{}, not 156x210", h.width, h.height))),
@@ -508,20 +497,53 @@ impl Run<'_, '_> {
     }
 }
 
+/// One file ComfyUI saved, as the history entry lists it.
+#[derive(Clone)]
+struct Listed {
+    filename: String,
+    subfolder: String,
+}
+
+/// The files of one output kind (`images` or `hoi4_dds`) that a finished prompt saved, node by node in numeric order.
+fn listed(entry: &Value, key: &str) -> Vec<Listed> {
+    let Some(outputs) = entry.get("outputs").and_then(Value::as_object) else { return Vec::new() };
+    let mut nodes: Vec<(&String, &Value)> = outputs.iter().collect();
+    nodes.sort_by_key(|(k, _)| (k.parse::<u64>().unwrap_or(u64::MAX), (*k).clone()));
+    let mut out = Vec::new();
+    for (_, o) in nodes {
+        for f in o.get(key).and_then(Value::as_array).into_iter().flatten() {
+            let kind = f.get("type").and_then(Value::as_str).unwrap_or("output");
+            if let (Some(filename), "output") = (f.get("filename").and_then(Value::as_str), kind) {
+                let subfolder = f.get("subfolder").and_then(Value::as_str).unwrap_or_default().trim_matches('/').to_string();
+                out.push(Listed { filename: filename.to_string(), subfolder });
+            }
+        }
+    }
+    out
+}
+
 enum FetchError {
     Stop(Value),
     Item(&'static str, String),
 }
 
-/// The workflows of the modes the list uses, fetched once.
-fn workflows_for(l: &List, wf: &dyn Fn(&str) -> Result<Value, Value>) -> Result<Vec<(String, Value)>, Value> {
-    let mut out: Vec<(String, Value)> = Vec::new();
-    for it in &l.items {
-        if !out.iter().any(|(m, _)| m == &it.mode) {
-            out.push((it.mode.clone(), wf(&it.mode)?));
+impl Run<'_, '_> {
+    /// The API workflows of the modes the list uses, read once from the Pod, where the installer has put them with the model's
+    /// loader already written. Each is checked against the chosen model and not changed.
+    fn workflows_for(&mut self, l: &List) -> Result<Vec<(String, Value)>, Value> {
+        let mut out: Vec<(String, Value)> = Vec::new();
+        for it in &l.items {
+            if out.iter().any(|(m, _)| m == &it.mode) {
+                continue;
+            }
+            self.tick()?;
+            let id = pod::workflow_id(&it.mode).ok_or_else(|| err("workflow_pin_mismatch", format!("there is no workflow for mode '{}'", it.mode)))?;
+            let g = self.proxy.workflow(id).map_err(|e| err_of(&e, true))?;
+            check_loader(&g, &l.model).map_err(|(c, m)| err(c, m))?;
+            out.push((it.mode.clone(), g));
         }
+        Ok(out)
     }
-    Ok(out)
 }
 
 fn failure(error: Value) -> Value {
@@ -531,8 +553,8 @@ fn failure(error: Value) -> Value {
     })
 }
 
-/// `comfy batch run`, with the workflow files read by `wf`.
-pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs, wf: &dyn Fn(&str) -> Result<Value, Value>) -> Value {
+/// `comfy batch run`.
+pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
     let d = match dir(ctx) {
         Ok(d) => d,
         Err(e) => return failure(e),
@@ -569,10 +591,6 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs, wf: &dyn Fn(&str) -> Result<Value, 
         }
         route = comfy_route::load(&d).unwrap_or(route);
     }
-    let workflows = match workflows_for(&l.list, wf) {
-        Ok(w) => w,
-        Err(e) => return failure(e),
-    };
     // the cap is checked before anything is created
     let card = card_for(ctx, &a.card);
     let Some(price) = card.usd else {
@@ -673,7 +691,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs, wf: &dyn Fn(&str) -> Result<Value, 
     let mut results: Vec<Value> = Vec::new();
     let mut render_s: Vec<f64> = Vec::new();
     let mut timings = json!({"create_s": round(create_s, 1)});
-    let outcome = drive(&mut run, &l, &workflows, &mut results, &mut render_s, &mut timings);
+    let outcome = drive(&mut run, &l, &mut results, &mut render_s, &mut timings);
     finish(&mut run, &l, &log, &key, &card, price, results, render_s, outcome, timings)
 }
 
@@ -706,7 +724,6 @@ fn bare_run<'c, 'e>(
 fn drive(
     run: &mut Run<'_, '_>,
     l: &Loaded,
-    workflows: &[(String, Value)],
     results: &mut Vec<Value>,
     render_s: &mut Vec<f64>,
     timings: &mut Value,
@@ -715,6 +732,7 @@ fn drive(
     timings["install_s"] = json!(round(run.wait_install()?, 1));
     // the workflow's installer downloads its models inside the install step, so the two cannot be told apart from outside
     timings["download_s"] = Value::Null;
+    let workflows = run.workflows_for(&l.list)?;
     let total = l.list.items.len() as u64;
     for (i, item) in l.list.items.iter().enumerate() {
         run.progress.counts(Some(i as u64), Some(total));
@@ -822,9 +840,7 @@ fn terminate(run: &mut Run<'_, '_>) -> (bool, Vec<String>) {
 pub fn command(ctx: &Ctx<'_>, cmd: &BatchCommand) -> Value {
     match cmd {
         BatchCommand::Check(a) => check(ctx, a),
-        BatchCommand::Run(a) => {
-            run_batch(ctx, a, &|mode: &str| imagegen_providers::pod::fetch_workflow(&*ctx.transport, mode).map_err(|e| err_of(&e, true)))
-        }
+        BatchCommand::Run(a) => run_batch(ctx, a),
     }
 }
 

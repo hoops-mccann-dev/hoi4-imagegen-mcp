@@ -367,7 +367,7 @@ A local ComfyUI is optional and only for people who already run one.
 3. `hoi4-imagegen comfy status` lists the model files ComfyUI offers and the ones the template needs but lacks.
 4. `hoi4-imagegen comfy test` makes one small picture and keeps it as `last-test.png` in the route folder.
 
-This tool installs no models and no nodes on your computer. Install them in ComfyUI itself. `comfy stop` stops nothing on this route. ComfyUI runs on your computer and this tool never starts or stops it. `comfy cancel` cancels the picture that is being made. The sdxl template ran on a graphics card with 12 GB of memory.
+This tool installs no models and no nodes on your computer. Install them in ComfyUI itself. `comfy stop` stops nothing on this route. ComfyUI runs on your computer and this tool never starts or stops it. `comfy cancel` cancels the picture that is being made. The sdxl template ran on a graphics card with 12 GB of memory. On Windows with an AMD card, use ComfyUI's official AMD portable build. The sdxl template ran on an AMD card with 12 GB of memory with it.
 
 ### Templates
 

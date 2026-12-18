@@ -66,5 +66,5 @@
   },
   "usd_spent": 0.0011,
   "verified_on_real_runpod": false,
-  "workflow": "comfyui-hoi4-portraits@v1.0.2"
+  "workflow": "comfyui-hoi4-portraits@v1.0.3"
 }
