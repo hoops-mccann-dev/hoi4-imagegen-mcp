@@ -45,6 +45,19 @@ pub const DEFAULT_CARD: &str = "NVIDIA RTX A5000";
 pub const DEFAULT_CLOUD: &str = "COMMUNITY";
 /// The bundled price per hour of the default card, in USD.
 pub const DEFAULT_USD_PER_HOUR: f64 = 0.16;
+/// The cards and clouds a run tries in turn when the user names no card and RunPod has no free machine with the one
+/// before: the cheapest with 16 GB or more first, community before secure. Each is priced from the catalogue and
+/// skipped when its worst case passes the cap.
+pub const FALLBACK_CARDS: [(&str, &str); 8] = [
+    ("NVIDIA RTX A5000", "COMMUNITY"),
+    ("NVIDIA RTX A4000", "COMMUNITY"),
+    ("NVIDIA RTX A4500", "COMMUNITY"),
+    ("NVIDIA RTX 4000 Ada Generation", "COMMUNITY"),
+    ("NVIDIA GeForce RTX 3090", "COMMUNITY"),
+    ("NVIDIA RTX 2000 Ada Generation", "SECURE"),
+    ("NVIDIA RTX A4000", "SECURE"),
+    ("NVIDIA RTX A5000", "SECURE"),
+];
 /// Container disk in GB. The largest model variant needs 25.5 GB beside the image and the shared models.
 pub const CONTAINER_DISK_GB: u64 = 60;
 /// The licence line `check` shows.

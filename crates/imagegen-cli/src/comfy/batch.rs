@@ -148,13 +148,25 @@ struct Card {
 /// default card.
 fn card_for(ctx: &Ctx<'_>, card: &Option<String>) -> Card {
     let id = card.clone().unwrap_or_else(|| pod::DEFAULT_CARD.to_string());
-    let cloud = pod::DEFAULT_CLOUD.to_string();
+    card_in(ctx, id, pod::DEFAULT_CLOUD.to_string())
+}
+
+/// The cards a run tries: the one the user named, or the fallback list.
+fn cards_to_try<'c, 'e>(ctx: &'c Ctx<'e>, card: &Option<String>) -> Box<dyn Iterator<Item = Card> + 'c> {
+    if card.is_some() {
+        return Box::new(std::iter::once(card_for(ctx, card)));
+    }
+    // priced one at a time, only when the card before it was not free
+    Box::new(pod::FALLBACK_CARDS.iter().map(move |(id, cloud)| card_in(ctx, id.to_string(), cloud.to_string())))
+}
+
+fn card_in(ctx: &Ctx<'_>, id: String, cloud: String) -> Card {
     if let Ok(Some(client)) = runpod_client(ctx) {
         if let Ok(Some(p)) = client.with_timeout(Duration::from_secs(15)).pod_price(&id, &cloud) {
             return Card { id, cloud, usd: Some(p), source: "catalog" };
         }
     }
-    let bundled = (id == pod::DEFAULT_CARD).then_some(pod::DEFAULT_USD_PER_HOUR);
+    let bundled = (id == pod::DEFAULT_CARD && cloud == pod::DEFAULT_CLOUD).then_some(pod::DEFAULT_USD_PER_HOUR);
     Card { source: if bundled.is_some() { "bundled" } else { "unknown" }, usd: bundled, id, cloud }
 }
 
@@ -597,15 +609,16 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         route = comfy_route::load(&d).unwrap_or(route);
     }
     // the cap is checked before anything is created
-    let card = card_for(ctx, &a.card);
-    let Some(price) = card.usd else {
+    let mut cards = cards_to_try(ctx, &a.card);
+    let mut card = cards.next().expect("at least one card");
+    let Some(mut price) = card.usd else {
         return failure(err("card_unknown", format!("RunPod's catalogue gives no price for the card '{}'", card.id)));
     };
     let global_cap = comfy_route::spend_cap(&route, ctx.env);
     let cap = a.max_usd.filter(|c| c.is_finite() && *c >= 0.0).unwrap_or(if l.example { 0.25 } else { global_cap });
     let log = JobLog::in_dir(&d);
     let spent_before = log.spent_usd();
-    let worst = price * a.max_minutes as f64 / 60.0;
+    let mut worst = price * a.max_minutes as f64 / 60.0;
     if spent_before + worst > cap + 1e-9 {
         return failure(err(
             "spend_cap_reached",
@@ -627,7 +640,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
     progress.counts(Some(0), Some(l.list.items.len() as u64));
     progress.stage("create");
     let t_create = Instant::now();
-    let spec = PodSpec {
+    let mut spec = PodSpec {
         name: format!("hoi4-imagegen-batch-{suffix}"),
         card: card.id.clone(),
         cloud: card.cloud.clone(),
@@ -637,17 +650,42 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         hf_token: token,
         stop_at: imagegen_core::hashing::rfc3339_utc(now_secs() + (a.max_minutes as i64 + 5) * 60),
     };
-    let body = match pod::create_body(&spec) {
-        Ok(b) => b,
-        Err(m) => {
+    let mut tried: Vec<Value> = Vec::new();
+    let created = loop {
+        let body = match pod::create_body(&spec) {
+            Ok(b) => b,
+            Err(m) => {
+                log.release(&key);
+                progress.finish();
+                return failure(err("pod_create_failed", m));
+            }
+        };
+        let e = match client.create_pod(&body) {
+            Ok(p) => break p,
+            Err(e) => e,
+        };
+        // RunPod made nothing: try the next card whose price is known and whose worst case stays within the cap
+        if e.code == Some("card_unavailable") {
+            tried.push(json!({"id": card.id, "cloud": card.cloud}));
+            let next = cards.by_ref().find(|c| c.usd.is_some_and(|p| spent_before + p * a.max_minutes as f64 / 60.0 <= cap + 1e-9));
+            if let Some(c) = next {
+                card = c;
+                price = card.usd.unwrap_or(price);
+                let new_worst = price * a.max_minutes as f64 / 60.0;
+                log.release(&key);
+                log.reserve(&key, new_worst);
+                worst = new_worst;
+                spec.card = card.id.clone();
+                spec.cloud = card.cloud.clone();
+                continue;
+            }
             log.release(&key);
             progress.finish();
-            return failure(err("pod_create_failed", m));
+            let names: Vec<String> =
+                tried.iter().map(|t| format!("{} ({})", t["id"].as_str().unwrap_or(""), t["cloud"].as_str().unwrap_or(""))).collect();
+            return failure(err("card_unavailable", format!("RunPod has no free machine with any card this run may use: {}", names.join(", "))));
         }
-    };
-    let created = match client.create_pod(&body) {
-        Ok(p) => p,
-        Err(e) => {
+        {
             // a request that may have reached RunPod may have made a Pod, so its reservation stays until the user has looked
             let unsure = e.retry == imagegen_core::error::RetryClass::ReconcileFirst;
             if !unsure {
@@ -659,6 +697,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
             return failure(err(code, format!("{}{note}", e.message)));
         }
     };
+    let _ = worst;
     let Some(pod_id) = created.get("id").and_then(Value::as_str).filter(|i| pod::valid_pod_id(i)).map(str::to_string) else {
         log.release(&key);
         progress.finish();

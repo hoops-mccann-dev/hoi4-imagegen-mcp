@@ -213,6 +213,12 @@ impl RunPodClient {
                 "runpod_unavailable",
                 format!("RunPod had a server error (HTTP {status}): {msg}"),
             ),
+            400 if msg.contains("no longer any instances available") => (
+                ErrorKind::BadRequest,
+                RetryClass::Terminal,
+                "card_unavailable",
+                format!("RunPod has no free machine with this card right now (HTTP {status}): {msg}"),
+            ),
             _ => (ErrorKind::BadRequest, RetryClass::Terminal, "runpod_rejected", format!("RunPod rejected the request (HTTP {status}): {msg}")),
         };
         ProviderError::new(kind, retry, text).with_status(status).with_code(code)
@@ -574,6 +580,8 @@ mod tests {
         assert!(e.message.contains("retry after 12 s"));
         assert_eq!(c.error_for(&r(503, "", vec![])).code, Some("runpod_unavailable"));
         assert_eq!(c.error_for(&r(422, "{}", vec![])).code, Some("runpod_rejected"));
+        let gone = r#"{"error":"There are no longer any instances available with the requested specifications. Please refresh and try again."}"#;
+        assert_eq!(c.error_for(&r(400, gone, vec![])).code, Some("card_unavailable"), "the real answer of 18 Dec");
         f.fail(Method::Get, "/health", crate::transport::TransportError::NotSent("dns".into()));
         assert_eq!(c.health("ep").unwrap_err().code, Some("runpod_unreachable"));
     }

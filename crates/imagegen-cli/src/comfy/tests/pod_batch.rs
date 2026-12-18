@@ -623,3 +623,55 @@ fn sample_batch_progress() {
     v["elapsed_seconds"] = json!(95.0);
     assert_sample("batch-progress.json", &v);
 }
+
+const NO_MACHINE: &str =
+    r#"{"error":"There are no longer any instances available with the requested specifications. Please refresh and try again."}"#;
+
+fn catalogue(rig: &Rig) {
+    rig.fixture.respond(
+        Method::Get,
+        "/v2/catalog/gpus",
+        200,
+        &[],
+        r#"{"gpus":[{"id":"NVIDIA RTX A5000","memory":24,"secure":true,"community":true,"price":{"secure":0.27,"community":0.16}},
+                    {"id":"NVIDIA RTX A4000","memory":16,"secure":true,"community":true,"price":{"secure":0.25,"community":0.17}}]}"#,
+    );
+}
+
+/// RunPod's answer of 18 Dec when no machine had the default card: the run takes the next card of the list, and says so.
+#[test]
+fn a_card_with_no_free_machine_gives_way_to_the_next_card() {
+    let rig = Rig::new(true);
+    catalogue(&rig);
+    account_routes(&rig, 0.17);
+    rig.fixture.clear_route(Method::Post, "/v2/pods");
+    rig.fixture.respond(Method::Post, "/v2/pods", 400, &[], NO_MACHINE);
+    rig.fixture.respond(Method::Post, "/v2/pods", 201, &[], json!({"id": POD, "status": "PROVISIONING", "cost": 0.17}).to_string());
+    proxy_routes(&rig, &["gen_marshal"]);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let creates: Vec<_> = rig.fixture.requests().into_iter().filter(|r| r.method == Method::Post && r.url.ends_with("/v2/pods")).collect();
+    assert_eq!(creates.len(), 2);
+    let second: Value = serde_json::from_slice(&creates[1].body).unwrap();
+    assert!(second.to_string().contains("NVIDIA RTX A4000"), "{second}");
+    assert_eq!(v["terminated"], json!(true));
+}
+
+/// When no card of the list has a free machine the run creates nothing, reserves nothing and names the cards it tried.
+#[test]
+fn no_free_machine_on_any_card_creates_nothing() {
+    let rig = Rig::new(true);
+    catalogue(&rig);
+    account_routes(&rig, 0.16);
+    rig.fixture.clear_route(Method::Post, "/v2/pods");
+    rig.fixture.respond(Method::Post, "/v2/pods", 400, &[], NO_MACHINE);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["error"]["code"], "card_unavailable", "{v}");
+    let msg = v["error"]["message"].as_str().unwrap();
+    assert!(msg.contains("NVIDIA RTX A5000 (COMMUNITY)") && msg.contains("NVIDIA RTX A4000 (SECURE)"), "{msg}");
+    assert!(!v["error"]["next_step"].as_str().unwrap().contains("comfy setup"));
+    assert!(sent(&rig, Method::Delete).is_empty(), "nothing was made, so nothing is terminated");
+    assert_eq!(rig.log().spent_usd(), 0.0, "the reservation is released");
+}
