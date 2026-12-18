@@ -333,6 +333,39 @@ impl Run<'_, '_> {
     }
 }
 
+#[cfg(test)]
+pub fn execution_error_for_test(entry: &Value) -> String {
+    execution_error(entry)
+}
+
+/// What ComfyUI's history says about a failed prompt: the node, its class and the exception, never the inputs it was given.
+fn execution_error(entry: &Value) -> String {
+    let error = entry
+        .pointer("/status/messages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|m| m.get(0).and_then(Value::as_str) == Some("execution_error"))
+        .and_then(|m| m.get(1));
+    let Some(e) = error else {
+        return "ComfyUI gave no error details".to_string();
+    };
+    let field = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let node = match (field("node_id"), field("node_type")) {
+        (id, ty) if !id.is_empty() && !ty.is_empty() => format!("node {id} ({ty})"),
+        (id, _) if !id.is_empty() => format!("node {id}"),
+        _ => "a node".to_string(),
+    };
+    let kind = field("exception_type");
+    let message: String = field("exception_message").chars().take(400).collect();
+    match (kind.is_empty(), message.is_empty()) {
+        (false, false) => format!("{node}: {kind}: {message}"),
+        (true, false) => format!("{node}: {message}"),
+        (false, true) => format!("{node}: {kind}"),
+        (true, true) => format!("{node} failed"),
+    }
+}
+
 fn item_error(item: &Item, seconds: f64, code: &str, message: impl Into<String>) -> Value {
     json!({"id": item.id, "ok": false, "seconds": round(seconds, 1), "error": err(code, message)})
 }
@@ -477,8 +510,7 @@ impl Run<'_, '_> {
             return Ok(item_error(item, secs(self), "render_timeout", "ComfyUI did not finish the item in time"));
         };
         if entry.pointer("/status/status_str").and_then(Value::as_str) == Some("error") {
-            let detail: String = entry.pointer("/status/messages").map(|m| m.to_string()).unwrap_or_default().chars().take(300).collect();
-            return Ok(item_error(item, secs(self), "render_failed", format!("the workflow failed on the Pod: {detail}")));
+            return Ok(item_error(item, secs(self), "render_failed", format!("the workflow failed on the Pod: {}", execution_error(&entry))));
         }
         let rendered = secs(self);
         self.progress.stage("fetch");

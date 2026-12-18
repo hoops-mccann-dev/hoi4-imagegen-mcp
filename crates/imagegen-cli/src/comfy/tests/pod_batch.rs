@@ -823,3 +823,18 @@ fn no_free_machine_on_any_card_creates_nothing() {
     assert!(sent(&rig, Method::Delete).is_empty(), "nothing was made, so nothing is terminated");
     assert_eq!(rig.log().spent_usd(), 0.0, "the reservation is released");
 }
+
+/// A failed prompt is reported by its node and exception, not by the start of ComfyUI's raw event list.
+#[test]
+fn a_render_failure_names_the_node_and_the_exception() {
+    let entry = json!({"status": {"status_str": "error", "completed": false, "messages": [
+        ["execution_start", {"prompt_id": "p1"}],
+        ["execution_cached", {"nodes": ["1", "2"], "prompt_id": "p1"}],
+        ["execution_error", {"prompt_id": "p1", "node_id": "51", "node_type": "SyntheticRemoveBackground",
+            "exception_type": "torch.OutOfMemoryError", "exception_message": "CUDA out of memory. Tried to allocate 2.00 GiB",
+            "current_inputs": {"bg_removal_model": ["synthetic"]}, "traceback": ["line 1", "line 2"]}]
+    ]}});
+    let m = batch::execution_error_for_test(&entry);
+    assert_eq!(m, "node 51 (SyntheticRemoveBackground): torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB");
+    assert_eq!(batch::execution_error_for_test(&json!({"status": {"messages": []}})), "ComfyUI gave no error details");
+}
