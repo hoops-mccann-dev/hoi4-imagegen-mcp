@@ -15,9 +15,9 @@
       "mask": false,
       "alpha": "ga",
       "sizes": { "kind": "aspect_tiers", "ratios": ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"], "tier": "1K" },
-      "cost": { "kind": "per_image", "usd_by_quality": [["default", 0.0336]] },
+      "cost": { "kind": "per_image", "usd_by_quality": [["default", 0.0336], ["1K", 0.0336], ["2K", 0.0504], ["4K", 0.113], ["8K", 0.3402]] },
       "async_job": false,
-      "notes": "Recommended Gemini image model (Nano Banana 3). Verified live 2026-12-18 via POST /v1beta/interactions: returned HTTP 200 with a 1024x1024 8-bit RGBA PNG (78.4% alpha=0) using response_format.background='transparent' and 1120 image output tokens ($0.0336 at 1K; 2K ~$0.0504, 4K ~$0.113, 8K ~$0.3402)."
+      "notes": "Recommended Gemini image model (Nano Banana 3). Verified live 2026-12-18 via POST /v1beta/interactions: returned HTTP 200 with a 1024x1024 8-bit RGBA PNG (78.4% alpha=0) using response_format.background='transparent' and 1120 image output tokens ($0.0336 at 1K; pass quality='1K'|'2K'|'4K'|'8K' for tier selection: $0.0504 2K, $0.113 4K, $0.3402 8K)."
     },
     {
       "id": "gemini-nano-banana-2.1",

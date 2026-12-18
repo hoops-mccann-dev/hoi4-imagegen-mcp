@@ -51,13 +51,30 @@ impl GeminiProvider {
         self.key.iter().map(|k| k.expose().to_string()).collect()
     }
 
-    /// Aspect ratio and tier for a request.
+    /// Aspect ratio and resolution tier for a request.
+    ///
+    /// Defaults to the model table's tier (`1K`). Models whose price table lists
+    /// explicit uppercase resolution tiers (`1K`, `2K`, `4K`, `8K`) accept those
+    /// values via `req.quality` (case-insensitive).
     fn format_for(&self, req: &ImageRequest) -> Result<(String, String), ProviderError> {
         let model = check_model(&self.desc, req)?;
         match &model.sizes {
             SizeRule::AspectTiers { ratios, tier } => {
                 let ratio = nearest_ratio(ratios, [req.width, req.height]).ok_or_else(|| ProviderError::unsupported("no aspect ratio available"))?;
-                Ok((ratio, tier.clone()))
+                let resolved_tier = match req.quality.as_deref() {
+                    None => tier.clone(),
+                    Some(q) if q.eq_ignore_ascii_case("default") || q.eq_ignore_ascii_case(tier) => tier.clone(),
+                    Some(q) => {
+                        let upper = q.to_ascii_uppercase();
+                        let supported = matches!(&model.cost, crate::types::CostModel::PerImage { usd_by_quality } if usd_by_quality.iter().any(|(k, _)| k == &upper));
+                        if supported {
+                            upper
+                        } else {
+                            return Err(ProviderError::unsupported(format!("model '{}' does not support resolution tier '{q}'", model.id)));
+                        }
+                    }
+                };
+                Ok((ratio, resolved_tier))
             }
             _ => Err(ProviderError::unsupported("the Gemini table must use aspect ratios and tiers")),
         }
@@ -89,6 +106,7 @@ impl GeminiProvider {
 
     fn call(&self, req: &ImageRequest) -> Result<ProviderOutput, ProviderError> {
         let key = self.key.as_ref().ok_or_else(|| ProviderError::not_configured("GEMINI_API_KEY (or GOOGLE_API_KEY) is not set"))?;
+        let (_, tier) = self.format_for(req)?;
         let body = self.build_body(req)?;
         let http = HttpRequest::post_json(format!("{}/v1beta/interactions", self.base), &body).header("x-goog-api-key", key.expose());
         let resp = send(&*self.transport, &self.policy, &http)?;
@@ -118,7 +136,7 @@ impl GeminiProvider {
         }
         let (data, mime) = find_image_block(&v).ok_or_else(|| malformed("the response has no image block in steps[].content[]"))?;
         let image = b64_decode(&data)?;
-        let (usd, _) = per_image_price(&self.desc.model(&req.model).map(|m| m.cost.clone()).unwrap_or(crate::types::CostModel::Free), None).unzip();
+        let (usd, _) = self.desc.model(&req.model).and_then(|m| per_image_price(&m.cost, Some(tier.as_str()))).unzip();
         Ok(ProviderOutput {
             image,
             mime: mime.unwrap_or_else(|| "image/png".into()),
@@ -170,18 +188,26 @@ impl ImageProvider for GeminiProvider {
     }
 
     fn prepare(&self, req: &ImageRequest) -> Result<(u32, u32), ProviderError> {
-        // Gemini picks pixels from the aspect ratio and tier; report the nominal 1K size for the ratio.
-        let (ratio, _) = self.format_for(req)?;
-        Ok(crate::sizing::tier_size(&ratio))
+        // Gemini picks pixels from the aspect ratio and resolution tier; scale the nominal 1K size accordingly.
+        let (ratio, tier) = self.format_for(req)?;
+        let (w, h) = crate::sizing::tier_size(&ratio);
+        let scale = match tier.as_str() {
+            "2K" => 2,
+            "4K" => 4,
+            "8K" => 8,
+            _ => 1,
+        };
+        Ok((w * scale, h * scale))
     }
 
     fn estimate(&self, req: &ImageRequest) -> Result<CostEstimate, ProviderError> {
+        let (_, tier) = self.format_for(req)?;
         let model = check_model(&self.desc, req)?;
-        let (usd, _) = per_image_price(&model.cost, None).ok_or_else(|| ProviderError::unsupported("no price in the table"))?;
+        let (usd, _) = per_image_price(&model.cost, Some(tier.as_str())).ok_or_else(|| ProviderError::unsupported("no price in the table"))?;
         let proxy = matches!(model.cost, crate::types::CostModel::UnpublishedProxy { .. });
         Ok(CostEstimate {
             usd,
-            basis: basis("Gemini", &format!("{} at 1K{}", model.id, if proxy { " (proxy price: none retrieved for this model)" } else { "" })),
+            basis: basis("Gemini", &format!("{} at {tier}{}", model.id, if proxy { " (proxy price: none retrieved for this model)" } else { "" })),
             usage_unknown: proxy,
             funding: Funding::UserKey,
         })
@@ -349,6 +375,26 @@ mod tests {
         assert_eq!(out.image, png());
         assert_eq!(out.model_echo.as_deref(), Some("gemini-nano-banana-3"));
         assert_eq!(out.actual_usd, Some(0.0336));
+    }
+
+    #[test]
+    fn nano_banana_3_supports_1k_2k_4k_8k_tiers_and_rejects_unknown_tiers() {
+        let p = provider(Arc::new(FixtureTransport::new()), Some("g-test-000000"));
+        for (q, expected_tier, expected_usd) in [("2k", "2K", 0.0504), ("4K", "4K", 0.113), ("8k", "8K", 0.3402)] {
+            let mut r = request("gemini-nano-banana-3");
+            r.quality = Some(q.into());
+            assert_eq!(p.build_body(&r).unwrap()["response_format"]["image_size"], expected_tier);
+            let e = p.estimate(&r).unwrap();
+            assert_eq!(e.usd, expected_usd);
+            assert!(e.basis.contains(expected_tier));
+        }
+        let mut bad = request("gemini-nano-banana-3");
+        bad.quality = Some("16K".into());
+        assert!(p.build_body(&bad).is_err());
+
+        let mut old = request("gemini-nano-banana-2.1");
+        old.quality = Some("4K".into());
+        assert!(p.build_body(&old).is_err());
     }
 
     #[test]
