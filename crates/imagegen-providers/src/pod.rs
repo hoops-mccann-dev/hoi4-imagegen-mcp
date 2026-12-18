@@ -3,11 +3,11 @@
 //! Built from RunPod's and the workflow's public documentation only. Every answer in the tests is synthetic, and nothing
 //! here has run against a real RunPod account.
 //!
-//! The Pod runs the portrait workflow's own image (`ghcr.io/klimpaskov/comfyui-hoi4-portraits-runpod`), which has the nodes and
-//! the workflows built in, on container disk only. Its start command is replaced by a short script that starts a watchdog
-//! first, then hands over to the image's own entry point. The entry point prepares the models in the background (only the model
-//! files are fetched at start) and then starts the base image's `/start.sh`. It writes its progress to a status file that
-//! ComfyUI serves. ComfyUI is reached through RunPod's proxy, `https://{id}-8188.proxy.runpod.net`, with the Pod's
+//! The Pod runs RunPod's own ComfyUI image (`runpod/comfyui`), which RunPod's hosts keep cached, on container disk only. Its
+//! start command is replaced by a short script that starts a watchdog first, then downloads the workflow's pinned RunPod
+//! archive, checks its SHA-256 and runs the archive's `scripts/runpod_boot.sh`. That script installs the portrait nodes and
+//! workflows into the image's ComfyUI before it starts, downloads the models in the background and then runs the image's
+//! own `/start.sh`. It writes its progress to a status file that ComfyUI serves. ComfyUI is reached through RunPod's proxy, `https://{id}-8188.proxy.runpod.net`, with the Pod's
 //! `COMFYUI_PASSWORD` sent as `Authorization: Bearer`.
 //!
 //! The watchdog lives inside the Pod, so it deletes the Pod after the time limit even when the computer that started the run
@@ -25,12 +25,19 @@ use crate::common::ApiKey;
 use crate::transport::{error_message, send, HostPolicy, HttpRequest, HttpResponse, HttpTransport, Method};
 use crate::types::{ErrorKind, ProviderError};
 
-/// The Pod image. The tag is `test` for now. The release pins a version tag.
-pub const POD_IMAGE: &str = "ghcr.io/klimpaskov/comfyui-hoi4-portraits-runpod:test";
+/// The Pod image: RunPod's own ComfyUI image, the one the workflow's RunPod steps start from.
+pub const POD_IMAGE: &str = "runpod/comfyui:4.0.0-comfyuiv0.45.0-cuda12.8";
 /// How the list names the workflow.
-pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.3";
-/// The image's entry point, which prepares the models in the background and then runs the base image's start script.
-pub const ENTRYPOINT: &str = "/usr/bin/tini -s -g -- /opt/hoi4-portraits/docker/entrypoint.sh";
+pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.4";
+/// The workflow's RunPod archive for that release.
+pub const RELEASE_URL: &str = "https://github.com/klimPaskov/comfyui-hoi4-portraits/releases/download/v1.0.4/HOI4-Portrait-RunPod.tar.gz";
+/// The archive's SHA-256. The Pod refuses an archive with any other hash.
+pub const RELEASE_SHA256: &str = "34217b4f07236c7d9b630c7a6b534a18576b28242567f380a85314227ff28bfd";
+/// Where the Pod unpacks the archive.
+pub const RUNTIME_DIR: &str = "/opt/hoi4-portrait-runpod";
+/// The archive's start command, which installs the nodes and workflows, prepares the models in the background and then runs
+/// the image's own start script.
+pub const ENTRYPOINT: &str = "/usr/bin/tini -s -g -- /bin/bash /opt/hoi4-portrait-runpod/scripts/runpod_boot.sh";
 /// The status file the image writes under ComfyUI, as ComfyUI's user-data route names it.
 pub const STATUS_ROUTE: &str = "/api/userdata/hoi4_portraits_status.log";
 /// The port the Pod exposes.
@@ -131,7 +138,16 @@ WATCHDOG_END
 chmod +x /tmp/hoi4-watchdog.sh
 setsid nohup /tmp/hoi4-watchdog.sh > /tmp/hoi4-watchdog.log 2>&1 &
 
-# 2. The image's own entry point. It prepares the models in the background and then runs the base image's start script.
+# 2. The workflow's pinned RunPod archive, checked against its SHA-256.
+mkdir -p __RUNTIME__
+if ! curl -fsSL --retry 3 -o /tmp/hoi4-runpod.tar.gz "__RELEASE_URL__" \
+  || ! echo "__RELEASE_SHA__  /tmp/hoi4-runpod.tar.gz" | sha256sum -c - > /dev/null \
+  || ! tar -xzf /tmp/hoi4-runpod.tar.gz -C __RUNTIME__; then
+  echo "the portrait workflow archive could not be fetched or did not match its hash" > /tmp/hoi4-boot.log
+  exec /usr/bin/tini -s -g -- /start.sh
+fi
+
+# 3. The archive's start command: nodes and workflows, then the models in the background, then the image's start script.
 exec __ENTRYPOINT__
 "##;
 
@@ -141,7 +157,14 @@ pub fn start_script(max_minutes: u64, model: &str) -> Option<String> {
         return None;
     }
     model_env(model)?;
-    Some(SCRIPT.replace("__MAXS__", &(max_minutes * 60).to_string()).replace("__ENTRYPOINT__", ENTRYPOINT))
+    Some(
+        SCRIPT
+            .replace("__MAXS__", &(max_minutes * 60).to_string())
+            .replace("__RUNTIME__", RUNTIME_DIR)
+            .replace("__RELEASE_URL__", RELEASE_URL)
+            .replace("__RELEASE_SHA__", RELEASE_SHA256)
+            .replace("__ENTRYPOINT__", ENTRYPOINT),
+    )
 }
 
 /// The start arguments of the Pod: the shell runs the script, and the script ends in the image's own entry point.
@@ -413,15 +436,17 @@ mod tests {
     fn the_start_script_starts_the_watchdog_first_and_ends_in_the_images_entrypoint() {
         let s = start_script(45, "gguf-q8").unwrap();
         let watchdog = s.find("hoi4-watchdog.sh").unwrap();
-        let entry = s.find("exec /usr/bin/tini -s -g -- /opt/hoi4-portraits/docker/entrypoint.sh").unwrap();
-        assert!(watchdog < entry, "the watchdog starts first and the image's entry point last");
-        assert!(s.trim_end().ends_with("entrypoint.sh"), "{s}");
+        let fetch = s.find(RELEASE_URL).unwrap();
+        let entry = s.find("exec /usr/bin/tini -s -g -- /bin/bash /opt/hoi4-portrait-runpod/scripts/runpod_boot.sh").unwrap();
+        assert!(watchdog < fetch && fetch < entry, "the watchdog starts first, then the archive, then its start command");
+        assert!(s.contains(&format!("{RELEASE_SHA256}  /tmp/hoi4-runpod.tar.gz")) && s.contains("sha256sum -c"), "the archive is checked");
+        assert!(s.trim_end().ends_with("runpod_boot.sh"), "{s}");
         assert!(s.contains("sleep 2700"), "45 minutes");
         assert!(s.contains("-X DELETE"));
         assert!(s.contains("https://api.runpod.io/v2/pods/${RUNPOD_POD_ID}"));
         assert!(s.contains("Authorization: Bearer ${RUNPOD_API_KEY}"));
         assert!(s.contains("runpodctl pod stop \"${RUNPOD_POD_ID}\""), "the fallback stops the Pod");
-        assert!(!s.contains("install") && !s.contains("curl -fsSL"), "no install job: {s}");
+        assert!(!s.contains("install_runpod.sh"), "the install runs from the archive's start command: {s}");
         assert!(!s.contains("__"), "every placeholder is filled: {s}");
     }
 
@@ -437,7 +462,7 @@ mod tests {
         let a = start_args(60, "gguf-q5").unwrap();
         assert_eq!(a["entrypoint"], json!(["/bin/bash", "-c"]));
         assert_eq!(a["cmd"].as_array().unwrap().len(), 1);
-        assert!(a["cmd"][0].as_str().unwrap().contains("entrypoint.sh"));
+        assert!(a["cmd"][0].as_str().unwrap().contains("runpod_boot.sh"));
     }
 
     #[test]
@@ -450,11 +475,11 @@ mod tests {
         assert!(b.get("mounts").is_none(), "container disk only, no volume");
         assert_eq!(b["env"]["COMFYUI_PASSWORD"], "synthetic-password-0123");
         assert!(b["env"].get("HF_TOKEN").is_none());
-        assert_eq!(b["image"], "ghcr.io/klimpaskov/comfyui-hoi4-portraits-runpod:test");
+        assert_eq!(b["image"], "runpod/comfyui:4.0.0-comfyuiv0.45.0-cuda12.8");
         assert_eq!(b["env"]["HOI4_PORTRAITS_VARIANT"], "gguf");
         assert_eq!(b["env"]["HOI4_PORTRAITS_GGUF"], "Q8_0");
         let cmd = b["cmd"][0].as_str().unwrap();
-        assert!(cmd.find("hoi4-watchdog.sh").unwrap() < cmd.find("entrypoint.sh").unwrap(), "the watchdog comes before the entry point");
+        assert!(cmd.find("hoi4-watchdog.sh").unwrap() < cmd.find("runpod_boot.sh").unwrap(), "the watchdog comes before the start command");
         assert_eq!(b["stopAt"], "2026-12-17T20:00:00Z");
         assert!(!b["cmd"][0].as_str().unwrap().contains("synthetic-password"), "the password is in the environment, never in the script");
     }

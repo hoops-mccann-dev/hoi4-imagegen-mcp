@@ -293,7 +293,10 @@ fn the_workflow_that_is_posted_carries_the_model_the_prompt_the_seed_and_the_nam
     assert_eq!(cb["image"], pod::POD_IMAGE);
     assert_eq!((cb["env"]["HOI4_PORTRAITS_VARIANT"].as_str(), cb["env"]["HOI4_PORTRAITS_GGUF"].as_str()), (Some("gguf"), Some("Q8_0")));
     let cmd = cb["cmd"][0].as_str().unwrap();
-    assert!(cmd.find("hoi4-watchdog.sh").unwrap() < cmd.find("exec /usr/bin/tini -s -g -- /opt/hoi4-portraits/docker/entrypoint.sh").unwrap());
+    assert!(
+        cmd.find("hoi4-watchdog.sh").unwrap()
+            < cmd.find("exec /usr/bin/tini -s -g -- /bin/bash /opt/hoi4-portrait-runpod/scripts/runpod_boot.sh").unwrap()
+    );
     assert!(!v.to_string().contains(password), "the password is not in the answer");
 }
 
@@ -761,6 +764,26 @@ fn catalogue(rig: &Rig) {
         r#"{"gpus":[{"id":"NVIDIA RTX A5000","memory":24,"secure":true,"community":true,"price":{"secure":0.27,"community":0.16}},
                     {"id":"NVIDIA RTX A4000","memory":16,"secure":true,"community":true,"price":{"secure":0.25,"community":0.17}}]}"#,
     );
+}
+
+/// A card the cap rules out is not tried, and the message says so instead of calling every card busy.
+#[test]
+fn cards_the_cap_rules_out_are_named_as_such() {
+    let rig = Rig::new(true);
+    catalogue(&rig);
+    account_routes(&rig, 0.16);
+    rig.fixture.clear_route(Method::Post, "/v2/pods");
+    rig.fixture.respond(Method::Post, "/v2/pods", 400, &[], NO_MACHINE);
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let mut args = run_args(Some(list));
+    args.max_usd = Some(0.165);
+    let v = batch::run_batch(&rig.ctx(), &args);
+    assert_eq!(v["error"]["code"], "card_unavailable", "{v}");
+    let msg = v["error"]["message"].as_str().unwrap();
+    assert!(msg.contains("cards tried: NVIDIA RTX A5000 (COMMUNITY)."), "{msg}");
+    assert!(msg.contains("would pass the cap of USD 0.17") && msg.contains("NVIDIA RTX A4000 (COMMUNITY)"), "{msg}");
+    assert!(msg.contains("Raise --max-usd"), "{msg}");
+    assert_eq!(sent(&rig, Method::Post).iter().filter(|u| u.ends_with("/v2/pods")).count(), 1, "only the card within the cap was tried");
 }
 
 /// RunPod's answer of 18 Dec when no machine had the default card: the run takes the next card of the list, and says so.

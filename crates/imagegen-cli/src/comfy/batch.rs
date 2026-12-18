@@ -688,6 +688,8 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         stop_at: imagegen_core::hashing::rfc3339_utc(now_secs() + (a.max_minutes as i64 + 5) * 60),
     };
     let mut tried: Vec<Value> = Vec::new();
+    let mut over_cap: Vec<String> = Vec::new();
+    let mut unpriced: Vec<String> = Vec::new();
     let created = loop {
         let body = match pod::create_body(&spec) {
             Ok(b) => b,
@@ -704,7 +706,17 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         // RunPod made nothing: try the next card whose price is known and whose worst case stays within the cap
         if e.code == Some("card_unavailable") {
             tried.push(json!({"id": card.id, "cloud": card.cloud}));
-            let next = cards.by_ref().find(|c| c.usd.is_some_and(|p| spent_before + p * a.max_minutes as f64 / 60.0 <= cap + 1e-9));
+            let mut next = None;
+            for c in cards.by_ref() {
+                match c.usd {
+                    Some(p) if spent_before + p * a.max_minutes as f64 / 60.0 <= cap + 1e-9 => {
+                        next = Some(c);
+                        break;
+                    }
+                    Some(_) => over_cap.push(format!("{} ({})", c.id, c.cloud)),
+                    None => unpriced.push(format!("{} ({})", c.id, c.cloud)),
+                }
+            }
             if let Some(c) = next {
                 card = c;
                 price = card.usd.unwrap_or(price);
@@ -720,7 +732,17 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
             progress.finish();
             let names: Vec<String> =
                 tried.iter().map(|t| format!("{} ({})", t["id"].as_str().unwrap_or(""), t["cloud"].as_str().unwrap_or(""))).collect();
-            return failure(err("card_unavailable", format!("RunPod has no free machine with any card this run may use: {}", names.join(", "))));
+            let mut message = format!("RunPod has no free machine with the cards tried: {}.", names.join(", "));
+            if !over_cap.is_empty() {
+                message.push_str(&format!(
+                    " Not tried, because their worst case would pass the cap of USD {cap:.2} (USD {spent_before:.2} already spent): {}. Raise --max-usd or lower --max-minutes to allow them.",
+                    over_cap.join(", ")
+                ));
+            }
+            if !unpriced.is_empty() {
+                message.push_str(&format!(" Not tried, because RunPod's catalogue gave no price: {}.", unpriced.join(", ")));
+            }
+            return failure(err("card_unavailable", message));
         }
         {
             // a request that may have reached RunPod may have made a Pod, so its reservation stays until the user has looked
