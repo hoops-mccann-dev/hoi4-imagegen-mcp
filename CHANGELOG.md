@@ -10,6 +10,7 @@ Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mc
 - Review rules: the agent that made a picture cannot approve it (`review_not_independent`), and a style drift finding blocks an approval unless an override gives a reason (`review_style_drift`).
 - Medal strips: medals install as vanilla's frame strips with their large twin (issue 35).
 - `chroma_key` can also key enclosed key-colour regions, for hollow frames (issue 36).
+- Upgrading on Windows: stop any 0.4.4 server before you start 1.0.0. While both run on one project, a 0.4.4 append can fail with "file in use" for the instant 1.0.0 removes the lock marker. Nothing is written by that append, so the ledger stays whole, and trying again works.
 - For HOI4 Agentic Setup: `hoi4-imagegen status --json` reports the sign-in, pacing and any fallback, and `hoi4-imagegen fallback end --json` ends a rate-limit hold.
 - 26 tools in all.
 - ComfyUI on RunPod, still not verified on real RunPod: `comfy progress`, `comfy cancel` and `comfy remove`. The tool acts only on RunPod ids it created and recorded, so other programs on the same account are never touched. A refused call names the key permission it needs (`key_scope_missing`).
