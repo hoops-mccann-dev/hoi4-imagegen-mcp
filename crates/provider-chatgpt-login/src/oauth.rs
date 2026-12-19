@@ -221,7 +221,7 @@ main{width:100%;max-width:30rem;padding:36px 32px 28px;text-align:center;backgro
 h1{margin:0 0 10px;font-size:28px;line-height:1.15;letter-spacing:-.015em}
 p{margin:0 0 14px;color:var(--soft)}
 .reason{margin:0 0 14px;padding:10px 12px;text-align:left;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;color:var(--text);background:var(--code);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
-code{padding:1px 6px;font:14px ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--code);border:1px solid var(--line);border-radius:6px}
+code{white-space:nowrap;padding:1px 6px;font:14px ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--code);border:1px solid var(--line);border-radius:6px}
 button{margin:8px 0 20px;padding:11px 22px;border:0;border-radius:10px;color:#fff;font:600 16px/1 inherit;font-family:inherit;cursor:pointer;background:linear-gradient(135deg,#4f7bff,#7c5cff)}
 button:hover{filter:brightness(1.08)}
 button:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
