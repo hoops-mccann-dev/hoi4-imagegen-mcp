@@ -13,8 +13,7 @@
 //! terminated by the next `comfy` command. Only recorded ids are ever touched, never a name, a prefix or "all".
 //!
 //! Built from RunPod's and the workflow's public documentation. This Pod route has run on real RunPod (see the changelog and
-//! `docs/testing.md`), and every result says `verified_on_real_runpod: true`. The serverless route in `comfy.rs` has not run on
-//! real RunPod and says `false`.
+//! `docs/testing.md`), and every result says `verified_on_real_runpod: true`.
 
 mod list;
 pub mod sheet;

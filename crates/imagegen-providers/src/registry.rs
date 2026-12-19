@@ -11,11 +11,10 @@ use imagegen_core::config::{Config, EnvSource, ProviderConfig};
 use imagegen_core::fsio::ProjectFs;
 
 use crate::comfy_route;
-use crate::comfyui::{ComfyProvider, ComfyTemplate, RemoteTarget};
+use crate::comfyui::{ComfyProvider, ComfyTemplate};
 use crate::fal::FalProvider;
 use crate::gemini::GeminiProvider;
 use crate::openai::OpenAiProvider;
-use crate::runpod::RunPodClient;
 use crate::transport::{is_loopback_host, parse_url, HostPolicy, HttpTransport};
 use crate::types::ImageProvider;
 
@@ -236,20 +235,9 @@ pub fn comfy_for_route(
                 .map(|p| p.with_progress(comfy_route::ProgressWriter::new(dir, "generate", "local")))
                 .map(Some)
         }
-        Some("remote") => {
-            // only RUNPOD_API_KEY (or Setup's runpod_api_key) is read here, and it goes only to RunPod's hosts
-            let client = match env.get(comfy_route::RUNPOD_KEY_ENV) {
-                Some(k) => Some(RunPodClient::from_env(k, transport.clone(), env)?),
-                None => None,
-            };
-            let mut target = RemoteTarget::new(client, route.remote.endpoint_id.clone(), route.remote.image.clone());
-            target.price_per_hour_usd = route.remote.price_per_hour_usd;
-            target.jobs = Some(comfy_route::JobLog::in_dir(dir));
-            target.cap_usd = comfy_route::spend_cap(route, env);
-            Ok(Some(ComfyProvider::remote(template, target, transport).with_progress(comfy_route::ProgressWriter::new(dir, "generate", "remote"))))
-        }
-        None => Ok(None),
-        Some(other) => Err(format!("the ComfyUI route file names route '{other}'. Run `hoi4-imagegen comfy use local` or `comfy use remote`")),
+        // `remote` is what release 1.0.0 saved for the removed serverless route. It is ignored: no ComfyUI server is chosen
+        None | Some("remote") => Ok(None),
+        Some(other) => Err(format!("the ComfyUI route file names route '{other}'. Run `hoi4-imagegen comfy use local` to choose a ComfyUI server")),
     }
 }
 

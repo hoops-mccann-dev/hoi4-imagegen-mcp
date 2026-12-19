@@ -6,22 +6,21 @@
     "models": [],
     "reachable": null
   },
-  "remote": {
+  "route": "remote",
+  "runpod": {
     "billed_until_removed": false,
     "cap_usd": 1.0,
-    "endpoint_id": "ep-synthetic-1",
-    "image": "runpod/worker-comfyui:5.11.0-sdxl",
-    "key_present": true,
-    "message": "1 worker(s) up, 0 job(s) waiting. The serverless route is built from RunPod's documentation and is not verified on real RunPod.",
-    "price_per_hour_usd": 1.1,
+    "key_present": false,
+    "legacy_serverless_endpoints": [
+      "ep-synthetic-1"
+    ],
+    "message": "no RunPod API key yet. Paste the key in HOI4 Agentic Setup or set RUNPOD_API_KEY, then run `comfy batch check <list>` Release 1.0.0 recorded a serverless endpoint. `comfy remove` deletes it.",
+    "pods_recorded": [],
     "provider": "runpod",
     "removal": null,
     "spent_usd": 0.0,
-    "state": "ready",
-    "verified_on_real_runpod": false,
-    "workers_running": 1
+    "verified_on_real_runpod": true
   },
-  "route": "remote",
   "schema": 1,
   "template": "sdxl"
 }

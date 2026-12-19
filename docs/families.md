@@ -51,6 +51,52 @@ What a mod draws in HOI4, and the family that makes it. Every family is fitted t
 
 Not covered, because the engine draws them from other data or they are not flat pictures: mouse cursors, map arrows and other map overlays, terrain and map textures, and 3D models with their textures.
 
+## What the families cover
+
+The tool has 57 families (56 for game art and `model_reference`). Each one is fitted to what a survey of the installed game found in its gfx folders: 24,741 textures in 57 measured entries on 1.19.5.0, in the base game and 16 DLC folders. The table lists the survey's picture kinds against the family that covers each. The measured entry names are in `crates/imagegen-core/data/vanilla-measurement.json`, and `entries_of` in `crates/imagegen-core/src/measurement.rs` ties them to families.
+
+| Picture kind the survey found | Folder | Family |
+|---|---|---|
+| Focus icons | `gfx/interface/goals` | `focus` |
+| Idea, spirit and industrial concern pictures | `gfx/interface/ideas` | `idea_spirit`, `idea_concern` |
+| Advisor cards | `gfx/interface/ideas` (`portrait` files) | `advisor_card` |
+| Decision icons, category icons and category pictures | `gfx/interface/decisions` | `decision`, `decision_category_icon`, `decision_category_picture` |
+| State and dynamic modifier icons | `gfx/interface/state_modifiers` | `state_modifier` |
+| Modifier tooltip stat icons | `gfx/interface/modifiers` | `modifier_stat_icon` |
+| Special project icons | `gfx/interface/special_project/project_icons` | `special_project_icon` |
+| Officer corps spirit icons | `gfx/interface/officer_corp/spirits` | `officer_corps_spirit` |
+| Raid icons | `gfx/interface/military_raids` | `raid` |
+| MIO department, trait and policy icons | `gfx/interface/military_industrial_organization` | `mio_department`, `mio_trait`, `mio_policy` |
+| Balance of power side icons, medals | `gfx/interface/bop`, `gfx/interface/medals` | `bop_side`, `medal` |
+| Intelligence agency logos, upgrades, operation icons and pictures | `gfx/interface/operatives` and `operations` | `agency_logo`, `agency_upgrade`, `operation_icon`, `operation_picture` |
+| Commander and personal traits, doctrines | `gfx/interface/traits`, `doctrines` | `commander_trait`, `personal_trait`, `doctrine` |
+| Achievements | `gfx/achievements` | `achievement` |
+| Faction logos, buildings | `gfx/interface/factions/faction_logos`, `buildings` | `faction_logo`, `building` |
+| Technology pictures | `gfx/interface/technologies` | `technology` |
+| Division counters and template emblems | `gfx/interface/counters` | `counter_large`, `counter_small`, `division_emblem` |
+| Flags in three sizes | `gfx/flags`, `medium`, `small` | `flag` |
+| Leader, commander, scientist, operative and ace portraits | `gfx/leaders`, `gfx/aces` | `leader_portrait`, `commander_portrait`, `scientist_portrait`, `operative_portrait`, `ace_portrait` |
+| Report and news event pictures | `gfx/event_pictures` | `report_event`, `news_event` |
+| Loading screens (and their small twin) | `gfx/loadingscreens` | `loading_screen` (the install derives the small twin) |
+| Game rule, ideology and text icons | `gfx/game_rules`, `gfx/interface/ideologies`, `gfx/texticons` | `game_rule_icon`, `ideology_icon`, `texticon` |
+| Equipment designer: archetypes, tank and plane blueprints, module icons, ship hull top views and module pieces | `gfx/interface/archetypes`, `equipmentdesigner` | `equipment_archetype`, `tank_blueprint`, `airframe_blueprint`, `equipment_module_icon`, `ship_hull_topview`, `ship_module_piece` |
+| Animated sprites (160 `frameAnimatedSpriteType` sprites) | `gfx/interface` and subfolders | `anim_blend_glow`, `anim_blend_keyframes`, `anim_scroll`, `anim_spin` |
+| Window skin, GUI textures, super event pictures | no surveyed folder: the mod's own canvas | `interface_skin`, `gui_texture`, `super_event` |
+
+### The gaps
+
+Some surveyed entries have no family of their own, and some kinds were never surveyed.
+
+* **Surveyed, no family.** Special project UI pieces other than the icons (20x20, 41 files), officer corps UI pieces other than the spirits (22x22, 65 files), faction pictures other than the logos (48x33, 82 files), the two event pictures that are neither report nor news, and 2,780 unit model textures (`diffuse`, `_spec` and `_normal`, 512x512). The `_shine` sprite of a focus icon is not a family either. The install writes it for a focus icon from a recipe.
+* **Not surveyed, no family.** Map textures, terrain, fonts, mouse cursors, map arrows and other map overlays. The engine draws them from other data or they are not flat pictures. `model_reference` makes a picture to feed an image-to-3D tool, not a model or its texture.
+* **Everything else in a mod's gfx folders** has no family unless the table lists it. A picture of another kind can be made as a plain image, but no canvas, format or sprite registration of vanilla is applied to it.
+
+### Why it adapts to any mod, and where that stops
+
+The family measurements are fixed numbers from vanilla: the canvas, the frame count, the DDS format and the sprite registration. They do not depend on the mod, so a family produces files the game reads whatever the mod looks like. The look comes from the style references of [the reference](reference.md#style-references), in this order: the project's pinned style profile, the mod's own copy of the asset skill's shelf, the mod's own installed assets, then vanilla art from the installed game. The first tier with at least three usable images is used, so a mod that has art of its own gets a look taken from that art, and a mod with none gets vanilla's. Statistics measured on the chosen images (colour, saturation, edges, alpha, outline) go into the prompt as a short style paragraph. A family whose canvas the mod defines (`gui_texture`, `interface_skin`, `super_event`) takes the canvas from the request.
+
+What it does not do. It does not learn a mod's style by training anything. It picks references and measures them, and the image model then follows the references and the paragraph. A mod with no art, no pinned profile and no shelf gets vanilla's look. The review of the result against the references stays with a person or a reviewing agent.
+
 ## Icons
 
 Planned with `hoi4.image_icon`.

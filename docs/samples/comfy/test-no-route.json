@@ -1,0 +1,16 @@
+{
+  "cost_estimate": {
+    "basis": "local compute: no provider fee",
+    "usd_high": 0.0,
+    "usd_low": 0.0
+  },
+  "error": {
+    "code": "no_route",
+    "message": "no ComfyUI server is chosen",
+    "next_step": "Choose a ComfyUI server of your own with `hoi4-imagegen comfy use local`. Portraits on RunPod need no choice: use `hoi4-imagegen comfy batch`."
+  },
+  "ok": false,
+  "route": "local",
+  "schema": 1,
+  "seconds": 1.0
+}

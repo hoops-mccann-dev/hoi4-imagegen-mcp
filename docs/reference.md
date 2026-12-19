@@ -566,7 +566,6 @@ The check is a gate, not a verdict. Art that looks wrong in a way these features
 | fal | `FAL_KEY` |
 | ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
 | ComfyUI on a RunPod Pod (`comfy batch`, verified on real RunPod) | `RUNPOD_API_KEY`. See [comfy batch](#comfy-batch-portraits-for-a-list-on-one-pod) |
-| ComfyUI on RunPod serverless (not verified on real RunPod, to be removed in 1.0.1) | `RUNPOD_API_KEY`, then `hoi4-imagegen comfy use remote` and `comfy setup`. See [ComfyUI for other programs](#comfyui-for-other-programs) |
 
 When a plan names no provider, the first ready one in this order is used: ChatGPT login, OpenAI, Gemini, fal, ComfyUI. A `provider` in the plan, a style profile or `[defaults]` in the project config wins.
 
@@ -651,13 +650,11 @@ A plan-limit hold, which `fallback end` cannot end:
 
 ## ComfyUI for other programs
 
-HOI4 Agentic Setup's ComfyUI panel uses these commands. They need no project. With `--json` each prints exactly one JSON object, schema 1. Fields may be added under schema 1, never removed or changed, and a reader ignores fields it does not know. The [how-to](how-to.md#8-comfyui-local-or-runpod) explains the routes for a person.
+HOI4 Agentic Setup's ComfyUI panel uses these commands. They need no project. With `--json` each prints exactly one JSON object, schema 1. Fields may be added under schema 1, and a reader ignores fields it does not know. Release 1.0.1 removed the fields of the serverless route that release 1.0.0 had: `status.remote` is now `status.runpod`. The [how-to](how-to.md#8-comfyui-on-runpod-or-on-your-own-computer) explains the routes for a person.
 
 ```
 hoi4-imagegen comfy status --json
 hoi4-imagegen comfy use local [--endpoint <url>] [--template <name>]
-hoi4-imagegen comfy use remote [--template <name>]
-hoi4-imagegen comfy setup --json
 hoi4-imagegen comfy test --json
 hoi4-imagegen comfy progress --json
 hoi4-imagegen comfy cancel --json
@@ -672,19 +669,18 @@ hoi4-imagegen config set setup-keychain on|off --json
 hoi4-imagegen config get setup-keychain --json
 ```
 
-**The serverless route is built from RunPod's documentation. It is not verified on real RunPod**, and every object of its commands says `"verified_on_real_runpod": false`. The Pod route of `comfy batch` has run on real RunPod and says `true`.
+RunPod runs on one route, the Pod route of `comfy batch`. It has run on real RunPod and every object that names it says `"verified_on_real_runpod": true`. There is no serverless route since 1.0.1: `comfy use remote`, `comfy setup` and `comfy test` on RunPod are gone.
 
 | Command | Spends money | Network | Exit code |
 |---|---|---|---|
-| `comfy status` | never | RunPod's free `/health` when a key and an endpoint exist. The local server's `/object_info` only after `comfy use local` | 0 |
-| `comfy use local`, `comfy use remote` | never | as `status`, which they print after saving the route | 0, or 1 for a bad address or template |
-| `comfy setup` | never: the endpoint keeps no worker running | RunPod's catalogue and three account lists, then one create or update | 0 when the endpoint is ready, else 1 |
-| `comfy test` | on RunPod, one small job | the chosen route | 0 when the picture was made, else 1 |
+| `comfy status` | never | none for RunPod. The local server's `/object_info` only after `comfy use local` | 0 |
+| `comfy use local` | never | as `status`, which it prints after saving the route | 0, or 1 for a bad address or template |
+| `comfy test` | never: it runs on your own ComfyUI server | that server | 0 when the picture was made, else 1 |
 | `comfy progress` | never | none: it reads one file | always 0 |
-| `comfy cancel` | never | one cancel of the job that `progress` shows | 0 when it was cancelled or nothing runs, else 1 |
+| `comfy cancel` | never | one Pod terminate for a batch, or one cancel on your ComfyUI server | 0 when it was cancelled or nothing runs, else 1 |
 | `comfy cap <usd>` | never | none. Saves the spend cap in the route file and prints the status | 0, or 1 for a number below zero |
-| `comfy stop` | never | one cancel per open job, then `/health` | 0 when every open job was cancelled, else 1 |
-| `comfy remove` | never | cancels, one delete per endpoint of ours, then reads the endpoint list back | 0 when nothing of ours is left billable, else 1 |
+| `comfy stop` | never | one terminate per recorded Pod, then the Pod list | 0 when every recorded Pod was terminated, else 1 |
+| `comfy remove` | never | one terminate per Pod of ours, one delete of an endpoint that release 1.0.0 recorded, then the lists read back | 0 when nothing of ours is left billable, else 1 |
 | `comfy batch check` | never | RunPod's catalogue for the price | 0 when every item is ready, else 1 |
 | `comfy batch run` | yes: one Pod for the whole list, billed by the second until it is terminated | RunPod's catalogue, one Pod create, the Pod's ComfyUI, then one terminate | 0 when every item was made and the Pod is terminated, else 1 |
 
@@ -692,19 +688,19 @@ Any command other than `status`, `progress` and `remove` first finishes a remova
 
 `comfy status` returns:
 
-* `route`: `local`, `remote` or `none`. `template`: the bundled template in force.
+* `route`: `local` or `none` (`remote` when the route file is one that release 1.0.0 wrote, which is ignored). `template`: the bundled template in force.
 * `local`: `endpoint`, `reachable`, `models` (the files the template's loaders offer), `missing` (the template's files the server lacks, as `folder/file`) and `message`. A local server is looked at only when the route is `local`. In every other case `reachable` is `null` and the message says "not checked", even while a server answers. A fresh status never reports the local route.
-* `remote`: `provider` (`runpod`), `key_present`, `endpoint_id` or `null`, `image`, `state`, `workers_running`, `price_per_hour_usd`, `spent_usd` (what RunPod jobs have cost or may cost, worst cases counted until a job's actual cost is known), `cap_usd` (the spend cap in force: the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, else the saved `comfy cap`, else 1.00), `removal` (`pending` while a removal is unfinished, else `null`), `billed_until_removed` (`true` while this tool owns a pod, which RunPod bills until it is deleted), `verified_on_real_runpod` and `message`. `state` is `none` (no endpoint yet), `creating` (setup is running), `ready` (a worker is up), `idle` (no worker is up, so nothing is billed and the next job has a cold start) or `error` (the message says why).
+* `runpod`: `provider` (`runpod`), `key_present`, `pods_recorded` (the Pod ids this tool recorded and did not confirm gone), `legacy_serverless_endpoints` (the endpoint ids that release 1.0.0 recorded, which `comfy remove` deletes), `spent_usd` (what RunPod work has cost or may cost, worst cases counted until the actual cost is known), `cap_usd` (the spend cap in force: the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, else the saved `comfy cap`, else 1.00), `removal` (`pending` while a removal is unfinished, else `null`), `billed_until_removed` (`true` while this tool owns a Pod, which RunPod bills until it is deleted), `verified_on_real_runpod` and `message`.
 
-`comfy test` returns `ok`, `route`, `seconds`, `cost_estimate`, `error` and, on success, `picture` (a file name in the route folder) and `notes`. On RunPod `cost_estimate` has `usd_low` (the run only), `usd_high` (the run and the wait, which holds a cold start), `seconds_waiting`, `seconds_running`, `price_per_hour_usd` and `basis`. The figures come from the seconds RunPod reported and the catalogue price `comfy setup` read, never from a price written into this tool. Locally both are 0. In text mode `comfy test` prints one line first that says it has started.
+`comfy test` makes one small picture on the ComfyUI server you chose with `comfy use local`, and returns `ok`, `route` (`local`), `seconds`, `cost_estimate` (0, because the compute is yours), `error` and, on success, `picture` (a file name in the route folder) and `notes`. Without a chosen server it fails with `no_route`. In text mode it prints one line first that says it has started.
 
-`comfy setup` returns `ok`, `endpoint_id`, `created`, `image`, `template`, `pools`, `workers` (`min`, `max`, `idle_timeout_secs`), `price_per_hour_usd`, `missing_models` and `error`. `comfy stop` returns `ok`, `cancelled`, `failed`, `workers_running`, `jobs_waiting`, `message` and `error`. On the local route `stop` stops nothing and says so in `message`.
+`comfy stop` returns `ok`, `terminated` (the Pod ids it ended), `failed`, `billable_left`, `message` and `error`. On the local route `stop` stops nothing and says so in `message`.
 
-`comfy progress` returns `{"schema":1,"active":false}` when nothing runs. Otherwise it returns `active`, `task` (`test` or `generate`), `route`, `stage`, `item`, `done`, `total`, `percent`, `elapsed_seconds` and `cancellable`. The stage is `queued`, `starting`, `sampling`, `decoding` or `fetching`. `done`, `total` and `percent` are `null`, never absent, when they are not known. The RunPod worker sends no step counts, so on RunPod only `stage` and `elapsed_seconds` move. The file is replaced atomically, so a call during a write sees the old or the new file. A record that nobody has refreshed for two minutes counts as idle.
+`comfy progress` returns `{"schema":1,"active":false}` when nothing runs. Otherwise it returns `active`, `task` (`batch`, `test` or `generate`), `route`, `stage`, `item`, `done`, `total`, `percent`, `elapsed_seconds` and `cancellable`. The stage is `queued`, `starting`, `sampling`, `decoding` or `fetching`. `done`, `total` and `percent` are `null`, never absent, when they are not known. A batch shows `usd_so_far`. The file is replaced atomically, so a call during a write sees the old or the new file. A record that nobody has refreshed for two minutes counts as idle.
 
-`comfy cancel` returns `{"schema":1,"ok":true,"cancelled":"test"}`, or `"cancelled": null` when nothing runs. It cancels a RunPod job only when the job is in this tool's own job log, and a local prompt by taking it out of the queue, and it interrupts ComfyUI only when that prompt is the one running.
+`comfy cancel` returns `{"schema":1,"ok":true,"cancelled":"test"}`, or `"cancelled": null` when nothing runs. It terminates the Pod of a batch only when the Pod is recorded as this tool's own, and cancels a local prompt by taking it out of the queue, and it interrupts ComfyUI only when that prompt is the one running.
 
-`comfy remove` returns `ok`, `removed` (`endpoint`), `left_running`, `billable_left` (the ids of ours that are still on the account), `removal`, `billed_until_removed`, `skipped` and `error`. It acts only on ids that are recorded in the route file and are not in the baseline. It does not trust a delete answer: an id counts as gone only when RunPod no longer lists it. If RunPod still lists something of ours, it answers `removal_pending` and leaves a marker that the next command finishes.
+`comfy remove` returns `ok`, `removed` (`endpoint`, only the endpoint that release 1.0.0 recorded), `billable_left` (the ids of ours that are still on the account), `removal`, `billed_until_removed`, `skipped` and `error`. It acts only on ids that are recorded in the route file and are not in the baseline. It does not trust a delete answer: an id counts as gone only when RunPod no longer lists it. If RunPod still lists something of ours, it answers `removal_pending` and leaves a marker that the next command finishes.
 
 ### `comfy batch`: portraits for a list, on one Pod
 
@@ -725,19 +721,11 @@ What keeps a run from billing without end:
 
 `config get setup-keychain` and `config set setup-keychain on|off` return `{"schema":1,"ok":true,"setting":"setup-keychain","value":"on","source":"settings"}`. `source` is `env` (the variable `HOI4_IMAGEGEN_SETUP_KEYCHAIN` wins), `settings` or `default`. The setting is stored in `settings.json` in the route folder and written atomically. An unknown setting or value fails with exit 1 and the code `bad_setting`. On macOS the default is off.
 
-Every `error` is `null` or `{code, message, next_step}`. The codes are `no_route`, `missing_key`, `key_scope_missing` (RunPod refused a call, and the message names the key permission it needs), `no_endpoint`, `local_unreachable`, `missing_models`, `missing_nodes`, `auth_failed`, `rate_limited`, `runpod_unavailable`, `runpod_unreachable`, `runpod_rejected`, `queue_timeout`, `run_timeout`, `job_failed`, `job_timed_out`, `job_expired`, `cancelled`, `not_cancellable`, `endpoint_image_mismatch`, `spend_cap_reached` (a paid job is refused before any request when its worst case would pass the cap, and `comfy cap <usd>` raises it), `ownership_conflict`, `removal_pending`, `input_too_large`, `workflow_rejected`, `bad_output`, `list_invalid`, `file_exists`, `hf_token_missing`, `card_unknown`, `pod_create_failed`, `pod_boot_timeout`, `pod_auth_failed`, `install_failed`, `max_minutes_reached`, `workflow_pin_mismatch`, `render_failed`, `output_missing`, `output_invalid`, `write_failed`, and per item `source_missing`, `source_unreadable`, `source_too_small`, `prompt_missing`, `bad_name`, `bad_out`, `bad_mode`, `bad_role`, `bad_sizes` and `duplicate_id`, `bad_route`, `bad_template`, `bad_endpoint`, `bad_cap` and `bad_setting`. The messages hold no key.
+Every `error` is `null` or `{code, message, next_step}`. The codes are `no_route`, `missing_key`, `key_scope_missing` (RunPod refused a call, and the message names the key permission it needs), `local_unreachable`, `missing_models`, `missing_nodes`, `auth_failed`, `rate_limited`, `runpod_unavailable`, `runpod_unreachable`, `runpod_rejected`, `cancelled`, `not_cancellable`, `spend_cap_reached` (a paid job is refused before any request when its worst case would pass the cap, and `comfy cap <usd>` raises it), `ownership_conflict`, `removal_pending`, `workflow_rejected`, `bad_output`, `list_invalid`, `file_exists`, `hf_token_missing`, `card_unknown`, `pod_create_failed`, `pod_boot_timeout`, `pod_auth_failed`, `install_failed`, `max_minutes_reached`, `workflow_pin_mismatch`, `render_failed`, `output_missing`, `output_invalid`, `write_failed`, and per item `source_missing`, `source_unreadable`, `source_too_small`, `prompt_missing`, `bad_name`, `bad_out`, `bad_mode`, `bad_role`, `bad_sizes` and `duplicate_id`, `bad_route`, `bad_template`, `bad_endpoint`, `bad_cap` and `bad_setting`. The messages hold no key.
 
-One sample per state is in [docs/samples/comfy/](samples/comfy/), each printed by the real binary against synthetic answers from a loopback server (written from RunPod's documented shapes, so the serverless samples are not recorded from RunPod) (`crates/imagegen-cli/tests/comfy_samples.rs`): `status-fresh`, `status-local-reachable` and `status-local-missing-models` (both made after `comfy use local`), `status-remote-none`, `status-remote-ready`, `progress-idle`, `progress-queued`, `progress-sampling`, `cancel`, `remove`, `test-ok` and `test-error`. The batch samples `batch-check`, `batch-check-failed`, `batch-run`, `batch-run-failed` and `batch-progress` are made by the unit tests in `crates/imagegen-cli/src/comfy/tests/pod_batch.rs`, against synthetic answers for the Pod, its proxy and ComfyUI. The samples write the loopback port as 8188 and the measured seconds as 1.0.
+One sample per state is in [docs/samples/comfy/](samples/comfy/), each printed by the real binary against synthetic answers from a loopback server (written from RunPod's documented shapes, so these samples are not recorded from RunPod) (`crates/imagegen-cli/tests/comfy_samples.rs`): `status-fresh`, `status-local-reachable` and `status-local-missing-models` (both made after `comfy use local`), `status-runpod-no-key`, `status-runpod-pod-recorded`, `status-legacy-route`, `progress-idle`, `progress-queued`, `progress-sampling`, `cancel` (a picture on your own server), `remove-pod`, `remove-legacy-endpoint`, `test-error` and `test-no-route`. The batch samples `batch-check`, `batch-check-failed`, `batch-run`, `batch-run-failed` and `batch-progress` are made by the unit tests in `crates/imagegen-cli/src/comfy/tests/pod_batch.rs`, against synthetic answers for the Pod, its proxy and ComfyUI. The samples write the loopback port as 8188 and the measured seconds as 1.0.
 
-How the remote route works:
-
-* Jobs go to `https://api.runpod.ai/v2/<endpoint>/run` with the worker-comfyui input, `{"input": {"workflow": <graph>, "images": [{"name", "image"}]}}`. The graph is the same filled template a local server gets, and references travel as base64 images named by their hash. The answer's `output.images[0].data` (base64) is the picture. An S3 upload answer is refused.
-* Progress comes from `/status/<job>`: `IN_QUEUE` (waiting, a cold start included), `IN_PROGRESS`, then `COMPLETED`, `FAILED`, `CANCELLED` or `TIMED_OUT`. A job RunPod no longer knows is `job_expired`. The job id is the provider job, so `hoi4.image_cancel` and reconcile work as for any job.
-* A job that waits more than 10 minutes for a worker, runs more than 10 minutes, or whose status cannot be read three times in a row is cancelled with `/cancel/<job>`. So is a job whose call is cancelled. Nothing of this tool stays queued.
-* The account may be shared. Before the first create, setup saves the ids of the account's endpoints, templates and pods in `baseline.json`. It follows each list's pages. It records every id it creates in the route file at the moment of creation. It reuses only an endpoint whose id is recorded there and whose image is the template's. It never reuses an endpoint by its name. `stop`, `cancel` and `remove` act only on recorded ids.
-* A new endpoint has minimum 0 workers, maximum 1, an idle timeout of 5 seconds, the three cheapest catalogue pools with the template's memory, an execution timeout of 600 seconds and FlashBoot off. An endpoint of ours that keeps a worker running or stops idle workers late is set back to those numbers.
-* Before a job runs, the template's model files are checked against the files the endpoint's image carries (from the worker's Dockerfile at release 5.11.0). A template that does not fit is refused with `endpoint_image_mismatch` before any paid work.
-* `HOI4_IMAGEGEN_RUNPOD_BASE_URL` sends every RunPod call to a loopback server instead, for tests. Any other host is refused.
+How the Pod route keeps to its own ids: before the first create, `comfy batch run` saves the ids of the account's endpoints, templates and pods in `baseline.json`, following each list's pages. It records every Pod id in the route file at the moment of creation. `stop`, `cancel` and `remove` act only on recorded ids, and never on an id of the baseline. `HOI4_IMAGEGEN_RUNPOD_BASE_URL` sends every RunPod call to a loopback server instead, for tests. Any other host is refused.
 
 ## Install
 
@@ -869,7 +857,7 @@ Read [docs/rules-and-terms.md](rules-and-terms.md). It summarises what Paradox, 
 
 * Verified by tests on Windows, macOS and Linux in CI: see [docs/testing.md](testing.md). The test layers are labelled by evidence kind.
 * One signed-in ChatGPT-login probe was recorded on 2026-11-01. Its response is a recorded-real fixture, and faults are injected into it for tests. See [docs/evidence/](evidence/).
-* **Not verified:** the in-game check, including whether a focus icon without a `_shine` sprite logs an error, because it needs a user-operated game session. Runs with real OpenAI, Gemini and fal keys are also unavailable, because no key with balance was available. The ComfyUI Pod route (`comfy batch`) has run on real RunPod. The serverless route has not.
+* **Not verified:** the in-game check, including whether a focus icon without a `_shine` sprite logs an error, because it needs a user-operated game session. Runs with real OpenAI, Gemini and fal keys are also unavailable, because no key with balance was available. The ComfyUI Pod route (`comfy batch`) has run on real RunPod.
 * The OpenAI 2.5 and 2.6 per-image prices are unpublished (the 2.6 pages list token rates only), so its estimate uses the `gpt-image-2` row as a labelled proxy.
 * `register` mode edits `.gfx` files as text. A parser-based version waits for a shared Rust HOI4 engine.
 * The binaries are unsigned.

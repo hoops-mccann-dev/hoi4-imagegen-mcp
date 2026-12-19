@@ -93,8 +93,8 @@ pub enum Command {
     /// The ChatGPT-login route for other programs: sign-in, pacing and any fallback, as one JSON object with `--json`
     /// (schema 1). Reads recorded state only: no network call and no prompt, and it exits 0 when signed out.
     Status,
-    /// ComfyUI on this computer or on RunPod, as one route: status, use, setup, test, progress, cancel, stop, remove and cap. No project needed.
-    /// The serverless route is built from RunPod's documentation and is not verified on real RunPod. The Pod route (`comfy batch`) is verified on real RunPod.
+    /// Portraits on one RunPod Pod per batch (`comfy batch`, verified on real RunPod), and a ComfyUI server of your own (`comfy use local`):
+    /// status, use, test, progress, cancel, stop, remove, cap, batch and variant. No project needed.
     #[command(subcommand)]
     Comfy(comfy::ComfyCommand),
     /// Per-user settings: `config set setup-keychain on|off` and `config get setup-keychain`. No project needed.

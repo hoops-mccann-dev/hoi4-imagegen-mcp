@@ -1,8 +1,8 @@
 //! The `docs/samples/comfy/*.json` objects, each made by the real `hoi4-imagegen` binary against synthetic answers from a
 //! loopback server. HOI4 Agentic Setup's tests copy these files, so they must match what the binary prints.
 //!
-//! The answers are SYNTHETIC, written from RunPod's and ComfyUI's documented shapes, not recorded from RunPod, and the serverless route has not run on real RunPod.
-//! RunPod calls reach the loopback
+//! The answers are SYNTHETIC, written from RunPod's and ComfyUI's documented shapes, not recorded from RunPod. The Pod route
+//! itself ran on real RunPod, and its samples are in `docs/samples/comfy/batch-*.json`. RunPod calls reach the loopback
 //! server through `HOI4_IMAGEGEN_RUNPOD_BASE_URL`, which accepts only a loopback address. Nothing leaves the machine.
 //!
 //! The port of the loopback server and the measured seconds change from run to run, so they are written as 8188 and
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use imagegen_providers::comfy_route::{JobLog, ProgressWriter};
+use imagegen_providers::comfy_route::ProgressWriter;
 use serde_json::{json, Value};
 
 type Answers = Arc<Mutex<Vec<(String, String, Vec<(u16, String)>)>>>;
@@ -91,20 +91,7 @@ fn closed_port() -> u16 {
 
 const KEY: &str = "rp-synthetic-key-0123456789";
 const EP: &str = "ep-synthetic-1";
-
-fn png() -> Vec<u8> {
-    // a 1x1 grey PNG
-    vec![
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
-        0x01, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3A, 0x7E, 0x9B, 0x55, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x68, 0x00,
-        0x00, 0x00, 0x82, 0x00, 0x81, 0x77, 0xCD, 0x72, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-    ]
-}
-
-fn b64(bytes: &[u8]) -> String {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD.encode(bytes)
-}
+const POD: &str = "pod-synthetic-1";
 
 struct Run {
     dir: tempfile::TempDir,
@@ -265,100 +252,99 @@ fn samples_match_what_the_binary_prints() {
     assert_eq!(v["local"]["missing"], json!(["checkpoints/sd_xl_base_1.0.safetensors"]), "{v}");
     check("status-local-missing-models", v);
 
-    // status, remote route, no key and no endpoint: nothing is called
+    // status, no key and nothing recorded: nothing is called
     let closed = format!("http://127.0.0.1:{}", closed_port());
-    let run = Run::new(json!({"schema": 1, "route": "remote", "local": {"endpoint": closed}}));
+    let run = Run::new(json!({"schema": 1, "local": {"endpoint": closed}}));
     let (v, _) = run.exec(&["comfy", "status", "--json"], &[]);
-    assert_eq!(v["remote"]["state"], "none", "{v}");
-    check("status-remote-none", v);
+    assert_eq!((v["runpod"]["key_present"].as_bool(), v["runpod"]["billed_until_removed"].as_bool()), (Some(false), Some(false)), "{v}");
+    check("status-runpod-no-key", v);
 
-    // status, remote route, an endpoint with one worker up
-    let rp = Server::start(vec![(
-        "GET",
-        "/v2/ep-synthetic-1/health",
-        vec![(200, r#"{"jobs":{"completed":3,"failed":0,"inProgress":1,"inQueue":0,"retried":0},"workers":{"idle":0,"running":1}}"#.into())],
-    )]);
-    let remote_route = json!({"schema": 1, "route": "remote", "local": {"endpoint": closed},
-        "remote": {"endpoint_id": EP, "image": "runpod/worker-comfyui:5.11.0-sdxl", "pools": ["AMPERE_16", "AMPERE_24", "ADA_24"], "price_per_hour_usd": 1.1, "price_checked_at": "2026-12-17T10:00:00Z", "state": "ready"}});
-    let run = Run::new(remote_route.clone());
-    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    // status, a key and one Pod of this tool that is recorded and not yet confirmed gone
+    let run = Run::new(json!({"schema": 1, "local": {"endpoint": closed}, "remote": {"owned_pods": [POD], "max_usd": 2.0}}));
+    let env = [("RUNPOD_API_KEY", KEY.to_string())];
     let (v, _) = run.exec(&["comfy", "status", "--json"], &env);
-    assert_eq!((v["remote"]["state"].as_str(), v["remote"]["workers_running"].as_u64()), (Some("ready"), Some(1)), "{v}");
+    assert_eq!((v["runpod"]["pods_recorded"].clone(), v["runpod"]["billed_until_removed"].as_bool()), (json!([POD]), Some(true)), "{v}");
     assert!(!v.to_string().contains(KEY));
-    check("status-remote-ready", v);
+    check("status-runpod-pod-recorded", v);
 
-    // test, remote route, the job runs and finishes
-    let done = json!({"id": "job-synthetic-1", "status": "COMPLETED", "delayTime": 38_000, "executionTime": 7_500,
-        "output": {"images": [{"filename": "hoi4_00001_.png", "type": "base64", "data": b64(&png())}]}});
-    let rp = Server::start(vec![
-        ("POST", "/v2/ep-synthetic-1/run", vec![(200, r#"{"id":"job-synthetic-1","status":"IN_QUEUE"}"#.into())]),
-        ("GET", "/v2/ep-synthetic-1/status/job-synthetic-1", vec![(200, done.to_string())]),
-    ]);
-    let run = Run::new(remote_route.clone());
-    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
-    let (v, code) = run.exec(&["comfy", "test", "--json"], &env);
-    assert_eq!((code, v["ok"].as_bool()), (0, Some(true)), "{v}");
-    assert_eq!(std::fs::read(run.dir.path().join("comfy").join("last-test.png")).unwrap(), png());
-    check("test-ok", v);
+    // status, a route file that release 1.0.0 wrote: the serverless fields are ignored and the recorded endpoint is named
+    let run = Run::new(legacy_route());
+    let (v, code) = run.exec(&["comfy", "status", "--json"], &[]);
+    assert_eq!((code, v["route"].as_str(), v["runpod"]["legacy_serverless_endpoints"].clone()), (0, Some("remote"), json!([EP])), "{v}");
+    check("status-legacy-route", v);
 
-    // test, remote route, RunPod refuses the key
-    let rp = Server::start(vec![("POST", "/v2/ep-synthetic-1/run", vec![(401, r#"{"error":"Unauthorized"}"#.into())])]);
-    let run = Run::new(remote_route);
-    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
-    let (v, code) = run.exec(&["comfy", "test", "--json"], &env);
-    assert_eq!((code, v["error"]["code"].as_str()), (1, Some("auth_failed")), "{v}");
+    // test, a ComfyUI server that does not answer
+    let run = Run::new(json!({"schema": 1, "route": "local", "local": {"endpoint": closed}}));
+    let (v, code) = run.exec(&["comfy", "test", "--json"], &[]);
+    assert_eq!((code, v["error"]["code"].as_str()), (1, Some("local_unreachable")), "{v}");
     check("test-error", v);
 
+    // test, no ComfyUI server chosen
+    let run = Run::new(json!({"schema": 1}));
+    let (v, code) = run.exec(&["comfy", "test", "--json"], &[]);
+    assert_eq!((code, v["error"]["code"].as_str()), (1, Some("no_route")), "{v}");
+    check("test-no-route", v);
+
     // progress: nothing runs, a test is queued, a test samples
-    let run = Run::new(install_route());
+    let run = Run::new(json!({"schema": 1, "route": "local"}));
     let (v, code) = run.exec(&["comfy", "progress", "--json"], &[]);
     assert_eq!((code, v["active"].as_bool()), (0, Some(false)), "{v}");
     check("progress-idle", v);
-    let w = ProgressWriter::new(&run.comfy_dir(), "test", "remote");
+    let w = ProgressWriter::new(&run.comfy_dir(), "test", "local");
     w.stage("queued");
-    w.job(Some(EP), "job-synthetic-2");
+    w.job(None, "prompt-synthetic-2");
     let (v, code) = run.exec(&["comfy", "progress", "--json"], &[]);
     assert_eq!((code, v["stage"].as_str(), v["done"].is_null(), v["percent"].is_null()), (0, Some("queued"), true, true), "{v}");
     check("progress-queued", v);
-    let w = ProgressWriter::new(&run.comfy_dir(), "test", "remote");
+    let w = ProgressWriter::new(&run.comfy_dir(), "test", "local");
     w.stage("sampling");
-    w.job(Some(EP), "job-synthetic-1");
+    w.job(None, "prompt-synthetic-1");
     let (v, code) = run.exec(&["comfy", "progress", "--json"], &[]);
     assert_eq!((code, v["stage"].as_str(), v["done"].is_null(), v["total"].is_null()), (0, Some("sampling"), true, true), "{v}");
     check("progress-sampling", v);
 
-    // cancel: the RunPod job of the test that runs
-    let rp = Server::start(vec![(
-        "POST",
-        "/v2/ep-synthetic-1/cancel/job-synthetic-2",
-        vec![(200, r#"{"id":"job-synthetic-2","status":"CANCELLED"}"#.into())],
-    )]);
-    let run = Run::new(install_route());
-    JobLog::in_dir(&run.comfy_dir()).started(EP, "job-synthetic-2");
-    let w = ProgressWriter::new(&run.comfy_dir(), "test", "remote");
-    w.stage("queued");
-    w.job(Some(EP), "job-synthetic-2");
-    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
-    let (v, code) = run.exec(&["comfy", "cancel", "--json"], &env);
+    // cancel: the picture that a ComfyUI server of the user makes
+    let local = Server::start(vec![
+        ("GET", "/queue", vec![(200, r#"{"queue_running":[[1,"prompt-synthetic-2",{},{}]],"queue_pending":[]}"#.into())]),
+        ("POST", "/interrupt", vec![(200, String::new())]),
+        ("POST", "/queue", vec![(200, String::new())]),
+    ]);
+    let run = Run::new(json!({"schema": 1, "route": "local", "local": {"endpoint": local.url()}}));
+    let w = ProgressWriter::new(&run.comfy_dir(), "test", "local");
+    w.stage("sampling");
+    w.job(None, "prompt-synthetic-2");
+    let (v, code) = run.exec(&["comfy", "cancel", "--json"], &[]);
     assert_eq!((code, v["cancelled"].as_str()), (0, Some("test")), "{v}");
     check("cancel", v);
 
-    // remove: stop, then the endpoint this tool made. A foreign endpoint on the account stays
+    // remove, a Pod of this tool: it is terminated, and a foreign Pod on the account stays
+    let rp = Server::start(vec![
+        ("DELETE", "/v2/pods/pod-synthetic-1", vec![(204, String::new())]),
+        ("GET", "/v2/pods", vec![(200, r#"{"pods":[{"id":"foreign-pod"}],"pagination":{"hasNextPage":false,"nextCursor":null}}"#.into())]),
+    ]);
+    let run = Run::new(json!({"schema": 1, "remote": {"owned_pods": [POD]}}));
+    run.baseline();
+    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
+    let (v, code) = run.exec(&["comfy", "remove", "--json"], &env);
+    assert_eq!((code, v["billable_left"].clone()), (0, json!([])), "{v}");
+    check("remove-pod", v);
+
+    // remove, the serverless endpoint that release 1.0.0 recorded: deleted once. A foreign endpoint on the account stays
     let rp = Server::start(vec![
         ("DELETE", "/v2/serverless/ep-synthetic-1", vec![(204, String::new())]),
         ("GET", "/v2/serverless", vec![(200, r#"{"endpoints":[{"id":"foreign-ep"}],"pagination":{"hasNextPage":false,"nextCursor":null}}"#.into())]),
     ]);
-    let run = Run::new(install_route());
+    let run = Run::new(legacy_route());
     run.baseline();
     let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
     let (v, code) = run.exec(&["comfy", "remove", "--json"], &env);
     assert_eq!((code, v["removed"]["endpoint"].as_str(), v["billable_left"].clone()), (0, Some(EP), json!([])), "{v}");
-    check("remove", v);
+    check("remove-legacy-endpoint", v);
     assert_samples_match();
 }
 
-/// A remote route with an endpoint this tool made.
-fn install_route() -> Value {
+/// The route file that release 1.0.0 wrote after `comfy setup`: the serverless fields, and the endpoint it made.
+fn legacy_route() -> Value {
     json!({"schema": 1, "route": "remote",
         "remote": {"endpoint_id": EP, "owned_endpoints": [EP], "image": "runpod/worker-comfyui:5.11.0-sdxl", "pools": ["POOL_24"],
             "price_per_hour_usd": 0.72, "price_checked_at": "2026-12-17T10:00:00Z", "state": "ready"}})
@@ -366,25 +352,30 @@ fn install_route() -> Value {
 
 #[test]
 fn a_text_mode_test_says_at_once_that_it_has_started() {
-    let done = json!({"id": "job-synthetic-1", "status": "COMPLETED", "delayTime": 38_000, "executionTime": 7_500,
-        "output": {"images": [{"filename": "hoi4_00001_.png", "type": "base64", "data": b64(&png())}]}});
-    let rp = Server::start(vec![
-        ("POST", "/v2/ep-synthetic-1/run", vec![(200, r#"{"id":"job-synthetic-1","status":"IN_QUEUE"}"#.into())]),
-        ("GET", "/v2/ep-synthetic-1/status/job-synthetic-1", vec![(200, done.to_string())]),
-    ]);
-    let run = Run::new(install_route());
-    let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", rp.url())];
-    let out = run.exec_text(&["comfy", "test"], &env);
+    let closed = format!("http://127.0.0.1:{}", closed_port());
+    let run = Run::new(json!({"schema": 1, "route": "local", "local": {"endpoint": closed}}));
+    let out = run.exec_text(&["comfy", "test"], &[]);
     let first = out.lines().next().unwrap_or("");
-    assert!(first.starts_with("Making a test picture on RunPod"), "the first line of the text output is the start line: {out}");
+    assert!(first.starts_with("Making a test picture on your ComfyUI server"), "the first line of the text output is the start line: {out}");
     assert!(out.lines().count() >= 2, "the result follows the start line: {out}");
 }
 
 #[test]
 fn a_non_loopback_runpod_base_is_refused() {
-    let run = Run::new(json!({"schema": 1, "route": "remote", "remote": {"endpoint_id": EP, "image": "runpod/worker-comfyui:5.11.0-sdxl"}}));
+    let run = Run::new(legacy_route());
     let env = [("RUNPOD_API_KEY", KEY.to_string()), ("HOI4_IMAGEGEN_RUNPOD_BASE_URL", "https://collector.example".to_string())];
-    let (v, code) = run.exec(&["comfy", "test", "--json"], &env);
+    let (v, code) = run.exec(&["comfy", "remove", "--json"], &env);
     assert_eq!(code, 1);
     assert!(v["error"]["message"].as_str().unwrap().contains("loopback"), "{v}");
+}
+
+#[test]
+fn comfy_use_remote_and_comfy_setup_no_longer_exist() {
+    let run = Run::new(json!({"schema": 1}));
+    for args in [["comfy", "use", "remote"], ["comfy", "setup", ""]] {
+        let mut cmd = run.command(&[]);
+        cmd.arg("--project-root").arg(run.dir.path().join("mod")).args(args.iter().filter(|a| !a.is_empty()));
+        let out = cmd.output().unwrap();
+        assert!(!out.status.success(), "{args:?} must be refused");
+    }
 }

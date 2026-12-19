@@ -1,0 +1,26 @@
+{
+  "local": {
+    "endpoint": "http://127.0.0.1:8188",
+    "message": "not checked, because the local route is not chosen. `comfy use local` chooses a ComfyUI server on this computer",
+    "missing": [],
+    "models": [],
+    "reachable": null
+  },
+  "route": "none",
+  "runpod": {
+    "billed_until_removed": true,
+    "cap_usd": 2.0,
+    "key_present": true,
+    "legacy_serverless_endpoints": [],
+    "message": "RunPod runs on one Pod per batch: `comfy batch check <list>` is free, `comfy batch run <list>` is paid. A Pod of this tool is recorded and may still be billed: the next comfy command ends it.",
+    "pods_recorded": [
+      "pod-synthetic-1"
+    ],
+    "provider": "runpod",
+    "removal": null,
+    "spent_usd": 0.0,
+    "verified_on_real_runpod": true
+  },
+  "schema": 1,
+  "template": "sdxl"
+}

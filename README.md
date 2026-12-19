@@ -136,7 +136,6 @@ Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. Th
 | fal | `FAL_KEY` |
 | ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config |
 | ComfyUI on a RunPod Pod (`comfy batch`, verified on real RunPod) | `RUNPOD_API_KEY`. Portraits for a list on one Pod that is terminated at the end. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). See [the how-to](docs/how-to.md#portraits-for-a-whole-list) |
-| ComfyUI on RunPod serverless (not verified, to be removed in 1.0.1) | `RUNPOD_API_KEY`, then `hoi4-imagegen comfy use remote` and `comfy setup`. Built from RunPod's documentation and checked against synthetic answers only. See [the how-to](docs/how-to.md#8-comfyui-local-or-runpod) |
 
 Once you have signed in, the ChatGPT login is the default provider on your machine. A provider named in a plan, a style profile or the project config wins. Keys come from the environment, or from the credential store where HOI4 Agentic Setup saved them, and are never written into a project file.
 
