@@ -1,8 +1,7 @@
 //! RunPod serverless client for the remote ComfyUI route.
 //!
 //! Built from RunPod's public documentation only. The answers in its tests are synthetic, written from the documented
-//! shapes, and are replaced by recorded real answers after the first real run. It has **not** been run against a real
-//! RunPod account, and every public text says so.
+//! shapes. This serverless client has **not** been run against a real RunPod account, and every public text says so.
 //!
 //! Two hosts are used, both https only and nothing else:
 //!

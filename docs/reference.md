@@ -604,7 +604,7 @@ Without `--json` they print a short summary. With it they print exactly one JSON
 ```json
 {
   "schema": 1,
-  "version": "0.4.9",
+  "version": "1.0.0",
   "sign_in": {"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null},
   "pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
   "fallback": {"active": false, "kind": null, "since": null, "ends_at": null, "reason": null}
@@ -671,7 +671,7 @@ hoi4-imagegen config set setup-keychain on|off --json
 hoi4-imagegen config get setup-keychain --json
 ```
 
-**The RunPod route is built from RunPod's documentation. It is not verified on real RunPod**, and every object says `"verified_on_real_runpod": false`.
+**The serverless route is built from RunPod's documentation. It is not verified on real RunPod**, and every object of its commands says `"verified_on_real_runpod": false`. The Pod route of `comfy batch` has run on real RunPod and says `true`.
 
 | Command | Spends money | Network | Exit code |
 |---|---|---|---|
@@ -705,7 +705,7 @@ Any command other than `status`, `progress` and `remove` first finishes a remova
 
 ### `comfy batch`: portraits for a list, on one Pod
 
-`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from the workflow's ready-made image, which has the nodes and the workflows built in, so only the model files are fetched at start. This tool waits for the image's status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has not run on a real Pod.** Every answer says `"verified_on_real_runpod": false`.
+`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from the workflow's ready-made image, which has the nodes and the workflows built in, so only the model files are fetched at start. This tool waits for the image's status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has run on real RunPod** (see [testing](testing.md)), and every answer says `"verified_on_real_runpod": true`.
 
 The list is a JSON file: `{"schema": 1, "workflow": "<pinned release>", "model": "gguf-q8", "items": [...]}`. `model` is `gguf-q8` (default), `gguf-q5` or `fp8` (needs a Hugging Face token and the accepted FLUX.2 Klein licence). An item has `id`, `mode` (`source`, `text_to_image` or `processing_only`), `source` (for the first and last mode), `prompt`, `seed`, `name`, `out` (the folder of the DDS), and optionally `character`, `role`, `sizes`, `variant`, `candidates` (1, 2 or 3, a source item only) and `attribution`. `role` is `country_leader`, `army`, `navy`, `advisor`, `operative` or `scientist`. `sizes` defaults to the large portrait for a country leader and to large and small for any other role. `character` and `attribution` are passed through to the result unchanged. `comfy batch check --example --json` prints the answer for the workflow's own example prompt.
 
@@ -724,7 +724,7 @@ What keeps a run from billing without end:
 
 Every `error` is `null` or `{code, message, next_step}`. The codes are `no_route`, `missing_key`, `key_scope_missing` (RunPod refused a call, and the message names the key permission it needs), `no_endpoint`, `local_unreachable`, `missing_models`, `missing_nodes`, `auth_failed`, `rate_limited`, `runpod_unavailable`, `runpod_unreachable`, `runpod_rejected`, `queue_timeout`, `run_timeout`, `job_failed`, `job_timed_out`, `job_expired`, `cancelled`, `not_cancellable`, `endpoint_image_mismatch`, `spend_cap_reached` (a paid job is refused before any request when its worst case would pass the cap, and `comfy cap <usd>` raises it), `ownership_conflict`, `removal_pending`, `input_too_large`, `workflow_rejected`, `bad_output`, `list_invalid`, `file_exists`, `hf_token_missing`, `card_unknown`, `pod_create_failed`, `pod_boot_timeout`, `pod_auth_failed`, `install_failed`, `max_minutes_reached`, `workflow_pin_mismatch`, `render_failed`, `output_missing`, `output_invalid`, `write_failed`, and per item `source_missing`, `source_unreadable`, `source_too_small`, `prompt_missing`, `bad_name`, `bad_out`, `bad_mode`, `bad_role`, `bad_sizes` and `duplicate_id`, `bad_route`, `bad_template`, `bad_endpoint`, `bad_cap` and `bad_setting`. The messages hold no key.
 
-One sample per state is in [docs/samples/comfy/](samples/comfy/), each printed by the real binary against synthetic answers from a loopback server (written from RunPod's documented shapes, replaced by recorded real answers after the first real run) (`crates/imagegen-cli/tests/comfy_samples.rs`): `status-fresh`, `status-local-reachable` and `status-local-missing-models` (both made after `comfy use local`), `status-remote-none`, `status-remote-ready`, `progress-idle`, `progress-queued`, `progress-sampling`, `cancel`, `remove`, `test-ok` and `test-error`. The batch samples `batch-check`, `batch-check-failed`, `batch-run`, `batch-run-failed` and `batch-progress` are made by the unit tests in `crates/imagegen-cli/src/comfy/tests/pod_batch.rs`, against synthetic answers for the Pod, its proxy and ComfyUI. The samples write the loopback port as 8188 and the measured seconds as 1.0.
+One sample per state is in [docs/samples/comfy/](samples/comfy/), each printed by the real binary against synthetic answers from a loopback server (written from RunPod's documented shapes, so the serverless samples are not recorded from RunPod) (`crates/imagegen-cli/tests/comfy_samples.rs`): `status-fresh`, `status-local-reachable` and `status-local-missing-models` (both made after `comfy use local`), `status-remote-none`, `status-remote-ready`, `progress-idle`, `progress-queued`, `progress-sampling`, `cancel`, `remove`, `test-ok` and `test-error`. The batch samples `batch-check`, `batch-check-failed`, `batch-run`, `batch-run-failed` and `batch-progress` are made by the unit tests in `crates/imagegen-cli/src/comfy/tests/pod_batch.rs`, against synthetic answers for the Pod, its proxy and ComfyUI. The samples write the loopback port as 8188 and the measured seconds as 1.0.
 
 How the remote route works:
 

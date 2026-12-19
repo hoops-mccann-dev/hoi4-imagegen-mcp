@@ -12,8 +12,9 @@
 //! even with this computer switched off (see `imagegen_providers::pod`). A Pod this tool recorded and did not terminate is
 //! terminated by the next `comfy` command. Only recorded ids are ever touched, never a name, a prefix or "all".
 //!
-//! Everything here is built from RunPod's and the workflow's public documentation and tested against synthetic answers. It has
-//! not run on a real Pod, and every result says `verified_on_real_runpod: false`.
+//! Built from RunPod's and the workflow's public documentation. This Pod route has run on real RunPod (see the changelog and
+//! `docs/testing.md`), and every result says `verified_on_real_runpod: true`. The serverless route in `comfy.rs` has not run on
+//! real RunPod and says `false`.
 
 mod list;
 pub mod sheet;
@@ -801,7 +802,7 @@ impl Run<'_, '_> {
 fn failure(error: Value) -> Value {
     json!({
         "schema": SCHEMA, "ok": false, "workflow": pod::WORKFLOW_ID, "pod": Value::Null, "timings": Value::Null, "items": [], "failed": [],
-        "usd_spent": 0.0, "terminated": true, "billable_left": [], "verified_on_real_runpod": false, "error": error,
+        "usd_spent": 0.0, "terminated": true, "billable_left": [], "verified_on_real_runpod": true, "error": error,
     })
 }
 
@@ -1104,7 +1105,7 @@ fn finish(
         "usd_spent": usd,
         "terminated": terminated,
         "billable_left": billable_left,
-        "verified_on_real_runpod": false,
+        "verified_on_real_runpod": true,
         "error": fatal,
     });
     // the contact sheet is a convenience: a failure to make it never fails the run

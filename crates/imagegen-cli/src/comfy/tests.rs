@@ -1,5 +1,5 @@
 //! `comfy` commands against SYNTHETIC answers written from RunPod's and ComfyUI's documented shapes, not recorded from
-//! RunPod. They are replaced by recorded real answers after the first real run. Nothing here
+//! RunPod. The serverless answers have not been replaced by recorded real answers. Nothing here
 //! reaches a network: the fixture transport refuses every route it was not given.
 
 use super::*;

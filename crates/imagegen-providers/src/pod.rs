@@ -1,7 +1,7 @@
 //! One RunPod Pod that runs the HOI4 portrait workflow (`klimPaskov/comfyui-hoi4-portraits`, pinned to one release).
 //!
-//! Built from RunPod's and the workflow's public documentation only. Every answer in the tests is synthetic, and nothing
-//! here has run against a real RunPod account.
+//! Built from RunPod's and the workflow's public documentation. Most answers in the tests are synthetic, and the Pod route has
+//! also run against a real RunPod account on 18 and 19 December 2026.
 //!
 //! The Pod runs RunPod's own ComfyUI image (`runpod/comfyui`), which RunPod's hosts keep cached, on container disk only. Its
 //! start command is replaced by a short script that starts a watchdog first, then downloads the workflow's pinned RunPod

@@ -315,7 +315,7 @@ Give every call of one round the same `batch` name, for example `"batch": "gate_
 
 ComfyUI runs the same workflow templates on RunPod serverless or on a ComfyUI server you chose. The tools see one provider, `comfyui`, either way. RunPod is the route this tool sets up and manages. A ComfyUI server of your own is used only when you pick it with `comfy use local`. The tool never looks for one and never chooses one on its own. A RunPod failure is reported with its reason and never falls back to a local server.
 
-**The RunPod route is built from RunPod's documentation. It is not verified on real RunPod.** Every answer of the `comfy` commands says so with `"verified_on_real_runpod": false`. The RunPod answers in the tests are synthetic, written from the documentation, except three read-only list answers that were recorded on 17 December and are marked so in the tests.
+**The serverless route is built from RunPod's documentation. It is not verified on real RunPod.** Every answer of its commands (`comfy use remote`, `setup`, `test`, `status`, `progress`, `cancel`, `stop` and `remove`) says so with `"verified_on_real_runpod": false`. The Pod route of `comfy batch` is different: it has run on real RunPod and says `"verified_on_real_runpod": true`. The serverless answers in the tests are synthetic, written from the documentation, except three read-only list answers that were recorded on 17 December and are marked so in the tests.
 
 **Spend cap.** RunPod jobs may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. Before every paid job the tool adds the job's worst case to what it has already spent. It refuses with `spend_cap_reached` when the sum passes the cap. The worst case holds the wait for a worker and the run. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>` on both of its hosts.
 
@@ -333,7 +333,7 @@ ComfyUI runs the same workflow templates on RunPod serverless or on a ComfyUI se
 
 ### Portraits for a whole list
 
-`comfy batch` makes the portraits of a list on one Pod, which is faster and cheaper for many pictures than one serverless job each. It has not run on a real Pod yet.
+`comfy batch` makes the portraits of a list on one Pod, which is faster and cheaper for many pictures than one serverless job each. It has run on real RunPod: on 18 and 19 December 2026 three runs in a row made 3 of 3 portraits each for about USD 0.04 per run, and each Pod was terminated and read back as gone by its id. Every answer says `"verified_on_real_runpod": true`.
 
 1. Write the list (see the reference, "comfy batch") or start from `hoi4-imagegen comfy batch check --example --json`.
 2. `hoi4-imagegen comfy batch check portraits.json` reads every item and prices the run. It spends nothing.

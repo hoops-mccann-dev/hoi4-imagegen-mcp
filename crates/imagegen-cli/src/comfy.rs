@@ -13,9 +13,9 @@
 //!
 //! What may cost money: `comfy test` and generations on the remote route run a paid job, and each is refused with
 //! `spend_cap_reached` when its worst-case cost would pass the cap. `comfy setup` creates an endpoint that keeps no worker
-//! running, and `comfy status`, `comfy progress` and `comfy stop` make no paid call. The RunPod route is built from
-//! RunPod's documentation and has been read from real RunPod only in part, so every object says
-//! `verified_on_real_runpod: false`.
+//! running, and `comfy status`, `comfy progress` and `comfy stop` make no paid call. The serverless route is built from
+//! RunPod's documentation and has not run on real RunPod, so every object of the serverless route says
+//! `verified_on_real_runpod: false`. The Pod route (`comfy batch`) has run on real RunPod and says `true`.
 
 // ProviderError is large, as in imagegen-providers, which allows the same lint
 #![allow(clippy::result_large_err)]
@@ -242,7 +242,7 @@ fn local_status(ctx: &Ctx<'_>, dir: &Path, route: &RouteFile) -> Value {
 fn remote_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
     let key_present = ctx.env.get(comfy_route::RUNPOD_KEY_ENV).is_some();
     let r = &route.remote;
-    let not_verified = "The RunPod route is built from RunPod's documentation and is not verified on real RunPod.";
+    let not_verified = "The serverless route is built from RunPod's documentation and is not verified on real RunPod.";
     let (state, running, message): (&str, u64, String) = match (&r.endpoint_id, key_present) {
         (None, _) => match r.state.as_deref() {
             Some("creating") => ("creating", 0, "comfy setup is creating the endpoint".to_string()),

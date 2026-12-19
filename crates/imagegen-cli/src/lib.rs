@@ -94,7 +94,7 @@ pub enum Command {
     /// (schema 1). Reads recorded state only: no network call and no prompt, and it exits 0 when signed out.
     Status,
     /// ComfyUI on this computer or on RunPod, as one route: status, use, setup, test, progress, cancel, stop, remove and cap. No project needed.
-    /// The RunPod route is built from RunPod's documentation and is not verified on real RunPod.
+    /// The serverless route is built from RunPod's documentation and is not verified on real RunPod. The Pod route (`comfy batch`) is verified on real RunPod.
     #[command(subcommand)]
     Comfy(comfy::ComfyCommand),
     /// Per-user settings: `config set setup-keychain on|off` and `config get setup-keychain`. No project needed.
