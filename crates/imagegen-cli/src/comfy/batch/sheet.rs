@@ -4,9 +4,9 @@
 //! prepared, the restored stage and the final portrait. A text item shows only its final picture. No portrait appears twice
 //! and there is no game-size copy. A picture that is missing is an outlined empty box that says why.
 //!
-//! Layout in pixels: a 16 px padding between and around the columns, a 250 px label column, then up to three picture panels
+//! Layout in pixels: a 16 px padding between and around the columns, a 336 px label column (21 characters at the font size), then up to three picture panels
 //! of 315 x 420 (a 1024 x 1365 portrait fits them at the same scale), each under a 22 px caption line. The sheet is
-//! `250 + 3 * 315 + 5 * 16 = 1275` px wide. Text is drawn from a built in 8x8 bitmap font at scale 2, so no font file or
+//! `336 + 3 * 315 + 5 * 16 = 1361` px wide. Text is drawn from a built in 8x8 bitmap font at scale 2, so no font file or
 //! image crate is needed.
 
 use std::path::Path;
@@ -21,7 +21,7 @@ use super::{write_file, PNG_DIR};
 /// The padding around and between the columns.
 pub const PAD: u32 = 16;
 /// The width of the label column.
-pub const LABEL_W: u32 = 250;
+pub const LABEL_W: u32 = 336;
 /// The width of a picture panel.
 pub const PANEL_W: u32 = 315;
 /// The height of a picture panel.
@@ -303,6 +303,6 @@ mod tests {
         assert_eq!(wrap("aaaa bbbb cccc", 9), vec!["aaaa bbbb", "cccc"]);
         assert_eq!(wrap("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
         assert_eq!(wrap("caf\u{e9}", 10), vec!["caf?"]);
-        assert_eq!(sheet_width(), 1275);
+        assert_eq!(sheet_width(), 1361);
     }
 }

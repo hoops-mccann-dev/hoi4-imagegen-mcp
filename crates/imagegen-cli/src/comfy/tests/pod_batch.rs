@@ -974,7 +974,7 @@ fn the_contact_sheet_has_three_panels_for_a_photo_and_one_for_a_text_item() {
     assert_eq!(v["ok"], json!(true), "{v}");
     assert!(v.get("sheet_error").is_none(), "{v}");
     let sheet = sheet_of(&rig, &v);
-    assert_eq!(sheet.width, 250 + 3 * 315 + 5 * 16);
+    assert_eq!(sheet.width, 336 + 3 * 315 + 5 * 16);
     assert_eq!(sheet.width, sheet_width());
     assert!(near(centre(&sheet, &v, 0, 0), [255, 0, 0]), "processed input first: {:?}", centre(&sheet, &v, 0, 0));
     assert!(near(centre(&sheet, &v, 0, 1), [0, 255, 0]), "restored second: {:?}", centre(&sheet, &v, 0, 1));
