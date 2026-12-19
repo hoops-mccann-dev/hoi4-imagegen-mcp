@@ -2,6 +2,10 @@
 
 Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
 
+## 1.0.1 (unreleased)
+
+- The browser page after the ChatGPT sign-in is a designed page, light and dark, with what to do next, and a failed or cancelled sign-in gets the same page with the reason and the next step.
+
 ## 1.0.0 (2026-12-19)
 
 - New families: `ace_portrait`, `loading_screen`, `game_rule_icon`, `ideology_icon`, `texticon` and `equipment_archetype`, each measured on vanilla.
