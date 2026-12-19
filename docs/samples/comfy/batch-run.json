@@ -30,7 +30,8 @@
       "sprite": {
         "large": "GFX_gen_marshal",
         "small": null
-      }
+      },
+      "variant": null
     },
     {
       "character": "AAA_gen_advisor",
@@ -54,7 +55,8 @@
       "sprite": {
         "large": "GFX_gen_advisor",
         "small": "GFX_gen_advisor_small"
-      }
+      },
+      "variant": null
     }
   ],
   "model": "gguf-q8",
@@ -79,6 +81,7 @@
     ]
   },
   "usd_spent": 0.0011,
+  "variant": null,
   "verified_on_real_runpod": false,
   "workflow": "comfyui-hoi4-portraits@v1.0.4"
 }

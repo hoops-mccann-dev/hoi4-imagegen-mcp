@@ -599,6 +599,12 @@ pub fn next_step(code: &str) -> &'static str {
         "source_missing" | "source_unreadable" | "source_too_small" | "prompt_missing" | "bad_name" | "bad_out" | "bad_mode" | "bad_role" | "bad_sizes" | "duplicate_id" => {
             "Fix this item in the list, then run `hoi4-imagegen comfy batch check <list>` again."
         }
+        "bad_variant_name" | "unknown_control" | "bad_value" | "variant_mode" => {
+            "Fix the variant as the message says. `hoi4-imagegen comfy variant controls` lists the controls, and `comfy variant show <name>` shows a variant."
+        }
+        "variant_missing" => "Make the variant with `hoi4-imagegen comfy variant set <name> <control>=<value>`, or name one that `comfy variant list` shows.",
+        "variant_invalid" => "The variant file under .hoi4-imagegen/variants is damaged. Remove it with `comfy variant remove <name>` and make it again.",
+        "variant_stale" => "The variant names a control that the pinned portrait workflow no longer has. Run `comfy variant reset <name>` or remove the stale change with `comfy variant unset <name> <control>`. The shipped workflow was not changed.",
         "hf_token_missing" => "The fp8 model needs a Hugging Face read token (the vault field hf_token in HOI4 Agentic Setup, or HF_TOKEN) and the accepted licence at https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8. The model gguf-q8 needs no token: `\"model\": \"gguf-q8\"` in the list.",
         "card_unknown" => "RunPod's catalogue lists no price for that card. Read the card ids on RunPod's console, or leave --card out.",
         "file_exists" => "A file with that name is already in the mod. Choose another name, or pass --overwrite to replace it.",
@@ -744,6 +750,13 @@ mod tests {
             "removal_pending",
             "not_cancellable",
             "bad_setting",
+            "bad_variant_name",
+            "unknown_control",
+            "bad_value",
+            "variant_mode",
+            "variant_missing",
+            "variant_invalid",
+            "variant_stale",
         ] {
             assert_ne!(next_step(code), next_step("something-else"), "{code}");
         }

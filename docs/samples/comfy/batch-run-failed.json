@@ -37,6 +37,7 @@
     "render_s_per_item": []
   },
   "usd_spent": 0.08,
+  "variant": null,
   "verified_on_real_runpod": false,
   "workflow": "comfyui-hoi4-portraits@v1.0.4"
 }

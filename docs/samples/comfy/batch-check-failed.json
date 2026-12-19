@@ -36,5 +36,6 @@
   "model": "gguf-q8",
   "ok": false,
   "schema": 1,
+  "variant": null,
   "workflow": "comfyui-hoi4-portraits@v1.0.4"
 }

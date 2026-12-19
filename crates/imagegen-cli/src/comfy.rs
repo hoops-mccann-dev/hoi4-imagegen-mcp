@@ -22,6 +22,7 @@
 
 mod batch;
 mod manage;
+pub mod variant;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -70,6 +71,10 @@ pub enum ComfyCommand {
     /// Portraits for a list, on one RunPod Pod that is terminated when the list is done. `check` is free and `run` is paid.
     #[command(subcommand)]
     Batch(batch::BatchCommand),
+    /// Saved differences from the shipped portrait workflow, per project: `list`, `controls`, `show`, `set`, `unset`, `reset` and `remove`. Free.
+    /// The shipped workflow is never changed, and `reset` returns a variant to the defaults.
+    #[command(subcommand)]
+    Variant(variant::VariantCommand),
     /// Set the most USD this tool may spend on RunPod jobs in total (default 1.00). Saved in the route file.
     /// HOI4_IMAGEGEN_RUNPOD_MAX_USD wins over it.
     Cap {
@@ -710,12 +715,14 @@ fn code_of(v: &Value) -> i32 {
 pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
     // an unfinished removal is finished by the next command that is not a plain read
     let finished = match cmd {
+        ComfyCommand::Variant(_) => None,
         ComfyCommand::Status | ComfyCommand::Progress | ComfyCommand::Remove => None,
         _ => manage::finish_pending_removal(ctx),
     };
     // a Pod this tool recorded and did not terminate is terminated first, unless a batch is running right now
     let recovered = match cmd {
         ComfyCommand::Status | ComfyCommand::Progress | ComfyCommand::Remove | ComfyCommand::Cancel | ComfyCommand::Stop => None,
+        ComfyCommand::Variant(_) => None,
         ComfyCommand::Batch(batch::BatchCommand::Check(_)) => None,
         _ => batch::recover_pods(ctx),
     };
@@ -765,6 +772,11 @@ pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
             let c = code_of(&v);
             (v, c)
         }
+        ComfyCommand::Variant(c) => {
+            let v = variant::command(ctx, c);
+            let code = code_of(&v);
+            (v, code)
+        }
     };
     if let (Some(r), Some(obj)) = (recovered, v.as_object_mut()) {
         obj.insert("recovered_pods".into(), r);
@@ -789,6 +801,7 @@ pub fn text(cmd: &ComfyCommand, v: &Value) -> String {
     };
     match cmd {
         ComfyCommand::Batch(_) => batch::text(v),
+        ComfyCommand::Variant(_) => variant::text(v),
         ComfyCommand::Status | ComfyCommand::Use(_) | ComfyCommand::Cap { .. } if v.get("local").is_some() => format!(
             "route: {} (template {})\nlocal: {}\nremote: {}",
             v["route"].as_str().unwrap_or("none"),

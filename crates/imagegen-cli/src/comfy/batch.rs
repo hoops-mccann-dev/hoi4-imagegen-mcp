@@ -20,11 +20,13 @@ pub mod sheet;
 
 use std::path::PathBuf;
 
+use super::variant::{self, Variant};
 use clap::Args;
 use imagegen_core::pixels::{self, DecodeLimits};
 use imagegen_core::{dds, resize};
 use imagegen_providers::pod::{self, PodProxy, PodSpec};
 use list::{Item, List};
+use std::collections::BTreeMap;
 
 use super::*;
 
@@ -62,6 +64,9 @@ pub struct CheckArgs {
     /// The GPU card (default NVIDIA RTX A5000).
     #[arg(long)]
     pub card: Option<String>,
+    /// A saved variant (see `comfy variant`) for the items that name none.
+    #[arg(long)]
+    pub variant: Option<String>,
 }
 
 /// Arguments of `comfy batch run`.
@@ -84,17 +89,50 @@ pub struct RunArgs {
     /// The watchdog inside the Pod deletes it after this many minutes, even with this computer off.
     #[arg(long, default_value_t = 60)]
     pub max_minutes: u64,
+    /// A saved variant (see `comfy variant`) for the items that name none. It changes the workflow only for this run.
+    #[arg(long)]
+    pub variant: Option<String>,
 }
 
 struct Loaded {
     list: List,
     root: PathBuf,
     example: bool,
+    /// Where the variants are: the project, also for an example run whose pictures go to a temporary folder.
+    variant_root: PathBuf,
+    /// The variants the items name, and the default one, as far as they could be read.
+    variants: BTreeMap<String, Variant>,
+    default_variant: Option<String>,
 }
 
 type Checked = Vec<(String, Option<(&'static str, String)>)>;
 
-fn load(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool) -> Result<Loaded, Value> {
+fn load(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool, default_variant: &Option<String>) -> Result<Loaded, Value> {
+    let mut l = load_list(ctx, path, example, for_run)?;
+    l.variant_root = ctx.project_root.to_path_buf();
+    if let Some(d) = default_variant {
+        variant::load(&l.variant_root, d).map_err(|(c, m)| err(c, m))?;
+    }
+    l.default_variant = default_variant.clone();
+    // a variant an item names that cannot be read is that item's fault, found by `check_items`
+    let names: Vec<String> = l.list.items.iter().filter_map(|i| i.variant.clone()).chain(default_variant.clone()).collect();
+    for n in names {
+        if let Ok(v) = variant::load(&l.variant_root, &n) {
+            l.variants.insert(n, v);
+        }
+    }
+    Ok(l)
+}
+
+fn load_list(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool) -> Result<Loaded, Value> {
+    let blank = |list: List, root: PathBuf, example: bool| Loaded {
+        list,
+        root,
+        example,
+        variant_root: PathBuf::new(),
+        variants: BTreeMap::new(),
+        default_variant: None,
+    };
     if example {
         let list = list::parse(&list::example_list_text()).map_err(|m| err("list_invalid", m))?;
         let root = if for_run {
@@ -105,24 +143,36 @@ fn load(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool) -> 
         } else {
             ctx.project_root.to_path_buf()
         };
-        return Ok(Loaded { list, root, example: true });
+        return Ok(blank(list, root, true));
     }
     let Some(p) = path else { return Err(err("list_invalid", "give a list file, or --example")) };
     let full = if p.is_absolute() { p.clone() } else { ctx.project_root.join(p) };
     let text = std::fs::read_to_string(&full).map_err(|e| err("list_invalid", format!("cannot read the list {}: {e}", p.display())))?;
     let list = list::parse(&text).map_err(|m| err("list_invalid", m))?;
-    Ok(Loaded { list, root: ctx.project_root.to_path_buf(), example: false })
+    Ok(blank(list, ctx.project_root.to_path_buf(), false))
 }
 
 fn check_items(l: &Loaded, overwrite: bool) -> Checked {
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for it in &l.list.items {
-        let r = list::check_item(it, &l.root, &seen, overwrite);
+        let r = list::check_item(it, &l.root, &seen, overwrite).or_else(|| variant_problem(l, it));
         seen.push(it.id.clone());
         out.push((it.id.clone(), r));
     }
     out
+}
+
+/// What is wrong with the variant an item names: a bad name, a variant that cannot be read, or one of the other mode.
+fn variant_problem(l: &Loaded, it: &Item) -> Option<(&'static str, String)> {
+    let name = it.variant.as_deref()?;
+    match l.variants.get(name) {
+        None => variant::load(&l.variant_root, name).err(),
+        Some(v) if v.mode != it.mode => {
+            Some(("variant_mode", format!("the variant '{name}' is for mode {}, and the item '{}' is mode {}", v.mode, it.id, it.mode)))
+        }
+        Some(_) => None,
+    }
 }
 
 fn items_json(checked: &Checked) -> Vec<Value> {
@@ -181,7 +231,7 @@ fn hf_token(ctx: &Ctx<'_>) -> Option<String> {
 
 /// `comfy batch check`.
 pub fn check(ctx: &Ctx<'_>, a: &CheckArgs) -> Value {
-    let l = match load(ctx, &a.list, a.example, false) {
+    let l = match load(ctx, &a.list, a.example, false, &a.variant) {
         Ok(l) => l,
         Err(e) => return json!({"schema": SCHEMA, "ok": false, "items": [], "error": e}),
     };
@@ -197,7 +247,7 @@ pub fn check(ctx: &Ctx<'_>, a: &CheckArgs) -> Value {
     };
     json!({
         "schema": SCHEMA, "ok": error.is_null(),
-        "workflow": pod::WORKFLOW_ID, "model": l.list.model,
+        "workflow": pod::WORKFLOW_ID, "model": l.list.model, "variant": l.default_variant,
         "items": items_json(&checked),
         "card": card_json(&card),
         "estimate": list::estimate(l.list.items.len(), card.usd),
@@ -406,9 +456,32 @@ fn check_loader(g: &Value, model: &str) -> Result<(), (&'static str, String)> {
     Ok(())
 }
 
-/// Make the workflow of one item from the pinned API workflow of its mode.
-fn build_workflow(item: &Item, base: &Value, uploaded: Option<&str>) -> Result<Value, (&'static str, String)> {
+/// The variant an item runs with: the one it names (already checked against its mode), else the run's default when that is for
+/// the item's mode. A default of another mode is skipped, and the result says so.
+enum Chosen<'a> {
+    Defaults,
+    Use(&'a Variant),
+    Skipped(&'a str),
+}
+
+fn chosen<'a>(l: &'a Loaded, item: &Item) -> Chosen<'a> {
+    if let Some(v) = item.variant.as_deref().and_then(|n| l.variants.get(n)) {
+        return Chosen::Use(v);
+    }
+    match l.default_variant.as_deref().and_then(|n| l.variants.get(n)) {
+        Some(v) if v.mode == item.mode => Chosen::Use(v),
+        Some(v) => Chosen::Skipped(&v.name),
+        None => Chosen::Defaults,
+    }
+}
+
+/// Make the workflow of one item from the pinned API workflow of its mode. The shipped `base` is only read: the item gets a
+/// copy, the variant changes the copy first, and the item's own prompt and seed come after, so the item always wins.
+fn build_workflow(item: &Item, base: &Value, uploaded: Option<&str>, variant: Option<&Variant>) -> Result<Value, (&'static str, String)> {
     let mut g = base.clone();
+    if let Some(v) = variant {
+        variant::apply(&mut g, v)?;
+    }
     match item.mode.as_str() {
         "source" | "processing_only" => {
             let img = uploaded.ok_or(("source_missing", "the picture was not uploaded".to_string()))?;
@@ -496,7 +569,9 @@ impl Run<'_, '_> {
                 Err(e) => return stop_or_item(self, &e),
             }
         };
-        let graph = match build_workflow(item, base, uploaded.as_deref()) {
+        let choice = chosen(l, item);
+        let picked = if let Chosen::Use(v) = choice { Some(v) } else { None };
+        let graph = match build_workflow(item, base, uploaded.as_deref(), picked) {
             Ok(g) => g,
             Err((code, msg)) => return Ok(item_error(item, secs(self), code, msg)),
         };
@@ -533,7 +608,11 @@ impl Run<'_, '_> {
                     "character": item.character, "role": item.role,
                     "files": files["files"], "sprite": files["sprite"], "error": Value::Null,
                     "seed": seed_of(item, &graph), "model": l.list.model,
+                    "variant": picked.map(Variant::record),
                 });
+                if let Chosen::Skipped(n) = choice {
+                    v["variant_skipped"] = json!(n);
+                }
                 if let Some(a) = &item.attribution {
                     v["attribution"] = a.clone();
                 }
@@ -674,7 +753,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         Ok(d) => d,
         Err(e) => return failure(e),
     };
-    let l = match load(ctx, &a.list, a.example, true) {
+    let l = match load(ctx, &a.list, a.example, true, &a.variant) {
         Ok(l) => l,
         Err(e) => return failure(e),
     };
@@ -957,7 +1036,7 @@ fn finish(
     let mut v = json!({
         "schema": SCHEMA,
         "ok": fatal.is_null() && failed.is_empty() && terminated,
-        "workflow": pod::WORKFLOW_ID, "model": l.list.model,
+        "workflow": pod::WORKFLOW_ID, "model": l.list.model, "variant": l.default_variant,
         "pod": {"id": run.pod_id, "card": card.id, "cloud": card.cloud, "usd_per_hour": price},
         "timings": timings,
         "install_log_tail": tail(&run.status, 5),
@@ -1121,3 +1200,6 @@ pub fn text(v: &Value) -> String {
         v["estimate"]["minutes_low"], v["estimate"]["minutes_high"], v["estimate"]["usd_low"], v["estimate"]["usd_high"], error
     )
 }
+
+#[cfg(test)]
+mod variant_tests;

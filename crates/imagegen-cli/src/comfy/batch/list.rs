@@ -48,6 +48,8 @@ pub struct Item {
     pub sizes: Vec<String>,
     /// Where a source picture comes from, passed through unchanged.
     pub attribution: Option<Value>,
+    /// The saved variant (see `comfy variant`) this portrait is made with, or `None` for the run's default or the shipped defaults.
+    pub variant: Option<String>,
 }
 
 /// A parsed list.
@@ -142,6 +144,7 @@ pub fn parse(text: &str) -> Result<List, String> {
             role,
             sizes,
             attribution: it.get("attribution").cloned().filter(Value::is_object),
+            variant: s("variant"),
         });
     }
     Ok(List { model, items })
@@ -262,6 +265,7 @@ mod tests {
             role: "country_leader".into(),
             sizes: vec!["large".into()],
             attribution: None,
+            variant: None,
         }
     }
 

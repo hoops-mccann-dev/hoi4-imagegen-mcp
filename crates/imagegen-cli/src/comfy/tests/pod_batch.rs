@@ -16,7 +16,8 @@ fn t2i_workflow() -> Value {
     json!({
         "2": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "flux-2-klein-9b-Q8_0.gguf"}},
         "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "x"}},
-        "11": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 4}},
+        "8": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}},
+        "11": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 4, "cfg": 1.0, "denoise": 1.0}},
         "13": {"class_type": "Hoi4OutputFilename", "inputs": {"source_filename": "text_to_image.png", "suffix": ""}},
     })
 }
@@ -27,6 +28,8 @@ fn source_workflow() -> Value {
         "11": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "flux-2-klein-9b-Q8_0.gguf"}},
         "37": {"class_type": "CLIPTextEncode", "inputs": {"text": "make this portrait hoi4_portrait style"}},
         "43": {"class_type": "KSampler", "inputs": {"seed": 757254001619850u64, "steps": 4}},
+        "45": {"class_type": "KSampler", "inputs": {"seed": 629907966167866u64, "steps": 4}},
+        "47": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 4}},
     })
 }
 
@@ -90,7 +93,7 @@ fn item(id: &str, role: &str) -> Value {
 }
 
 fn run_args(list: Option<PathBuf>) -> RunArgs {
-    RunArgs { list, example: false, overwrite: false, card: None, max_usd: None, max_minutes: 60 }
+    RunArgs { list, example: false, overwrite: false, card: None, max_usd: None, max_minutes: 60, variant: None }
 }
 
 fn sent(rig: &Rig, method: Method) -> Vec<String> {
@@ -115,7 +118,7 @@ fn assert_sample(name: &str, v: &Value) {
 #[test]
 fn the_example_check_spends_nothing_and_makes_no_request_without_a_key() {
     let rig = Rig::new(false);
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None });
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["items"][0]["id"], "example_bear");
     assert_eq!(v["card"]["price_source"], "bundled");
@@ -128,7 +131,7 @@ fn the_example_check_spends_nothing_and_makes_no_request_without_a_key() {
 fn a_check_reports_each_item_and_names_the_ones_that_fail() {
     let rig = Rig::new(false);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), {"id": "gen_bad", "mode": "source", "name": "gen_bad", "out": "x"}]));
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None });
     assert_eq!(v["ok"], json!(false));
     assert_eq!(v["items"][0]["ok"], json!(true));
     assert_eq!(v["items"][1]["error"]["code"], "source_missing");
@@ -146,7 +149,7 @@ fn the_check_reads_the_price_from_the_catalogue_when_a_key_is_saved() {
         &[],
         r#"{"gpus":[{"id":"NVIDIA RTX A5000","memory":24,"secure":true,"community":true,"price":{"secure":0.27,"community":0.19}}]}"#,
     );
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None });
     assert_eq!(v["card"]["usd_per_hour"], 0.19);
     assert_eq!(v["card"]["price_source"], "catalog");
     assert_eq!(sent(&rig, Method::Get).len(), 1, "only the price list");
@@ -157,7 +160,7 @@ fn fp8_needs_a_token_and_the_check_says_so() {
     let rig = Rig::new(false);
     let p = rig.dir.path().join("fp8.json");
     std::fs::write(&p, json!({"schema": 1, "model": "fp8", "items": [item("a", "country_leader")]}).to_string()).unwrap();
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(p), example: false, overwrite: false, card: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(p), example: false, overwrite: false, card: None, variant: None });
     assert_eq!(v["error"]["code"], "hf_token_missing");
 }
 
@@ -679,7 +682,7 @@ fn only_the_recorded_pod_is_deleted_whatever_else_appears_on_the_account() {
 fn sample_batch_check() {
     let rig = Rig::new(false);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None });
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_sample("batch-check.json", &v);
 }
@@ -691,7 +694,7 @@ fn sample_batch_check_failed() {
         &rig,
         json!([item("gen_marshal", "country_leader"), {"id": "gen_photo", "mode": "source", "source": "sources/missing.jpg", "name": "gen_photo", "out": "gfx/leaders/AAA"}]),
     );
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None });
     assert_eq!(v["ok"], json!(false));
     assert_sample("batch-check-failed.json", &v);
 }
@@ -1026,4 +1029,184 @@ fn a_sheet_that_cannot_be_written_does_not_fail_the_run() {
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["sheet"], Value::Null);
     assert!(v["sheet_error"].as_str().unwrap().contains("contact-sheet.png"), "{v}");
+}
+
+// ---- variants over the shipped workflow ----
+
+use super::variant::{self, VariantCommand};
+
+fn vcmd(rig: &Rig, c: VariantCommand) -> Value {
+    variant::command(&rig.ctx(), &c)
+}
+
+fn vset(rig: &Rig, name: &str, changes: &[&str], mode: Option<&str>) -> Value {
+    vcmd(
+        rig,
+        VariantCommand::Set {
+            name: name.into(),
+            changes: changes.iter().map(|s| s.to_string()).collect(),
+            mode: mode.map(str::to_string),
+            note: None,
+        },
+    )
+}
+
+fn posted(rig: &Rig) -> Vec<Value> {
+    rig.fixture
+        .requests()
+        .into_iter()
+        .filter(|r| r.url.ends_with("/prompt"))
+        .map(|r| serde_json::from_slice::<Value>(&r.body).unwrap()["prompt"].clone())
+        .collect()
+}
+
+#[test]
+fn the_variant_commands_make_edit_list_show_reset_and_remove_a_variant() {
+    let rig = Rig::new(false);
+    let v = vset(&rig, "grim", &["steps=8", "negative_prompt=smiling"], Some("text_to_image"));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["variant"]["mode"], "text_to_image");
+    assert!(rig.dir.path().join(".hoi4-imagegen/variants/grim.json").is_file(), "it lives in the project");
+    let l = vcmd(&rig, VariantCommand::List);
+    assert_eq!(l["variants"][0]["name"], "grim");
+    assert_eq!(l["variants"][0]["changes"], 2);
+    // beside the defaults of a workflow file
+    let wf = rig.dir.path().join("wf.json");
+    std::fs::write(&wf, t2i_workflow().to_string()).unwrap();
+    let s = vcmd(&rig, VariantCommand::Show { name: "grim".into(), workflow: Some(wf) });
+    assert_eq!(s["shown"][0]["value"], 8);
+    assert_eq!(s["shown"][0]["default"], 4);
+    let s = vcmd(&rig, VariantCommand::Show { name: "grim".into(), workflow: None });
+    assert!(s["defaults_note"].as_str().unwrap().contains("Pod at run time"));
+    assert!(s["shown"][0].get("default").is_none());
+    let t = variant::text(&s);
+    assert!(t.contains("steps = 8"), "{t}");
+    // the mode cannot change, a bad control changes nothing
+    assert_eq!(vset(&rig, "grim", &["steps=9"], Some("source"))["error"]["code"], "variant_mode");
+    let bad = vset(&rig, "grim", &["steps=9", "nonsense=1"], None);
+    assert_eq!(bad["error"]["code"], "unknown_control");
+    assert_eq!(vcmd(&rig, VariantCommand::Show { name: "grim".into(), workflow: None })["variant"]["changes"][0]["value"], 8, "refused as a whole");
+    assert_eq!(vset(&rig, "Bad Name", &["steps=9"], None)["error"]["code"], "bad_variant_name");
+    let u = vcmd(&rig, VariantCommand::Unset { name: "grim".into(), controls: vec!["negative_prompt".into()] });
+    assert_eq!(u["variant"]["changes"].as_array().unwrap().len(), 1);
+    let r = vcmd(&rig, VariantCommand::Reset { name: "grim".into() });
+    assert_eq!(r["variant"]["changes"], json!([]));
+    assert_eq!(vcmd(&rig, VariantCommand::Remove { name: "grim".into() })["ok"], json!(true));
+    assert_eq!(vcmd(&rig, VariantCommand::Reset { name: "grim".into() })["error"]["code"], "variant_missing");
+    assert!(rig.fixture.requests().is_empty(), "variants make no request");
+    let c = vcmd(&rig, VariantCommand::Controls);
+    assert!(c["controls"].as_array().unwrap().iter().any(|x| x["name"] == "style_prompt" && x["targets"][0]["node"] == "37"));
+}
+
+#[test]
+fn a_run_with_one_variant_item_posts_the_change_and_records_the_variant_and_the_seed() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_plain", "gen_grim"]);
+    assert_eq!(vset(&rig, "grim", &["steps=9", "negative_prompt=smiling", "seed=77"], Some("text_to_image"))["ok"], json!(true));
+    let mut second = item("gen_grim", "advisor");
+    second["variant"] = json!("grim");
+    let list = write_list(&rig, json!([item("gen_plain", "country_leader"), second]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let g = posted(&rig);
+    assert_eq!(g[0]["11"]["inputs"]["steps"], 4, "the item with no variant carries the default");
+    assert_eq!(g[0]["8"]["inputs"]["text"], "");
+    assert_eq!(g[1]["11"]["inputs"]["steps"], 9);
+    assert_eq!(g[1]["8"]["inputs"]["text"], "smiling");
+    assert_eq!(g[1]["11"]["inputs"]["seed"], 41, "the item's own seed wins over the variant's");
+    assert_eq!(v["items"][0]["variant"], Value::Null);
+    assert_eq!(v["items"][0]["seed"], 41);
+    assert_eq!(v["items"][1]["variant"]["name"], "grim");
+    assert_eq!(v["items"][1]["variant"]["changes"].as_array().unwrap().len(), 3, "the record holds every change");
+    assert_eq!(v["items"][1]["variant"]["changes"][0], json!({"control": "steps", "node": "11", "class": "KSampler", "input": "steps", "value": 9}));
+    assert_eq!(v["items"][1]["seed"], 41);
+    assert_eq!(v["terminated"], json!(true));
+    // the shipped workflow on the Pod was only read: both items start from the same defaults
+    assert_eq!(g[0]["13"]["inputs"]["source_filename"], "gen_plain.png");
+}
+
+#[test]
+fn the_default_variant_of_a_run_serves_the_items_of_its_mode_and_the_sheet_names_it() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_a", "gen_b"]);
+    assert_eq!(vset(&rig, "grim", &["steps=9", "seed=77"], Some("text_to_image"))["ok"], json!(true));
+    let mut b = item("gen_b", "advisor");
+    b.as_object_mut().unwrap().remove("seed");
+    let list = write_list(&rig, json!([item("gen_a", "country_leader"), b]));
+    let mut a = run_args(Some(list));
+    a.variant = Some("grim".into());
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["variant"], "grim");
+    assert_eq!(v["items"][0]["variant"]["name"], "grim");
+    assert_eq!(v["items"][1]["seed"], 77, "with no seed of its own the item takes the variant's, and the record says so");
+    let g = posted(&rig);
+    assert!(g.iter().all(|x| x["11"]["inputs"]["steps"] == 9));
+    assert!(v["sheet"].is_string(), "{v}");
+}
+
+#[test]
+fn a_default_variant_of_another_mode_is_skipped_and_the_result_says_so() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_a"]);
+    assert_eq!(vset(&rig, "photo", &["steps=9"], Some("source"))["ok"], json!(true));
+    let list = write_list(&rig, json!([item("gen_a", "country_leader")]));
+    let mut a = run_args(Some(list));
+    a.variant = Some("photo".into());
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["items"][0]["variant"], Value::Null);
+    assert_eq!(v["items"][0]["variant_skipped"], "photo");
+    assert_eq!(posted(&rig)[0]["11"]["inputs"]["steps"], 4);
+}
+
+#[test]
+fn a_variant_whose_input_is_gone_from_the_pinned_workflow_fails_its_item_and_the_run_goes_on() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_ok"]);
+    assert_eq!(vset(&rig, "old", &["steps=9"], Some("text_to_image"))["ok"], json!(true));
+    // a pin change took the node away: the file now names node 12, which the workflow does not have
+    let p = rig.dir.path().join(".hoi4-imagegen/variants/old.json");
+    let mut f: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+    f["changes"][0]["node"] = json!("12");
+    std::fs::write(&p, serde_json::to_string(&f).unwrap()).unwrap();
+    let mut stale = item("gen_stale", "advisor");
+    stale["variant"] = json!("old");
+    let list = write_list(&rig, json!([stale, item("gen_ok", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["items"][0]["ok"], json!(false));
+    assert_eq!(v["items"][0]["error"]["code"], "variant_stale", "{v}");
+    assert!(v["items"][0]["error"]["message"].as_str().unwrap().contains("no node 12"));
+    assert_eq!(v["items"][1]["ok"], json!(true), "the run goes on");
+    assert_eq!(posted(&rig).len(), 1, "the stale item was never sent");
+    assert_eq!(v["terminated"], json!(true));
+}
+
+#[test]
+fn a_list_that_names_a_missing_or_wrong_mode_variant_fails_the_check_and_creates_nothing() {
+    let rig = Rig::new(true);
+    assert_eq!(vset(&rig, "photo", &["steps=9"], Some("source"))["ok"], json!(true));
+    let mut missing = item("gen_a", "country_leader");
+    missing["variant"] = json!("nothing");
+    let mut wrong = item("gen_b", "advisor");
+    wrong["variant"] = json!("photo");
+    let mut badname = item("gen_c", "advisor");
+    badname["variant"] = json!("../x");
+    let list = write_list(&rig, json!([missing, wrong, badname]));
+    let c = batch::check(&rig.ctx(), &CheckArgs { list: Some(list.clone()), example: false, overwrite: false, card: None, variant: None });
+    assert_eq!(c["items"][0]["error"]["code"], "variant_missing");
+    assert_eq!(c["items"][1]["error"]["code"], "variant_mode");
+    assert_eq!(c["items"][2]["error"]["code"], "bad_variant_name");
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list.clone())));
+    assert_eq!(v["error"]["code"], "list_invalid");
+    assert!(sent(&rig, Method::Post).is_empty() && sent(&rig, Method::Delete).is_empty(), "no Pod was made");
+    // a default variant that cannot be read stops the run before anything is created
+    let mut a = run_args(Some(list));
+    a.variant = Some("nothing".into());
+    assert_eq!(batch::run_batch(&rig.ctx(), &a)["error"]["code"], "variant_missing");
+    assert!(sent(&rig, Method::Post).is_empty());
 }

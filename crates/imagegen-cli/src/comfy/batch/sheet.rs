@@ -122,7 +122,8 @@ fn draw_row(img: &mut Rgba, root: &Path, run: &Value, row: &Row<'_>, y: u32) {
     let mut lines: Vec<(String, [u8; 4])> = Vec::new();
     let mut add = |s: String, c: [u8; 4]| lines.extend(wrap(&s, width).into_iter().map(|l| (l, c)));
     add(format!("{name} ({})", if ok { "ok" } else { "FAILED" }), BRIGHT);
-    add(format!("variant {}", r["model"].as_str().or(run["model"].as_str()).unwrap_or("n/a")), LABEL);
+    add(format!("variant {}", r["variant"]["name"].as_str().unwrap_or("default")), LABEL);
+    add(format!("model {}", r["model"].as_str().or(run["model"].as_str()).unwrap_or("n/a")), LABEL);
     match r["seed"].as_u64() {
         Some(s) => add(format!("seed {s}"), LABEL),
         None => add("seed workflow default".to_string(), LABEL),

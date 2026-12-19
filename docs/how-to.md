@@ -341,6 +341,17 @@ ComfyUI runs the same workflow templates on RunPod serverless or on a ComfyUI se
 4. A small test first: `hoi4-imagegen comfy batch run --example` makes the workflow's example picture in a temporary folder and costs a few cents.
 5. Every run that renders at least one item also writes a contact sheet to `.hoi4-imagegen/batch/contact-sheet.png`, and the answer names it in `sheet`. It has one row per item with its name, variant, seed, mode, role, render time, prompt and any error. A photo row shows three pictures at the same framing: the input the workflow prepared, the restored stage and the final portrait. A text row shows only the final one. A picture that is missing is an outlined empty box that says why. If the sheet cannot be written, `sheet` is null and `sheet_error` says why, and the run does not fail.
 
+### Change the look with a variant
+
+A variant is a saved, named difference from the shipped portrait workflow. The shipped workflow is pinned and is never edited. A variant is a small file in your project, `.hoi4-imagegen/variants/<name>.json`, so it travels with the mod in Git. It lists the inputs it changes and nothing else, so it is a recorded difference from the defaults, and its history lists every edit.
+
+* `hoi4-imagegen comfy variant controls` lists the controls (`style_prompt`, `negative_prompt`, `style_strength`, `guidance`, `steps`, `cfg`, `denoise`, `seed`, `background`, `background_image`). Each one is the workflow's own input behind a short name.
+* `hoi4-imagegen comfy variant set grim steps=8 style_strength=0.8` makes the variant or edits it. A photo variant is the default, and `--mode text_to_image` makes a text one. `raw:<node>:<class>:<input>=<value>` edits any input of the workflow.
+* `comfy variant list`, `comfy variant show grim` and `comfy variant unset grim steps` read and edit it. `show --workflow <the pinned api file>` puts each default beside the change.
+* `comfy variant reset grim` takes every change out, so the variant is the defaults again. `comfy variant remove grim` deletes the file.
+* A list item can name `"variant": "grim"`, and `comfy batch run --variant grim` is the variant of the items that name none. A default variant of the other mode is skipped, and the item's result says `variant_skipped`. An item's own seed and prompt always win over the variant.
+* Each portrait's result records `variant` (its name and every change, or `null` for the defaults) and the `seed` it was made with. The contact sheet shows both. If a pin change removes something a variant changes, the item fails with `variant_stale` and the run goes on.
+
 FLUX.2 Klein is under the FLUX Non-Commercial License. Check that it fits your use before you publish a mod with its pictures.
 
 ### By hand, with the ready RunPod template
