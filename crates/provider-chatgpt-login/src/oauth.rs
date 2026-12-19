@@ -277,10 +277,28 @@ pub fn success_page() -> String {
 /// Shown when the sign-in did not finish: the escaped `reason` and what to do next.
 pub fn failure_page(reason: &str) -> String {
     let body = format!(
-        "<h1>Sign-in did not finish</h1><p class=\"reason\">{}</p><p>Run <code>hoi4-imagegen login</code> again from your terminal, or ask your agent to sign in again.</p><button id=\"close\" type=\"button\">Close this tab</button><p class=\"note\">Keep sign-in to your own account on your own computer. <code>hoi4-imagegen login-risk-note</code> prints the full note.</p>",
+        "<h1>Sign-in did not finish</h1><p>{}</p><p class=\"reason\">{}</p><p>Run <code>hoi4-imagegen login</code> again from your terminal, or ask your agent to sign in again.</p><button id=\"close\" type=\"button\">Close this tab</button><p class=\"note\">Keep sign-in to your own account on your own computer. <code>hoi4-imagegen login-risk-note</code> prints the full note.</p>",
+        plain_reason(reason),
         html_escape(reason)
     );
     page("Sign-in did not finish - HOI4 Imagegen", BAD_SVG, &body)
+}
+
+/// One plain sentence for a person who is not a developer, shown above the raw reason.
+fn plain_reason(reason: &str) -> &'static str {
+    if reason.contains("access_denied") {
+        "You closed the sign-in page or chose not to allow access."
+    } else if reason.starts_with("sign-in was refused") {
+        "OpenAI did not allow this sign-in."
+    } else if reason.contains("state value does not match") {
+        "This page belongs to a different or older sign-in attempt, so it was ignored."
+    } else if reason.contains("has no code") {
+        "The sign-in came back without the approval the tool needs."
+    } else if reason.contains("not the callback path") {
+        "This address is not part of the sign-in."
+    } else {
+        "The sign-in reached this computer, but it could not be completed."
+    }
 }
 
 /// Listen on 127.0.0.1 for the redirect and return the authorization code. Stops after `timeout`.
@@ -523,7 +541,7 @@ mod tests {
         let (r, resp) = serve("/auth/callback?error=access_denied&state=S", |_| Ok(()));
         assert!(r.unwrap_err().contains("refused") && resp.starts_with("HTTP/1.1 400") && resp.contains("Sign-in did not finish"));
         assert!(resp.contains("Content-Security-Policy: default-src 'none'"));
-        assert!(resp.contains("access_denied"));
+        assert!(resp.contains("access_denied") && resp.contains("You closed the sign-in page or chose not to allow access."));
 
         let (r, resp) = serve("/auth/callback?error=%3Cscript%3Ex%3C%2Fscript%3E&state=S", |_| Ok(()));
         assert!(r.is_err() && !resp.contains("<script>x") && resp.contains("&lt;script&gt;x"));
