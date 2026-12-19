@@ -103,7 +103,7 @@ impl Engine {
         }
         let store = provider_chatgpt_login::store::CredentialStore::for_environment(&*self.env).ok()?;
         let login = self.config.provider("chatgpt_login");
-        let setting = concurrency_setting(&*self.env, login.concurrency, login.concurrency_confirmed);
+        let setting = concurrency_setting(&*self.env, login.concurrency);
         Some(Route::new(store.state_dir()).report(&setting, self.clock.now_secs()))
     }
 
@@ -368,24 +368,20 @@ impl Engine {
     /// finishes in the background when the user completes it in the browser, and `hoi4.image_status` then reports
     /// it. Nothing is asked and nothing is typed: signing in accepts the risk note (maintainer, 2026-11-05).
     pub fn login(&self) -> EResult<Value> {
-        use provider_chatgpt_login::{cli, route::Route, store::CredentialStore};
-        provider_chatgpt_login::evaluate_gates(crate::plugin::plugin_mode(self.mode))
-            .map_err(|e| EngineError::new("login_unavailable", e, RetryClass::Terminal))?;
-        let store = CredentialStore::for_environment(&*self.env).map_err(|e| EngineError::new("login_unavailable", e, RetryClass::Terminal))?;
-        let revoked = Route::new(store.state_dir()).state().revoked_message();
-        if revoked.is_none() {
-            if let Ok(Some(c)) = store.load() {
-                return Ok(json!({"status": "already_signed_in", "state": provider_chatgpt_login::provider::describe(&c)}));
-            }
-        }
+        use provider_chatgpt_login::cli;
         // HOI4_IMAGEGEN_NO_BROWSER only prints the address, for a machine where opening a browser is unwanted
         let print_only = self.env.get("HOI4_IMAGEGEN_NO_BROWSER").is_some();
-        let started = cli::start_login(&*self.env, crate::plugin::plugin_mode(self.mode), &mut |url| {
+        // signed in and merely held, a page already open, or a page already opened for this sign-out: no page opens
+        let started = match cli::start_login(&*self.env, crate::plugin::plugin_mode(self.mode), &mut |url| {
             if !print_only {
                 cli::open_browser(url);
             }
         })
-        .map_err(|e| EngineError::new("login_unavailable", e, RetryClass::Terminal))?;
+        .map_err(|e| EngineError::new("login_unavailable", e, RetryClass::Terminal))?
+        {
+            cli::LoginStart::Answered(answer) => return Ok(answer),
+            cli::LoginStart::Started(s) => s,
+        };
         Ok(json!({
             "status": "browser_opened",
             "url": started.url,

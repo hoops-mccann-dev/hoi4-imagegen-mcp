@@ -43,6 +43,10 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // the ChatGPT-login route's learned limit and budget, so a person reading the server's log sees them at start
+    if let Some(r) = engine.chatgpt_route_report() {
+        eprintln!("hoi4-imagegen-mcp: {}", imagegen_mcp::engine::route_start_line(&r));
+    }
     let server = ImageServer::new(Arc::new(engine));
     let service = match server.serve(stdio()).await {
         Ok(s) => s,

@@ -118,11 +118,13 @@ The family's rules already describe vanilla's form, so the brief only names the 
 |---|---|
 | `not signed in: run hoi4-imagegen login` | There are no stored tokens. Run `hoi4-imagegen login`, or use another provider |
 | `the backend rejected the token (401): sign in again`, or the access token expired with no refresh token | The sign-in is no longer valid. Run `hoi4-imagegen login` again |
-| `rate limited by the ChatGPT plan (429)` | The server asked the route to wait, and it still refused after three more tries. Every request on your machine waits for the server's retry time. Retry with the same `idempotency_key`, or use an API provider |
+| `rate limited by the ChatGPT plan (429)` | The server asked the route to wait. Nothing more is sent from your machine until the time in `resets_at` (`retry_after_secs` seconds), and the budget is halved. Wait that long, then retry with the same `idempotency_key`. Signing in again does not help |
 | `ChatGPT plan limit reached` or `ChatGPT weekly limit reached` | A usage window of your plan is used up. Every request waits until the reset the message names. Wait, run `hoi4-imagegen end-rate-limit` to try sooner, or use an API provider |
-| `warning: the ChatGPT-login route is climbing back after a rate limit` | Nothing to do: after the server's retry time the route goes 1, 2, 4, 8 and back to your number, one step per clean batch |
+| `warning: a 429 ... halved the ChatGPT-login budget` | Nothing to do: the budget widens again by one step after each clean 10 minutes |
+| `already signed in. The route is held until ...` | `hoi4-imagegen login` opened no page because a wait is not a sign-out. Wait until the time it names. `--force` signs in again on purpose |
+| `the ChatGPT-login budget ... is used up; the next request may start at ...` | The machine's budget of requests per 10 minutes is full. Call again at the time it names |
 | `warning: the ChatGPT-login route dropped to one request at a time` | The backend twice could not verify model access. It goes back to several at a time on its own, at the time the warning names |
-| `every ChatGPT-login slot on this machine is in use` | Other hoi4-imagegen requests used every slot for 10 minutes. Try again shortly. `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` (default 11, more than 11 needs `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`) sets how many requests may run at once |
+| `every ChatGPT-login slot on this machine is in use` | Other hoi4-imagegen requests used every slot for 10 minutes. Try again shortly. `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` (1 to 8, default 8, the budget starts at 3) caps how many requests may run at once |
 | `the provider's safety system refused this image` (a moderation block) | The brief or a reference was refused. Change the brief or the references and plan again. |
 | The backend ran another model, another effort, or did not say what it ran | The image was refused and not used. The route accepts only `gpt-6-luna`, at the effort it asked for (or the backend's default after the named efforts were refused). Retry later. If it keeps happening, the backend may have changed, so report it |
 | A plan that names a different model for the ChatGPT login | Refused at plan time. Leave `model` out |

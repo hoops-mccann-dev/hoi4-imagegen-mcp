@@ -152,7 +152,7 @@ fn a_401_is_recorded_reported_everywhere_and_no_call_is_made_afterwards() {
     assert!(e.message.ends_with("code token_revoked): run `hoi4-imagegen login` to sign in again"), "{}", e.message);
     assert_eq!(rig.backend_calls(), 1);
     let route = rig.route().with_clock(rig.clock.clone());
-    assert_eq!(route.effective_concurrency(), route.concurrency() - 1, "a sign-out lowers the learned limit by one, not to one request");
+    assert_eq!(route.effective_concurrency(), 2, "a sign-out lowers the learned limit by one (from the three in use), not to one request");
 
     // the record holds a time and a code, never a secret, a header or the body text
     let raw = std::fs::read_to_string(rig.dir.path().join("route-state.json")).unwrap();
@@ -178,7 +178,7 @@ fn a_401_is_recorded_reported_everywhere_and_no_call_is_made_afterwards() {
     assert!(rig.provider.revocation_notice().unwrap().contains("hoi4-imagegen login"));
     let status = provider_chatgpt_login::cli::status_text_at(&rig.store(), NOW).unwrap();
     assert!(!status.contains("warning"), "a sign-out is no warning: {status}");
-    assert!(status.contains("learned limit is 10") && status.contains("1 sign-outs"), "{status}");
+    assert!(status.contains("learned limit is 2") && status.contains("1 sign-outs"), "{status}");
 
     // `login-status --check` makes no call either
     let e = rig.provider.check(&ctx(&rig.sleeper)).unwrap_err();
@@ -191,11 +191,7 @@ fn a_401_is_recorded_reported_everywhere_and_no_call_is_made_afterwards() {
     let out = rig.generate().unwrap();
     assert!(!out.notes.iter().any(|n| n.starts_with("warning:")), "{:?}", out.notes);
     assert_eq!(rig.backend_calls(), 2);
-    assert_eq!(
-        rig.route().with_clock(rig.clock.clone()).effective_concurrency(),
-        rig.route().concurrency() - 1,
-        "it carries on at the learned limit"
-    );
+    assert_eq!(rig.route().with_clock(rig.clock.clone()).effective_concurrency(), 2, "it carries on at the learned limit");
 
     // every sign-out lowers it by one more, for every process, until the reset
     rig.fixture.clear_route(Method::Post, BACKEND_PATH).respond(Method::Post, BACKEND_PATH, 401, &[], REVOKED_BODY);
@@ -203,11 +199,11 @@ fn a_401_is_recorded_reported_everywhere_and_no_call_is_made_afterwards() {
     assert!(rig.generate().is_err());
     rig.route().clear().unwrap();
     let route = rig.route().with_clock(rig.clock.clone());
-    assert_eq!(route.effective_concurrency(), route.concurrency() - 2);
+    assert_eq!(route.effective_concurrency(), 1);
     let status = provider_chatgpt_login::cli::status_text_at(&rig.store(), NOW + 3600).unwrap();
     assert!(status.contains("hoi4-imagegen reset-concurrency") && status.contains("2 sign-outs"), "{status}");
     assert!(route.reset_concurrency().unwrap());
-    assert_eq!(route.effective_concurrency(), route.concurrency());
+    assert_eq!(route.effective_concurrency(), 3, "back to the budget");
 }
 
 #[test]
@@ -370,8 +366,7 @@ fn a_used_up_5_hour_window_holds_until_its_reset_then_the_full_number_at_once() 
     let (waited, out) = rig.timed();
     assert!(out.unwrap_err().message.contains("Nothing was sent"));
     assert_eq!((waited, rig.backend_calls()), (0, 1));
-    let status =
-        route::report(&rig.route().state(), &route::concurrency_setting(&imagegen_core::config::MapEnv::from_pairs(&[]), None, None), NOW + 60);
+    let status = route::report(&rig.route().state(), &route::concurrency_setting(&imagegen_core::config::MapEnv::from_pairs(&[]), None), NOW + 60);
     assert!(status["plan_limit"]["message"].as_str().unwrap().contains("in 2 h 9 min"), "{status}");
     assert_eq!(status["plan_usage"]["text"], "5-hour window 100% used, weekly window 41% used");
 
@@ -386,7 +381,7 @@ fn a_used_up_5_hour_window_holds_until_its_reset_then_the_full_number_at_once() 
     );
     rig.clock.0.store(reset, Ordering::SeqCst);
     rig.timed().1.expect("the recorded success after the reset");
-    assert_eq!(rig.at_once(), 11);
+    assert_eq!(rig.at_once(), 4, "a plan window halves nothing, and the clean hours since widen the budget one step");
     let st = rig.route().state();
     assert!(st.plan_limit.is_none() && st.rate_limit.is_none());
     assert_eq!(st.plan_usage.and_then(|u| u.primary).map(|w| w.used_percent), Some(1.0));
@@ -412,43 +407,31 @@ fn a_weekly_limit_says_so_and_a_missing_reset_time_is_said_honestly() {
 
 /// The 429 itself is INJECTED (not recorded); the success is the recorded one.
 #[test]
-fn a_429_with_retry_after_30_holds_about_30_seconds_and_then_ramps() {
+fn a_429_is_never_retried_inside_a_call_it_answers_the_wait_and_halves_the_budget() {
     let rig = Rig::new(None);
     rig.queue_429(&[("retry-after", "30")]);
+    let (waited, out) = rig.timed();
+    let e = out.unwrap_err();
+    assert_eq!((waited, rig.backend_calls()), (0, 1), "one request, no retry inside the call");
+    assert_eq!((e.kind, e.retry, e.status), (ErrorKind::RateLimited, RetryClass::WaitUntil, Some(429)));
+    assert_eq!((e.retry_after_secs(), e.resets_at()), (Some(30), Some(imagegen_core::hashing::rfc3339_utc(NOW + 30).as_str())));
+    assert!(e.message.contains("Signing in again does not help"), "{}", e.message);
+    assert_eq!(rig.hold_until(), NOW + 30, "every process and tool on the machine reads the same retry time");
+    assert_eq!(rig.at_once(), 1, "three halved");
+
+    // the next call waits out the hold, then sends; its answer carries the warning
     let (waited, out) = rig.timed();
     let out = out.expect("the recorded success after the hold");
     assert_eq!((waited, rig.backend_calls()), (30, 2));
-    assert_eq!(rig.hold_until(), NOW + 30, "every process and tool on the machine reads the same retry time");
-    assert_eq!(rig.at_once(), 2, "one clean request: two at once");
     let warning = out.notes.iter().find(|n| n.starts_with("warning:")).expect("a warning note");
-    assert!(warning.starts_with("warning: the ChatGPT-login route is climbing back after a rate limit (http_429)"), "{warning}");
-    assert_eq!(rig.provider.fallback_notice().as_deref(), warning.strip_prefix("warning: "));
+    assert!(warning.contains("halved the ChatGPT-login budget on this machine to 1 at once and 12 per 10 minutes"), "{warning}");
 
-    // clean batches of 2, 4 and 8 requests take it back to the configured number
-    let mut seen = Vec::new();
-    for _ in 0..14 {
-        rig.timed().1.unwrap();
-        seen.push(rig.at_once());
-    }
-    assert_eq!(seen, [2, 4, 4, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8, 11]);
-    assert!(rig.route().state().ramp.is_none() && rig.provider.fallback_notice().is_none());
-}
-
-#[test]
-fn a_second_429_during_the_ramp_drops_one_step_and_holds_for_its_own_time() {
-    let rig = Rig::new(None);
-    rig.queue_429(&[("retry-after", "30")]);
-    rig.timed().1.unwrap();
-    rig.timed().1.unwrap();
-    rig.timed().1.unwrap();
-    assert_eq!(rig.at_once(), 4);
-
+    // a second 429 within the hour holds twice as long
     rig.clock.0.fetch_add(1000, Ordering::SeqCst);
     rig.queue_429(&[("retry-after", "45")]);
-    let (waited, out) = rig.timed();
-    out.unwrap();
-    assert_eq!(waited, 45, "its own retry time, not hours");
-    assert_eq!(rig.at_once(), 2, "from four down one step");
+    let e = rig.timed().1.unwrap_err();
+    assert_eq!(e.retry_after_secs(), Some(90), "45 s doubled");
+    assert_eq!(rig.backend_calls(), 3);
 }
 
 #[test]
@@ -457,30 +440,30 @@ fn a_429_without_a_retry_time_holds_60_seconds_and_an_absurd_one_is_capped() {
         let rig = Rig::new(None);
         rig.queue_429(headers);
         let (waited, out) = rig.timed();
-        out.unwrap();
-        assert_eq!((waited, rig.hold_until()), (secs, NOW + secs as i64));
+        assert_eq!(out.unwrap_err().retry_after_secs(), Some(secs as i64));
+        assert_eq!((waited, rig.hold_until()), (0, NOW + secs as i64));
     }
 }
 
 #[test]
-fn a_429_that_never_ends_stops_after_the_limit_and_the_next_call_waits_first() {
+fn a_429_that_never_ends_sends_one_request_per_call_and_each_call_waits_its_hold_first() {
     let rig = Rig::new(None);
     rig.fixture.respond(Method::Post, BACKEND_PATH, 429, &[], "slow down");
-
+    let mut log = Vec::new();
+    for _ in 0..4 {
+        let (waited, out) = rig.timed();
+        let e = out.unwrap_err();
+        assert_eq!(e.retry, RetryClass::WaitUntil);
+        log.push((waited, e.retry_after_secs().unwrap_or(-1)));
+    }
+    // 60 s, then doubled each time within the hour; a hold longer than five minutes is refused, not slept through
+    assert_eq!(log, [(0, 60), (60, 120), (120, 240), (240, 480)]);
+    assert_eq!(rig.backend_calls(), 4, "one request per call");
     let (waited, out) = rig.timed();
     let e = out.unwrap_err();
-    assert_eq!((e.kind, e.status), (ErrorKind::RateLimited, Some(429)));
-    assert!(e.message.contains("; warning: the ChatGPT-login route is climbing back after a rate limit (http_429)"), "{}", e.message);
-    assert_eq!(rig.backend_calls() as u32, 1 + route::RATE_LIMIT_MAX_RETRIES);
-    assert_eq!(waited, 60 * u64::from(route::RATE_LIMIT_MAX_RETRIES));
-    assert_eq!(rig.hold_until(), NOW + 240);
-
-    // the next call, from any process, waits out the last hold before it sends
-    rig.fixture.clear_route(Method::Post, BACKEND_PATH).respond(Method::Post, BACKEND_PATH, 200, &[], RECORDED);
-    let (waited, out) = rig.timed();
-    out.unwrap();
-    assert_eq!(waited, 60);
-    assert!(rig.route().state().rate_limit.is_none());
+    assert_eq!((waited, rig.backend_calls(), e.retry), (0, 4, RetryClass::WaitUntil), "refused at once, nothing sent");
+    assert!(e.message.contains("Nothing was sent"), "{}", e.message);
+    assert_eq!(e.retry_after_secs(), Some(480));
 }
 
 /// A sign-out is not a rate limit: the route stops and reports it, and nothing climbs through it.
@@ -489,6 +472,7 @@ fn a_sign_out_after_a_429_stops_the_route() {
     let rig = Rig::new(None);
     rig.fixture.respond(Method::Post, BACKEND_PATH, 429, &[("retry-after", "30")], "slow down");
     rig.fixture.respond(Method::Post, BACKEND_PATH, 401, &[], REVOKED_BODY);
+    assert_eq!(rig.timed().1.unwrap_err().retry, RetryClass::WaitUntil);
     let e = rig.timed().1.unwrap_err();
     assert_eq!((e.kind, e.retry), (ErrorKind::Auth, RetryClass::RequiresAuthorization));
     assert!(e.message.starts_with("signed out by the server"), "{}", e.message);
@@ -600,7 +584,7 @@ fn a_caller_that_waits_too_long_gets_the_clear_error() {
     let rig = Rig::new(None);
     rig.fixture.respond(Method::Post, BACKEND_PATH, 200, &[], RECORDED);
     // other "processes" hold every slot; the sleeper does not sleep, so the bounded wait runs out at once
-    let n = rig.provider.concurrency();
+    let n = rig.at_once();
     let held: Vec<_> = (0..n).map(|_| rig.route().acquire(&CancelToken::new(), &*rig.sleeper).unwrap()).collect();
     let e = rig.generate().unwrap_err();
     assert!(

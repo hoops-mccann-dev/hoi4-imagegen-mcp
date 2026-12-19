@@ -65,7 +65,7 @@ pub fn register(
         };
     }
     let login_config = config.provider("chatgpt_login");
-    match ChatGptLoginProvider::from_environment_confirmed(env, transport, login_config.concurrency, login_config.concurrency_confirmed) {
+    match ChatGptLoginProvider::from_environment_with(env, transport, login_config.concurrency) {
         Ok(p) => {
             // only the MCP server lives long enough to wait for the browser (decision D-143)
             let p =

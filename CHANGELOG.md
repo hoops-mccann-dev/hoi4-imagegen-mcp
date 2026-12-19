@@ -2,6 +2,18 @@
 
 Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
 
+## 1.0.1 (unreleased)
+
+ChatGPT-login route:
+
+- A wait is no longer read as a sign-out. A refusal during a plan-limit hold, a 429 hold or any hold file now carries `retry_class: wait_until` with `retry_after_secs` and `resets_at`, in the MCP tool result and in `--json`, and never `requires_authorization`. A caller's script once read that class as a sign-out and ran `hoi4-imagegen login` 138 times in 5 minutes from 7 processes.
+- No sign-in loop. `hoi4-imagegen login` and `hoi4.image_login` open no page while you are signed in and the server has not signed you out. They answer at once that you are already signed in and when the hold ends (`already_signed_in: true`). `--force` signs in again on purpose. After a sign-out by the server at most one sign-in page opens, however often callers ask.
+- An adaptive budget replaces the fixed eleven at once. One budget for every process starts at 3 at once and 24 generation requests per 10 minutes, widens by 1 and 6 after each clean 10 minutes up to 8 and 60, and halves on every 429 down to 1 and 6. A request that would pass it waits its turn (up to 10 minutes per call), and status shows `budget`, `next_slot_at` and `eta_secs`.
+- A 429 is never retried inside a call. The server's retry time holds every caller, and each further 429 within an hour doubles the hold, up to 30 minutes.
+- A configured `concurrency` above 8 is refused with a message, not lowered without a word. `concurrency_confirmed` is read and ignored.
+- The MCP server prints the route's learned limit and budget to standard error when it starts.
+- Why these numbers. They are measured starting values from one account's ledger, not a known limit of the server. Weeks at 1 to 3 at once, and days of up to 27 and 48 pictures per 10 minutes, passed without a sign-out. A heavy batch at about 11 at once (30 to 34 pictures per 10 minutes for 50 minutes) ended in a sign-out, and another at 9 to 11 at once (about 100 pictures in 20 minutes) was followed by 21 rate limits over three hours of retries and then a sign-out. Sign-outs also came on quiet days with at most 4 to 8 pictures per 10 minutes, so the rate alone does not predict one. The plan window and retrying into 429s are the real limits.
+
 ## 1.0.0 (2026-12-19)
 
 - New families: `ace_portrait`, `loading_screen`, `game_rule_icon`, `ideology_icon`, `texticon` and `equipment_archetype`, each measured on vanilla.

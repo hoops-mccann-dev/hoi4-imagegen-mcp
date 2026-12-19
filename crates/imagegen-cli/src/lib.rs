@@ -83,6 +83,10 @@ pub enum Command {
         /// Kept for old scripts: there is no question any more, so it does nothing.
         #[arg(long)]
         accept_risk: bool,
+        /// Open a sign-in page even when signed in, or when a page was already opened for the same sign-out. Without
+        /// it `login` opens nothing while signed in (a rate or plan limit is a wait, not a sign-out).
+        #[arg(long)]
+        force: bool,
     },
     /// Show whether you are signed in to ChatGPT, and whether the server revoked the sign-in. No project needed.
     LoginStatus {
@@ -324,7 +328,7 @@ pub struct InstallArgs {
 /// The account commands, which need no project. `None` for every other command.
 pub fn account_action(command: &Command) -> Option<(&str, bool)> {
     match command {
-        Command::Login { accept_risk } => Some(("login", *accept_risk)),
+        Command::Login { accept_risk, force } => Some((if *force { "login-force" } else { "login" }, *accept_risk)),
         Command::LoginStatus { check } => Some((if *check { "status-check" } else { "status" }, false)),
         Command::LoginRiskNote => Some(("risk-note", false)),
         Command::ResetConcurrency => Some(("reset-concurrency", false)),
@@ -663,7 +667,7 @@ fn note_login_revocation(s: &mut Value, env: &dyn imagegen_core::config::EnvSour
 fn note_route_state(s: &mut Value, env: &dyn imagegen_core::config::EnvSource, now: i64) {
     use provider_chatgpt_login::route::{concurrency_setting, Route};
     let Some(store) = provider_chatgpt_login::store::CredentialStore::for_environment(env).ok() else { return };
-    s["chatgpt_login"]["route"] = Route::new(store.state_dir()).report(&concurrency_setting(env, None, None), now);
+    s["chatgpt_login"]["route"] = Route::new(store.state_dir()).report(&concurrency_setting(env, None), now);
 }
 
 fn route_text(r: &Value) -> Option<String> {
@@ -691,10 +695,16 @@ fn route_text(r: &Value) -> Option<String> {
             r["concurrency"]["reset"].as_str().unwrap_or("hoi4-imagegen reset-concurrency")
         ));
     }
-    let above = r["concurrency"]["needs_confirmation_above"].as_u64().unwrap_or(11);
-    if configured > above && r["concurrency"]["confirmed"] != json!(true) {
+    if let Some(m) = r["concurrency"]["refused"].as_str() {
+        t.push_str(&format!("  error: {m}\n"));
+    }
+    if let Some(b) = r["budget"].as_object() {
         t.push_str(&format!(
-            "  warning: {configured} at once were asked for, but more than {above} needs your confirmation (concurrency_confirmed = true beside concurrency in .hoi4-imagegen/config.toml), so the route uses {above}\n"
+            "  budget: {} at once and {} per 10 minutes now ({} started in the last 10 minutes), next request at {}\n",
+            b["at_once"],
+            b["per_10_min"],
+            b["started_last_10_min"],
+            r["next_slot_at"].as_str().unwrap_or("?")
         ));
     }
     if let Some(m) = r["model_access_unverified"].as_object() {
@@ -1195,17 +1205,17 @@ mod tests {
         note_route_state(&mut s, &env, now);
         let text = doctor_text(&s);
         assert!(text.contains("sign-in revoked by the server: YES"));
-        // the revocation lowered the learned limit from 11 to 10, and the doctor says so
-        assert!(text.contains("requests at once: 10 (configured 11)"), "{text}");
-        assert!(text.contains("warning: the learned limit is 10 at once, lowered by one at each of the 1 sign-outs by the server"), "{text}");
+        // the revocation lowered the learned limit from the three in use to two, and the doctor says so
+        assert!(text.contains("requests at once: 2 (configured 8)"), "{text}");
+        assert!(text.contains("warning: the learned limit is 2 at once, lowered by one at each of the 1 sign-outs by the server"), "{text}");
         assert!(text.contains("hoi4-imagegen reset-concurrency"), "{text}");
         assert!(s["chatgpt_login"]["route"]["fallback"].is_null(), "no fall back to one at a time");
-        assert_eq!(s["chatgpt_login"]["route"]["concurrency"]["learned_limit"], json!(10));
+        assert_eq!(s["chatgpt_login"]["route"]["concurrency"]["learned_limit"], json!(2));
         // the learned limit does not expire
         let mut s = json!({"chatgpt_login": {"state": "signed in"}});
         note_route_state(&mut s, &env, now - 10 + 30 * 86_400);
         let text = doctor_text(&s);
-        assert!(text.contains("requests at once: 10 (configured 11)"), "{text}");
+        assert!(text.contains("requests at once: 2 (configured 8)"), "{text}");
     }
 
     #[test]
@@ -1237,8 +1247,7 @@ mod tests {
         note_route_state(&mut s, &env, now);
         let text = doctor_text(&s);
         assert!(
-            text.contains("requests at once: 1 (configured 11)")
-                && text.contains("warning: the ChatGPT-login route dropped to one request at a time"),
+            text.contains("requests at once: 1 (configured 8)") && text.contains("warning: the ChatGPT-login route dropped to one request at a time"),
             "{text}"
         );
         assert!(text.contains("(model_access_unverified)"), "{text}");

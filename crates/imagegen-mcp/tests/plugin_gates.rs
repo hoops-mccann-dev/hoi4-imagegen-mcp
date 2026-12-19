@@ -124,39 +124,34 @@ fn the_login_tool_reports_an_existing_sign_in_and_is_refused_hosted() {
     assert!(e.status()["chatgpt_login"]["state"].as_str().unwrap().contains("hoi4.image_login"));
 }
 
-/// D-141: `[providers.chatgpt_login] concurrency` reaches the provider and `hoi4.image_status`, the environment variable
-/// wins over it, a number above 11 needs the user's confirmation, the default is 11, and the route block shows the
-/// hold and the ramp after a rate limit. No request is made.
+/// `[providers.chatgpt_login] concurrency` reaches the provider and `hoi4.image_status`, the environment variable wins
+/// over it, a number above the ceiling of 8 is refused (1.0.1), the default is the ceiling with the budget starting at
+/// three, and the route block shows the hold and the halved budget after a rate limit. No request is made.
 #[test]
 fn the_configured_concurrency_and_a_fall_back_show_in_the_status_route_block() {
     let (_d, e) = open("", RunMode::LocalStdio, false, &[]);
     let r = &e.status()["chatgpt_login"]["route"];
-    assert_eq!((r["concurrency"]["configured"].as_u64(), r["concurrency"]["effective"].as_u64()), (Some(11), Some(11)), "the default is eleven: {r}");
+    assert_eq!(
+        (r["concurrency"]["configured"].as_u64(), r["concurrency"]["effective"].as_u64()),
+        (Some(8), Some(3)),
+        "the ceiling, and the budget starts at three: {r}"
+    );
     assert!(r["fallback"].is_null() && r["concurrency"]["reason"].is_null());
+    assert_eq!((r["budget"]["at_once"].as_u64(), r["budget"]["per_10_min"].as_u64()), (Some(3), Some(24)));
 
     let (d, e) = open("[providers.chatgpt_login]\nconcurrency = 2\n", RunMode::LocalStdio, false, &[]);
     assert_eq!(e.status()["chatgpt_login"]["route"]["concurrency"]["configured"], 2);
-    // the variable wins; above eleven without a confirmation the route uses eleven and says why
+    // the variable wins; above the ceiling of eight it is refused with the reason, never lowered quietly
     let (_d2, e2) = open("[providers.chatgpt_login]\nconcurrency = 2\n", RunMode::LocalStdio, false, &[("HOI4_IMAGEGEN_CHATGPT_CONCURRENCY", "20")]);
     let c2 = e2.status()["chatgpt_login"]["route"]["concurrency"].clone();
-    assert_eq!((c2["configured"].as_u64(), c2["effective"].as_u64(), c2["confirmed"].as_bool()), (Some(20), Some(11), Some(false)), "{c2}");
-    assert!(c2["reason"].as_str().unwrap().contains("concurrency_confirmed = true"), "{c2}");
-    // confirmed in the environment, or beside the number in the config: the number is used
-    let (_d3, e3) = open(
-        "[providers.chatgpt_login]\nconcurrency = 2\n",
-        RunMode::LocalStdio,
-        false,
-        &[("HOI4_IMAGEGEN_CHATGPT_CONCURRENCY", "20"), ("HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED", "1")],
-    );
-    let c3 = e3.status()["chatgpt_login"]["route"]["concurrency"].clone();
-    assert_eq!((c3["configured"].as_u64(), c3["effective"].as_u64(), c3["confirmed"].as_bool()), (Some(20), Some(20), Some(true)), "{c3}");
-    let (_d4, e4) = open("[providers.chatgpt_login]\nconcurrency = 30\nconcurrency_confirmed = true\n", RunMode::LocalStdio, false, &[]);
-    assert_eq!(e4.status()["chatgpt_login"]["route"]["concurrency"]["effective"], 30);
-    let (_d5, e5) = open("[providers.chatgpt_login]\nconcurrency = 30\n", RunMode::LocalStdio, false, &[]);
-    assert_eq!(e5.status()["chatgpt_login"]["route"]["concurrency"]["effective"], 11, "no confirmation, so eleven");
+    assert_eq!(c2["configured"].as_u64(), Some(20), "{c2}");
+    assert!(c2["refused"].as_str().unwrap().contains("above the ceiling of 8"), "{c2}");
+    let (_d5, e5) = open("[providers.chatgpt_login]\nconcurrency = 30\nconcurrency_confirmed = true\n", RunMode::LocalStdio, false, &[]);
+    assert!(e5.status()["chatgpt_login"]["route"]["concurrency"]["refused"].is_string(), "an older confirmation does not lift the ceiling");
     let (_d6, e6) = open("[providers.chatgpt_login]\nconcurrency = 2\n", RunMode::LocalStdio, false, &[("HOI4_IMAGEGEN_CHATGPT_CONCURRENCY", "10")]);
     let c6 = &e6.status()["chatgpt_login"]["route"]["concurrency"];
-    assert_eq!((c6["configured"].as_u64(), c6["effective"].as_u64()), (Some(10), Some(10)), "ten is kept as ten");
+    assert_eq!(c6["configured"].as_u64(), Some(10), "ten is shown as asked");
+    assert!(c6["refused"].as_str().unwrap().contains("10 ChatGPT-login requests at once"), "and refused, not clamped: {c6}");
 
     // SYNTHETIC state: a 429 recorded on this machine a minute ago
     let route = provider_chatgpt_login::route::Route::new(CredentialStore::at(d.path().join("chatgpt-auth.json")).state_dir());
@@ -167,9 +162,9 @@ fn the_configured_concurrency_and_a_fall_back_show_in_the_status_route_block() {
         .unwrap();
     let r = &e.status()["chatgpt_login"]["route"];
     assert_eq!(r["concurrency"]["effective"], 1);
-    assert_eq!((r["ramp"]["code"].as_str(), r["ramp"]["level"].as_u64()), (Some("http_429"), Some(1)));
-    assert_eq!(r["rate_limit"]["wait_secs"], 50);
-    assert!(r["ramp"]["message"].as_str().unwrap().starts_with("the ChatGPT-login route is climbing back after a rate limit"));
+    assert_eq!((r["budget"]["at_once"].as_u64(), r["budget"]["per_10_min"].as_u64(), r["budget"]["halvings"].as_u64()), (Some(1), Some(12), Some(1)));
+    assert_eq!((r["rate_limit"]["wait_secs"].as_i64(), r["eta_secs"].as_i64()), (Some(50), Some(50)));
+    assert!(r["ramp"].is_null());
 
     // hosted mode has no route block
     let (_d, e) = open("", RunMode::Hosted, false, &[]);

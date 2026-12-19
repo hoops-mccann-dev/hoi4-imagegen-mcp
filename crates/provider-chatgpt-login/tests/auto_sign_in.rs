@@ -226,7 +226,7 @@ fn status_waits_for_the_sign_in_and_the_landing_clears_everything_and_a_new_revo
     let p = m.process(Some(browser.auto(Duration::from_secs(3600))));
     m.server_signs_out();
     generate(&p);
-    let setting = concurrency_setting(&MapEnv::from_pairs(&[]), None, None);
+    let setting = concurrency_setting(&MapEnv::from_pairs(&[]), None);
     let r = m.route().report(&setting, NOW + 60);
     let s = &r["sign_in"];
     assert_eq!(s["state"], "waiting_for_sign_in", "{s}");
@@ -245,14 +245,14 @@ fn status_waits_for_the_sign_in_and_the_landing_clears_everything_and_a_new_revo
     assert!(m.route().report(&setting, NOW + 120)["sign_in"].is_null());
     wait_for("the listener to end", || !m.route().sign_in_owner_alive());
     // the learned limit of the sign-out stays (decision D-141)
-    assert_eq!(m.route().state().learned_limit(), Some(10));
+    assert_eq!(m.route().state().learned_limit(), Some(2), "one less than the three in use");
     // a later revocation is a new one: a new page opens, once
     m.server_signs_out();
     generate(&p);
     assert_eq!(browser.pages(), 2);
     browser.finish_page();
     wait_for("the second sign-in", || m.route().state().sign_in.is_none() && m.route().state().revoked.is_none());
-    assert_eq!(m.route().state().learned_limit(), Some(9));
+    assert_eq!(m.route().state().learned_limit(), Some(1), "one less than the two in use after the first sign-out");
 }
 
 #[test]
@@ -266,7 +266,7 @@ fn a_sign_in_that_is_not_finished_ends_with_a_clear_status_and_never_opens_again
     assert_eq!(browser.pages(), 1);
     wait_for("the wait to end", || m.route().state().sign_in.as_ref().is_some_and(|s| s.outcome.is_some()));
     assert_eq!(m.route().state().sign_in.unwrap().outcome.as_deref(), Some("timed_out"));
-    let setting = concurrency_setting(&MapEnv::from_pairs(&[]), None, None);
+    let setting = concurrency_setting(&MapEnv::from_pairs(&[]), None);
     let s = m.route().report(&setting, NOW + 4000)["sign_in"].clone();
     assert_eq!(s["state"], "timed_out", "{s}");
     assert!(
@@ -297,7 +297,7 @@ fn a_listener_that_is_gone_is_reported_and_the_production_setting_is_an_hour_on_
         "generation",
     );
     assert!(route.claim_sign_in(NOW, 4242, 3600).unwrap());
-    let setting = concurrency_setting(&MapEnv::from_pairs(&[]), None, None);
+    let setting = concurrency_setting(&MapEnv::from_pairs(&[]), None);
     let s = route.report(&setting, NOW + 10)["sign_in"].clone();
     assert_eq!((s["state"].as_str(), s["owner_alive"].as_bool()), (Some("listener_stopped"), Some(false)), "{s}");
     assert!(s["message"].as_str().unwrap().contains("hoi4-imagegen login"), "{s}");
