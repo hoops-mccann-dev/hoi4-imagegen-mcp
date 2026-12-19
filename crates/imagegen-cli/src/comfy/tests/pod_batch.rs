@@ -4,7 +4,7 @@
 
 use super::*;
 use batch::{CheckArgs, RunArgs};
-use imagegen_core::dds;
+use imagegen_core::{dds, pixels};
 use imagegen_providers::pod;
 
 const POD: &str = "pod1";
@@ -903,4 +903,127 @@ fn every_item_after_the_first_starts_with_the_memory_freed() {
     let body = rig.fixture.requests().into_iter().find(|r| r.url.ends_with("/free")).unwrap().body;
     let body: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(body, json!({"unload_models": true, "free_memory": true}));
+}
+
+fn solid(c: [u8; 3]) -> Vec<u8> {
+    encode_png(&Rgba::filled(1024, 1365, [c[0], c[1], c[2], 255])).unwrap()
+}
+
+fn sheet_of(rig: &Rig, v: &Value) -> Rgba {
+    let rel = v["sheet"].as_str().unwrap_or_else(|| panic!("no sheet: {v}"));
+    assert!(rel.ends_with("contact-sheet.png"));
+    let bytes = std::fs::read(rig.dir.path().join(rel)).unwrap();
+    pixels::decode(&bytes, Some("sheet.png"), pixels::DecodeLimits::default()).unwrap().0
+}
+
+/// The colour at the middle of panel `col` of row `row`.
+fn centre(sheet: &Rgba, v: &Value, row: u32, col: u32) -> [u8; 3] {
+    use batch::sheet::{first_row_y, panel_x, CAPTION_H, PANEL_H, PANEL_W, ROW_STEP};
+    let p = sheet.px(panel_x(col) + PANEL_W / 2, first_row_y(v) + row * ROW_STEP + CAPTION_H + PANEL_H / 2);
+    [p[0], p[1], p[2]]
+}
+
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 2)
+}
+
+fn write_photo(rig: &Rig) {
+    std::fs::create_dir_all(rig.dir.path().join("sources")).unwrap();
+    std::fs::write(rig.dir.path().join("sources/p.png"), encode_png(&Rgba::filled(300, 400, [9, 9, 9, 255])).unwrap()).unwrap();
+}
+
+fn photo_item() -> Value {
+    json!({"id": "gen_photo", "mode": "source", "source": "sources/p.png", "name": "gen_photo", "out": "gfx/leaders/AAA",
+        "role": "country_leader", "prompt": "a stern general, naïve wording"})
+}
+
+/// A photo row shows the processed input, the restored stage and the final one, in that order. A text row shows only its final
+/// picture, and the places of the other two stay background.
+#[test]
+fn the_contact_sheet_has_three_panels_for_a_photo_and_one_for_a_text_item() {
+    use batch::sheet::{sheet_width, BACKGROUND};
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_photo", "gen_text"]);
+    write_photo(&rig);
+    let stages = |n: &str| {
+        history_entry(n).replace(
+            &format!(r#""18":{{"images":[{{"filename":"{n}_00001.png","subfolder":"hoi4_portraits/1024x1365","type":"output"}}]}},"#),
+            &format!(
+                r#""18":{{"images":[{{"filename":"{n}_00001.png","subfolder":"hoi4_portraits/1024x1365","type":"output"}}]}},
+                "21":{{"images":[{{"filename":"{n}_00001.png","subfolder":"hoi4_portraits/1024x1365/processed","type":"output"}}]}},
+                "22":{{"images":[{{"filename":"{n}_00001.png","subfolder":"hoi4_portraits/1024x1365/restored","type":"output"}}]}},"#
+            ),
+        )
+    };
+    rig.fixture.clear_route(Method::Get, "/history/pr-1");
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], stages("gen_photo"));
+    rig.fixture.respond(Method::Get, "/history/pr-1", 200, &[], history_entry("gen_text"));
+    for n in ["gen_photo", "gen_text"] {
+        rig.fixture.clear_route(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F1024x1365"));
+    }
+    let master = |n: &str, c: [u8; 3]| {
+        rig.fixture.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F1024x1365&type=output"), 200, &[], solid(c))
+    };
+    master("gen_photo", [0, 0, 255]);
+    master("gen_text", [255, 255, 0]);
+    rig.fixture.respond(Method::Get, "gen_photo_00001.png&subfolder=hoi4_portraits%2F1024x1365%2Fprocessed", 200, &[], solid([255, 0, 0]));
+    rig.fixture.respond(Method::Get, "gen_photo_00001.png&subfolder=hoi4_portraits%2F1024x1365%2Frestored", 200, &[], solid([0, 255, 0]));
+    let list = write_list(&rig, json!([photo_item(), item("gen_text", "advisor")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert!(v.get("sheet_error").is_none(), "{v}");
+    let sheet = sheet_of(&rig, &v);
+    assert_eq!(sheet.width, 250 + 3 * 315 + 5 * 16);
+    assert_eq!(sheet.width, sheet_width());
+    assert!(near(centre(&sheet, &v, 0, 0), [255, 0, 0]), "processed input first: {:?}", centre(&sheet, &v, 0, 0));
+    assert!(near(centre(&sheet, &v, 0, 1), [0, 255, 0]), "restored second: {:?}", centre(&sheet, &v, 0, 1));
+    assert!(near(centre(&sheet, &v, 0, 2), [0, 0, 255]), "final third: {:?}", centre(&sheet, &v, 0, 2));
+    assert!(near(centre(&sheet, &v, 1, 0), [255, 255, 0]), "the text item's final is its first panel: {:?}", centre(&sheet, &v, 1, 0));
+    for col in [1, 2] {
+        assert!(near(centre(&sheet, &v, 1, col), [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]]), "no empty box for a text item, column {col}");
+    }
+    // the sheet is a picture a person can look at: keep one for the review
+    if let Ok(out) = std::env::var("SHEET_TEST_COPY") {
+        std::fs::copy(rig.dir.path().join(v["sheet"].as_str().unwrap()), out).unwrap();
+    }
+}
+
+/// A failed photo item has three outlined empty boxes, and the run still names its sheet.
+#[test]
+fn a_failed_photo_item_shows_outlined_boxes_and_the_run_still_has_a_sheet() {
+    use batch::sheet::{first_row_y, panel_x, CAPTION_H, ROW_STEP};
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &[]);
+    write_photo(&rig);
+    rig.fixture.clear_route(Method::Post, "/prompt");
+    rig.fixture.respond(Method::Post, "/prompt", 200, &[], r#"{"prompt_id":"pr-0","node_errors":{"7":{"errors":["bad"]}}}"#);
+    let list = write_list(&rig, json!([photo_item()]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(false));
+    assert_eq!(v["items"][0]["error"]["code"], "workflow_rejected");
+    let sheet = sheet_of(&rig, &v);
+    for col in 0..3 {
+        let p = sheet.px(panel_x(col), first_row_y(&v) + CAPTION_H);
+        assert_eq!([p[0], p[1], p[2]], [80, 80, 80], "the outline of box {col}");
+        let c = centre(&sheet, &v, 0, col);
+        assert_eq!(c, [28, 28, 30], "box {col} is empty");
+    }
+    assert_eq!(sheet.height, first_row_y(&v) + ROW_STEP + 16);
+}
+
+/// A sheet that cannot be written is reported beside the run and never fails it.
+#[test]
+fn a_sheet_that_cannot_be_written_does_not_fail_the_run() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    // a folder where the sheet's file should be
+    std::fs::create_dir_all(rig.dir.path().join(".hoi4-imagegen/batch/contact-sheet.png")).unwrap();
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    assert_eq!(v["sheet"], Value::Null);
+    assert!(v["sheet_error"].as_str().unwrap().contains("contact-sheet.png"), "{v}");
 }

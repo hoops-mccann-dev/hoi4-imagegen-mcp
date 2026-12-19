@@ -339,6 +339,7 @@ ComfyUI runs the same workflow templates on RunPod serverless or on a ComfyUI se
 2. `hoi4-imagegen comfy batch check portraits.json` reads every item and prices the run. It spends nothing.
 3. `hoi4-imagegen comfy batch run portraits.json --max-usd 1.00 --max-minutes 60` runs it. The Pod bills by the second until it is terminated, and the tool terminates it at the end. `hoi4-imagegen comfy progress` shows the stage and the dollars so far, and `hoi4-imagegen comfy cancel` ends the Pod early.
 4. A small test first: `hoi4-imagegen comfy batch run --example` makes the workflow's example picture in a temporary folder and costs a few cents.
+5. Every run that renders at least one item also writes a contact sheet to `.hoi4-imagegen/batch/contact-sheet.png`, and the answer names it in `sheet`. It has one row per item with its name, variant, seed, mode, role, render time, prompt and any error. A photo row shows three pictures at the same framing: the input the workflow prepared, the restored stage and the final portrait. A text row shows only the final one. A picture that is missing is an outlined empty box that says why. If the sheet cannot be written, `sheet` is null and `sheet_error` says why, and the run does not fail.
 
 FLUX.2 Klein is under the FLUX Non-Commercial License. Check that it fits your use before you publish a mod with its pictures.
 

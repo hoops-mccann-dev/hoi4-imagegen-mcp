@@ -16,6 +16,7 @@
 //! not run on a real Pod, and every result says `verified_on_real_runpod: false`.
 
 mod list;
+pub mod sheet;
 
 use std::path::PathBuf;
 
@@ -939,6 +940,7 @@ fn finish(
         Err(e) => e.clone(),
         Ok(_) => Value::Null,
     };
+    let any_ran = !results.is_empty();
     // an item the run never reached gets the fault that stopped the run
     for it in &l.list.items {
         if !results.iter().any(|r| r["id"] == json!(it.id)) {
@@ -967,6 +969,14 @@ fn finish(
         "verified_on_real_runpod": false,
         "error": fatal,
     });
+    // the contact sheet is a convenience: a failure to make it never fails the run
+    v["sheet"] = Value::Null;
+    if any_ran {
+        match sheet::write(&l.root, &v, &l.list.items) {
+            Ok(rel) => v["sheet"] = json!(rel),
+            Err(m) => v["sheet_error"] = json!(m),
+        }
+    }
     if l.example {
         if let Some(p) = v["items"][0]["files"]["master_png"].as_str() {
             v["picture"] = json!(l.root.join(p).display().to_string());

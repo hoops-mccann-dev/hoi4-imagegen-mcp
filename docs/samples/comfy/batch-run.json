@@ -66,6 +66,7 @@
     "usd_per_hour": 0.16
   },
   "schema": 1,
+  "sheet": ".hoi4-imagegen/batch/contact-sheet.png",
   "terminated": true,
   "timings": {
     "boot_s": 10.0,

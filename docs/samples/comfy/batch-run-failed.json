@@ -30,6 +30,7 @@
     "usd_per_hour": 0.16
   },
   "schema": 1,
+  "sheet": null,
   "terminated": true,
   "timings": {
     "create_s": 20.0,
