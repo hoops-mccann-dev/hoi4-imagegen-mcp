@@ -23,14 +23,7 @@ fn t2i_workflow() -> Value {
 }
 
 fn source_workflow() -> Value {
-    json!({
-        "2": {"class_type": "Hoi4LoadImage", "inputs": {"image": "source_portrait.jpg"}},
-        "11": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "flux-2-klein-9b-Q8_0.gguf"}},
-        "37": {"class_type": "CLIPTextEncode", "inputs": {"text": "make this portrait hoi4_portrait style"}},
-        "43": {"class_type": "KSampler", "inputs": {"seed": 757254001619850u64, "steps": 4}},
-        "45": {"class_type": "KSampler", "inputs": {"seed": 629907966167866u64, "steps": 4}},
-        "47": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 4}},
-    })
+    batch::variant_tests::full_source()
 }
 
 fn master() -> Vec<u8> {
@@ -74,11 +67,17 @@ fn proxy_routes(rig: &Rig, names: &[&str]) {
     f.respond(Method::Post, "/free", 200, &[], "{}");
     f.respond(Method::Post, "/prompt", 200, &[], format!(r#"{{"prompt_id":"{PROMPT_ID}","number":1,"node_errors":{{}}}}"#));
     for n in names {
-        f.respond(Method::Get, "/history/pr-1", 200, &[], history_entry(n));
-        f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F1024x1365"), 200, &[], master());
-        f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F156x210&"), 200, &[], png());
-        f.respond(Method::Get, &format!("{n}_00001.dds&subfolder=hoi4_portraits%2F156x210%2Fdds"), 200, &[], game_dds());
+        text_routes(rig, n);
     }
+}
+
+/// The history answer and the files of a text item's prompt, queued behind the ones before it.
+fn text_routes(rig: &Rig, n: &str) {
+    let f = &rig.fixture;
+    f.respond(Method::Get, "/history/pr-1", 200, &[], history_entry(n));
+    f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F1024x1365"), 200, &[], master());
+    f.respond(Method::Get, &format!("{n}_00001.png&subfolder=hoi4_portraits%2F156x210&"), 200, &[], png());
+    f.respond(Method::Get, &format!("{n}_00001.dds&subfolder=hoi4_portraits%2F156x210%2Fdds"), 200, &[], game_dds());
 }
 
 fn write_list(rig: &Rig, items: Value) -> PathBuf {
@@ -93,7 +92,7 @@ fn item(id: &str, role: &str) -> Value {
 }
 
 fn run_args(list: Option<PathBuf>) -> RunArgs {
-    RunArgs { list, example: false, overwrite: false, card: None, max_usd: None, max_minutes: 60, variant: None }
+    RunArgs { list, example: false, overwrite: false, card: None, max_usd: None, max_minutes: 60, variant: None, candidates: None }
 }
 
 fn sent(rig: &Rig, method: Method) -> Vec<String> {
@@ -118,7 +117,7 @@ fn assert_sample(name: &str, v: &Value) {
 #[test]
 fn the_example_check_spends_nothing_and_makes_no_request_without_a_key() {
     let rig = Rig::new(false);
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None, candidates: None });
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["items"][0]["id"], "example_bear");
     assert_eq!(v["card"]["price_source"], "bundled");
@@ -131,7 +130,7 @@ fn the_example_check_spends_nothing_and_makes_no_request_without_a_key() {
 fn a_check_reports_each_item_and_names_the_ones_that_fail() {
     let rig = Rig::new(false);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), {"id": "gen_bad", "mode": "source", "name": "gen_bad", "out": "x"}]));
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None, candidates: None });
     assert_eq!(v["ok"], json!(false));
     assert_eq!(v["items"][0]["ok"], json!(true));
     assert_eq!(v["items"][1]["error"]["code"], "source_missing");
@@ -149,7 +148,7 @@ fn the_check_reads_the_price_from_the_catalogue_when_a_key_is_saved() {
         &[],
         r#"{"gpus":[{"id":"NVIDIA RTX A5000","memory":24,"secure":true,"community":true,"price":{"secure":0.27,"community":0.19}}]}"#,
     );
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None, candidates: None });
     assert_eq!(v["card"]["usd_per_hour"], 0.19);
     assert_eq!(v["card"]["price_source"], "catalog");
     assert_eq!(sent(&rig, Method::Get).len(), 1, "only the price list");
@@ -160,7 +159,7 @@ fn fp8_needs_a_token_and_the_check_says_so() {
     let rig = Rig::new(false);
     let p = rig.dir.path().join("fp8.json");
     std::fs::write(&p, json!({"schema": 1, "model": "fp8", "items": [item("a", "country_leader")]}).to_string()).unwrap();
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(p), example: false, overwrite: false, card: None, variant: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(p), example: false, overwrite: false, card: None, variant: None, candidates: None });
     assert_eq!(v["error"]["code"], "hf_token_missing");
 }
 
@@ -682,7 +681,7 @@ fn only_the_recorded_pod_is_deleted_whatever_else_appears_on_the_account() {
 fn sample_batch_check() {
     let rig = Rig::new(false);
     let list = write_list(&rig, json!([item("gen_marshal", "country_leader"), item("gen_advisor", "advisor")]));
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None, candidates: None });
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_sample("batch-check.json", &v);
 }
@@ -694,7 +693,7 @@ fn sample_batch_check_failed() {
         &rig,
         json!([item("gen_marshal", "country_leader"), {"id": "gen_photo", "mode": "source", "source": "sources/missing.jpg", "name": "gen_photo", "out": "gfx/leaders/AAA"}]),
     );
-    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None });
+    let v = batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None, candidates: None });
     assert_eq!(v["ok"], json!(false));
     assert_sample("batch-check-failed.json", &v);
 }
@@ -1197,7 +1196,10 @@ fn a_list_that_names_a_missing_or_wrong_mode_variant_fails_the_check_and_creates
     let mut badname = item("gen_c", "advisor");
     badname["variant"] = json!("../x");
     let list = write_list(&rig, json!([missing, wrong, badname]));
-    let c = batch::check(&rig.ctx(), &CheckArgs { list: Some(list.clone()), example: false, overwrite: false, card: None, variant: None });
+    let c = batch::check(
+        &rig.ctx(),
+        &CheckArgs { list: Some(list.clone()), example: false, overwrite: false, card: None, variant: None, candidates: None },
+    );
     assert_eq!(c["items"][0]["error"]["code"], "variant_missing");
     assert_eq!(c["items"][1]["error"]["code"], "variant_mode");
     assert_eq!(c["items"][2]["error"]["code"], "bad_variant_name");
@@ -1209,4 +1211,307 @@ fn a_list_that_names_a_missing_or_wrong_mode_variant_fails_the_check_and_creates
     a.variant = Some("nothing".into());
     assert_eq!(batch::run_batch(&rig.ctx(), &a)["error"]["code"], "variant_missing");
     assert!(sent(&rig, Method::Post).is_empty());
+}
+
+// ---- candidates: how many of the three style candidates a source item renders and shows
+
+const SEEDS: [u64; 3] = [757254001619850, 629907966167866, 42];
+const CANDIDATE_COLOURS: [[u8; 3]; 3] = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+
+/// The history of a finished source prompt as the real workflow saves it: the masters of the three candidates (nodes 63, 67
+/// and 71, each with its own file name), their game PNGs and DDS files.
+fn source_history(name: &str) -> String {
+    let mut outputs = Vec::new();
+    for (node, stage) in [("21", "processed"), ("22", "restored")] {
+        outputs.push(format!(
+            r#""{node}":{{"images":[{{"filename":"{name}_{stage}_00001.png","subfolder":"hoi4_portraits/1024x1365/{stage}","type":"output"}}]}}"#
+        ));
+    }
+    for (i, (png, small, dds)) in [("63", "64", "65"), ("67", "68", "69"), ("71", "72", "73")].into_iter().enumerate() {
+        let f = format!("{name}_c{}_00001", i + 1);
+        outputs.push(format!(r#""{png}":{{"images":[{{"filename":"{f}.png","subfolder":"hoi4_portraits/1024x1365","type":"output"}}]}}"#));
+        outputs.push(format!(r#""{small}":{{"images":[{{"filename":"{f}.png","subfolder":"hoi4_portraits/156x210","type":"output"}}]}}"#));
+        outputs.push(format!(r#""{dds}":{{"hoi4_dds":[{{"filename":"{f}.dds","subfolder":"hoi4_portraits/156x210/dds","type":"output"}}]}}"#));
+    }
+    format!(r#"{{"{PROMPT_ID}":{{"status":{{"status_str":"success","completed":true}},"outputs":{{{}}}}}}}"#, outputs.join(","))
+}
+
+/// The routes for the items of a source run, in the order they run: the Pod's history answer and the files of each one. The
+/// candidates are plain colours.
+fn source_routes(rig: &Rig, names: &[&str]) {
+    proxy_routes(rig, &[]);
+    for n in names {
+        source_item_routes(rig, n, &|i| solid(CANDIDATE_COLOURS[i]), &solid([60, 60, 60]));
+    }
+}
+
+/// One source item's history and files: candidate `i` is `pic(i)`, and the processed and restored stages are `stage`.
+fn source_item_routes(rig: &Rig, n: &str, pic: &dyn Fn(usize) -> Vec<u8>, stage: &[u8]) {
+    let f = &rig.fixture;
+    f.respond(Method::Get, "/history/pr-1", 200, &[], source_history(n));
+    for s in ["processed", "restored"] {
+        f.respond(Method::Get, &format!("{n}_{s}_00001.png&subfolder=hoi4_portraits%2F1024x1365%2F{s}"), 200, &[], stage.to_vec());
+    }
+    for i in 0..3 {
+        let file = format!("{n}_c{}_00001", i + 1);
+        f.respond(Method::Get, &format!("{file}.png&subfolder=hoi4_portraits%2F1024x1365"), 200, &[], pic(i));
+        f.respond(Method::Get, &format!("{file}.png&subfolder=hoi4_portraits%2F156x210&"), 200, &[], png());
+        f.respond(Method::Get, &format!("{file}.dds&subfolder=hoi4_portraits%2F156x210%2Fdds"), 200, &[], game_dds());
+    }
+}
+
+fn photo(id: &str) -> Value {
+    json!({"id": id, "mode": "source", "source": "sources/p.png", "name": id, "out": "gfx/leaders/AAA", "role": "country_leader"})
+}
+
+fn node_ids(g: &Value) -> Vec<String> {
+    let mut v: Vec<String> = g.as_object().unwrap().keys().cloned().collect();
+    v.sort_by_key(|k| k.parse::<u32>().unwrap());
+    v
+}
+
+/// The default is one candidate, because the other two were thrown away: the posted graph has none of their nodes, and the
+/// background replacement takes the first decode.
+#[test]
+fn one_candidate_is_the_default_and_the_other_two_are_never_posted() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    source_routes(&rig, &["gen_photo"]);
+    write_photo(&rig);
+    let list = write_list(&rig, json!([photo("gen_photo")]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let g = &posted(&rig)[0];
+    for n in ["45", "46", "47", "48", "49", "50", "56", "57", "58", "59", "60", "61", "66", "67", "68", "69", "70", "71", "72", "73", "81", "82"] {
+        assert!(g.get(n).is_none(), "node {n} must not be posted");
+    }
+    assert_eq!(g["52"]["inputs"]["image"], json!(["44", 0]));
+    assert_eq!(node_ids(g).len(), node_ids(&source_workflow()).len() - 22);
+    let it = &v["items"][0];
+    assert_eq!(it["candidates"], 1);
+    assert_eq!(it["files"]["candidates"], json!([{"index": 1, "seed": SEEDS[0], "master_png": ".hoi4-imagegen/batch/gen_photo_candidate1.png"}]));
+    assert_eq!(it["files"]["master_png"], ".hoi4-imagegen/batch/gen_photo_master.png");
+    assert_eq!(v["candidates"], 1);
+    assert!(rig.dir.path().join(".hoi4-imagegen/batch/gen_photo_candidate1.png").is_file());
+    assert!(rig.dir.path().join("gfx/leaders/AAA/gen_photo.dds").is_file());
+    assert_eq!(sheet_of(&rig, &v).width, batch::sheet::sheet_width());
+}
+
+/// Three candidates post the whole graph, the record and the sheet carry all three with their seeds, and candidate 1 is still
+/// the item's master.
+#[test]
+fn three_candidates_post_the_full_graph_and_the_record_and_the_sheet_carry_all_three() {
+    use batch::sheet::{sheet_width_for, BACKGROUND};
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    source_routes(&rig, &["gen_photo"]);
+    write_photo(&rig);
+    let mut it = photo("gen_photo");
+    it["candidates"] = json!(3);
+    let list = write_list(&rig, json!([it]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let g = &posted(&rig)[0];
+    assert_eq!(node_ids(g), node_ids(&source_workflow()), "the whole graph");
+    assert_eq!(g["52"]["inputs"]["image"], json!(["50", 0]));
+    let item = &v["items"][0];
+    assert_eq!(item["candidates"], 3);
+    let list = item["files"]["candidates"].as_array().unwrap();
+    assert_eq!(list.len(), 3);
+    for (i, c) in list.iter().enumerate() {
+        assert_eq!(c["index"], i + 1);
+        assert_eq!(c["seed"], SEEDS[i]);
+        let rel = c["master_png"].as_str().unwrap();
+        assert_eq!(rel, format!(".hoi4-imagegen/batch/gen_photo_candidate{}.png", i + 1));
+        let bytes = std::fs::read(rig.dir.path().join(rel)).unwrap();
+        let px = pixels::decode(&bytes, Some("c.png"), pixels::DecodeLimits::default()).unwrap().0.px(500, 500);
+        assert!(near([px[0], px[1], px[2]], CANDIDATE_COLOURS[i]), "candidate {} holds its own picture", i + 1);
+    }
+    // candidate 1 is the item's master, and the game PNG and DDS are the first candidate's
+    let master = std::fs::read(rig.dir.path().join(item["files"]["master_png"].as_str().unwrap())).unwrap();
+    assert_eq!(master, std::fs::read(rig.dir.path().join(list[0]["master_png"].as_str().unwrap())).unwrap());
+    assert_eq!(item["seed"], SEEDS[0]);
+    // the sheet: processed input, restored, then three finals, so it is two panels wider
+    let sheet = sheet_of(&rig, &v);
+    assert_eq!(sheet.width, sheet_width_for(5));
+    assert_eq!(sheet.width, 336 + 5 * 315 + 7 * 16);
+    for (i, c) in CANDIDATE_COLOURS.iter().enumerate() {
+        assert!(near(centre(&sheet, &v, 0, 2 + i as u32), *c), "final column {} shows candidate {}", i, i + 1);
+    }
+    assert!(!near(centre(&sheet, &v, 0, 2), [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]]));
+}
+
+/// `--candidates 2` joins the first two decodes, and removes only the third candidate's nodes.
+#[test]
+fn two_candidates_by_the_run_flag_post_the_graph_without_the_third() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    source_routes(&rig, &["gen_photo"]);
+    write_photo(&rig);
+    let list = write_list(&rig, json!([photo("gen_photo")]));
+    let mut a = run_args(Some(list));
+    a.candidates = Some(2);
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let g = &posted(&rig)[0];
+    for n in ["47", "48", "50", "59", "60", "61", "70", "71", "72", "73", "82"] {
+        assert!(g.get(n).is_none(), "node {n} must not be posted");
+    }
+    for n in ["45", "46", "49", "56", "57", "58", "66", "67", "68", "69", "81"] {
+        assert!(g.get(n).is_some(), "node {n} is posted");
+    }
+    assert_eq!(g["52"]["inputs"]["image"], json!(["49", 0]));
+    let files = &v["items"][0]["files"]["candidates"];
+    assert_eq!(files.as_array().unwrap().len(), 2);
+    assert_eq!(files[1]["seed"], SEEDS[1]);
+    assert_eq!(v["candidates"], 2, "the run's own default is recorded");
+}
+
+/// The item's count wins over its variant's, which wins over the run's flag, which wins over the default. Every item starts
+/// from the shipped graph, whatever an earlier item removed from its own copy.
+#[test]
+fn an_items_own_count_beats_its_variant_which_beats_the_run_flag() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    source_routes(&rig, &["gen_a", "gen_b", "gen_c", "gen_d"]);
+    write_photo(&rig);
+    assert_eq!(vset(&rig, "two", &["candidates=2"], Some("source"))["ok"], json!(true));
+    let (mut b, mut c, mut d) = (photo("gen_b"), photo("gen_c"), photo("gen_d"));
+    b["candidates"] = json!(1);
+    c["variant"] = json!("two");
+    d["variant"] = json!("two");
+    d["candidates"] = json!(3);
+    let list = write_list(&rig, json!([photo("gen_a"), b, c, d]));
+    let mut a = run_args(Some(list));
+    a.candidates = Some(3);
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let counts: Vec<u64> = v["items"].as_array().unwrap().iter().map(|i| i["candidates"].as_u64().unwrap()).collect();
+    assert_eq!(counts, [3, 1, 2, 3], "run flag, item, variant, item over variant");
+    let full = node_ids(&source_workflow()).len();
+    let sizes: Vec<usize> = posted(&rig).iter().map(|g| node_ids(g).len()).collect();
+    assert_eq!(sizes, [full, full - 22, full - 11, full], "the fourth item is whole again after two were cut");
+    let lens: Vec<usize> = v["items"].as_array().unwrap().iter().map(|i| i["files"]["candidates"].as_array().unwrap().len()).collect();
+    assert_eq!(lens, [3, 1, 2, 3]);
+    assert_eq!(v["items"][2]["variant"]["name"], "two");
+    assert_eq!(sheet_of(&rig, &v).width, batch::sheet::sheet_width_for(5));
+}
+
+/// A workflow that has lost a node the rewiring needs fails that item with `variant_stale`, sends nothing for it, and the run
+/// goes on with the next.
+#[test]
+fn a_workflow_without_node_49_fails_a_two_candidate_item_as_variant_stale() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    source_routes(&rig, &["gen_ok"]);
+    write_photo(&rig);
+    let mut cut = source_workflow();
+    cut.as_object_mut().unwrap().remove("49");
+    rig.fixture.clear_route(Method::Get, "hoi4_portraits%2Fhoi4_portrait_source.api.json");
+    rig.fixture.respond(Method::Get, "hoi4_portraits%2Fhoi4_portrait_source.api.json", 200, &[], cut.to_string());
+    let mut two = photo("gen_two");
+    two["candidates"] = json!(2);
+    // three candidates leave the graph as it is, so that item does not read node 49 at all
+    let mut three = photo("gen_ok");
+    three["candidates"] = json!(3);
+    let list = write_list(&rig, json!([two, three]));
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["items"][0]["ok"], json!(false));
+    assert_eq!(v["items"][0]["error"]["code"], "variant_stale", "{v}");
+    assert!(v["items"][0]["error"]["message"].as_str().unwrap().contains("node 49"), "{v}");
+    assert_eq!(posted(&rig).len(), 1, "the stale item was never sent");
+    assert_eq!(v["items"][1]["ok"], json!(true), "three candidates do not rewire anything");
+    assert_eq!(v["terminated"], json!(true));
+}
+
+#[test]
+fn the_check_takes_the_flag_and_names_an_item_with_a_bad_count() {
+    let rig = Rig::new(false);
+    write_photo(&rig);
+    let mut text_item = item("gen_t", "advisor");
+    text_item["candidates"] = json!(2);
+    let (mut zero, mut four, mut word) = (photo("gen_z"), photo("gen_f"), photo("gen_w"));
+    zero["candidates"] = json!(0);
+    four["candidates"] = json!(4);
+    word["candidates"] = json!("many");
+    let mut fine = photo("gen_ok");
+    fine["candidates"] = json!(2);
+    let list = write_list(&rig, json!([text_item, zero, four, word, fine]));
+    let c =
+        batch::check(&rig.ctx(), &CheckArgs { list: Some(list), example: false, overwrite: false, card: None, variant: None, candidates: Some(2) });
+    let codes: Vec<&str> = (0..5).map(|i| c["items"][i]["error"]["code"].as_str().unwrap_or("")).collect();
+    assert_eq!(codes, ["bad_candidates", "bad_candidates", "bad_candidates", "bad_candidates", ""], "{c}");
+    assert!(c["items"][0]["error"]["message"].as_str().unwrap().contains("only applies to a source item"));
+    assert_eq!(c["candidates"], 2);
+    assert!(!c["items"][0]["error"]["next_step"].as_str().unwrap().is_empty());
+    let none = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None, candidates: None });
+    assert_eq!(none["candidates"], 1, "the default on RunPod");
+    let bad = batch::check(&rig.ctx(), &CheckArgs { list: None, example: true, overwrite: false, card: None, variant: None, candidates: Some(5) });
+    assert_eq!(bad["error"]["code"], "bad_candidates");
+}
+
+/// A head and shoulders on a vertical gradient, 1024 x 1365, tinted by `tint`: a stand-in with the proportions of a portrait.
+fn fake_portrait(tint: [u8; 3]) -> Vec<u8> {
+    let (w, h) = (1024u32, 1365u32);
+    let mut img = Rgba::filled(w, h, [0, 0, 0, 255]);
+    for y in 0..h {
+        let t = y as f32 / h as f32;
+        for x in 0..w {
+            let ellipse = |cx: f32, cy: f32, rx: f32, ry: f32| ((x as f32 - cx) / rx).powi(2) + ((y as f32 - cy) / ry).powi(2) <= 1.0;
+            let c = if ellipse(512.0, 520.0, 190.0, 250.0) {
+                [214, 170, 140]
+            } else if ellipse(512.0, 1300.0, 470.0, 480.0) {
+                [tint[0] / 2, tint[1] / 2, tint[2] / 2]
+            } else {
+                [(tint[0] as f32 * (1.0 - 0.5 * t)) as u8, (tint[1] as f32 * (1.0 - 0.5 * t)) as u8, (tint[2] as f32 * (1.0 - 0.5 * t)) as u8]
+            };
+            img.set_px(x, y, [c[0], c[1], c[2], 255]);
+        }
+    }
+    encode_png(&img).unwrap()
+}
+
+/// A sheet that looks like a real run's: long values in the header and the labels, a long prompt, a text row and a failed row.
+/// `SHEET_FONT_COPY=<file>` keeps the picture for the review.
+#[test]
+fn a_sheet_with_the_values_of_a_real_run_wraps_between_values_and_never_inside_one() {
+    use batch::sheet::sheet_width_for;
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.17);
+    proxy_routes(&rig, &[]);
+    write_photo(&rig);
+    source_item_routes(
+        &rig,
+        "gen_zhukov_grim",
+        &|i| fake_portrait([[90, 110, 70], [110, 90, 70], [70, 90, 110]][i]),
+        &fake_portrait([120, 120, 110]),
+    );
+    text_routes(&rig, "gen_bear_marshal");
+    assert_eq!(vset(&rig, "grim_muted_northern_front_palette", &["steps=6", "style_strength=0.8"], Some("source"))["ok"], json!(true));
+    let mut a = photo("gen_zhukov_grim");
+    a["candidates"] = json!(3);
+    a["variant"] = json!("grim_muted_northern_front_palette");
+    a["prompt"] =
+        json!("a stern marshal in a grey greatcoat with a fur hat, three rows of medals, looking slightly to the left, winter light, no smile");
+    let mut b = item("gen_bear_marshal", "advisor");
+    b["prompt"] = json!("hoi4_portrait style, a soviet soldier with the head of a brown bear wearing a soviet hat, ears still visible. No military uniform decorations.");
+    let mut c = photo("gen_unreadable_source_with_a_very_long_name_that_cannot_fit");
+    c["role"] = json!("operative");
+    let list = write_list(&rig, json!([a, b, c]));
+    rig.fixture.clear_route(Method::Post, "/prompt");
+    for answer in [
+        format!(r#"{{"prompt_id":"{PROMPT_ID}","node_errors":{{}}}}"#),
+        format!(r#"{{"prompt_id":"{PROMPT_ID}","node_errors":{{}}}}"#),
+        r#"{"prompt_id":"pr-0","node_errors":{"37":{"errors":["the prompt could not be encoded: the text encoder refused an input that is far too long for one line"]}}}"#.to_string(),
+    ] {
+        rig.fixture.respond(Method::Post, "/prompt", 200, &[], answer);
+    }
+    let v = batch::run_batch(&rig.ctx(), &run_args(Some(list)));
+    assert_eq!(v["items"][0]["ok"], json!(true), "{v}");
+    assert_eq!(v["items"][2]["ok"], json!(false));
+    let sheet = sheet_of(&rig, &v);
+    assert_eq!(sheet.width, sheet_width_for(5));
+    if let Ok(out) = std::env::var("SHEET_FONT_COPY") {
+        std::fs::copy(rig.dir.path().join(v["sheet"].as_str().unwrap()), out).unwrap();
+    }
 }

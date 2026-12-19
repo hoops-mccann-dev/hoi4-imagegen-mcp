@@ -25,6 +25,7 @@ repository = "https://github.com/klimPaskov/hoi4-imagegen-mcp"
 authors = ["klimPaskov and hoi4-imagegen-mcp contributors"]
 
 [workspace.dependencies]
+ab_glyph = "0.2.33"
 base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 gif = "0.13"

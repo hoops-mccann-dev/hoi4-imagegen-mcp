@@ -50,6 +50,9 @@ pub struct Item {
     pub attribution: Option<Value>,
     /// The saved variant (see `comfy variant`) this portrait is made with, or `None` for the run's default or the shipped defaults.
     pub variant: Option<String>,
+    /// How many style candidates a `source` item renders (1, 2 or 3). `Some(0)` stands for a value that is not a whole number.
+    /// `None` leaves it to the variant, the run and the default.
+    pub candidates: Option<u64>,
 }
 
 /// A parsed list.
@@ -145,6 +148,7 @@ pub fn parse(text: &str) -> Result<List, String> {
             sizes,
             attribution: it.get("attribution").cloned().filter(Value::is_object),
             variant: s("variant"),
+            candidates: it.get("candidates").map(|c| c.as_u64().unwrap_or(0)),
         });
     }
     Ok(List { model, items })
@@ -184,6 +188,14 @@ pub fn check_item(item: &Item, root: &Path, seen: &[String], overwrite: bool) ->
     }
     if item.sizes.is_empty() || item.sizes.iter().any(|s| s != "large" && s != "small") {
         return Some(("bad_sizes", "sizes must be [\"large\"], [\"small\"] or both".to_string()));
+    }
+    if let Some(c) = item.candidates {
+        if !(1..=3).contains(&c) {
+            return Some(("bad_candidates", "candidates must be 1, 2 or 3".to_string()));
+        }
+        if item.mode != "source" {
+            return Some(("bad_candidates", format!("candidates only applies to a source item, and '{}' is mode {}", item.id, item.mode)));
+        }
     }
     if item.mode == "text_to_image" {
         match item.prompt.as_deref().map(str::trim) {
@@ -266,6 +278,7 @@ mod tests {
             sizes: vec!["large".into()],
             attribution: None,
             variant: None,
+            candidates: None,
         }
     }
 

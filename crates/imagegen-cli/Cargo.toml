@@ -17,6 +17,7 @@ name = "hoi4-imagegen"
 path = "src/main.rs"
 
 [dependencies]
+ab_glyph.workspace = true
 clap.workspace = true
 imagegen-core.workspace = true
 imagegen-mcp.workspace = true

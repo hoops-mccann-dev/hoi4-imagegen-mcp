@@ -124,6 +124,13 @@ pub const CONTROLS: &[Control] = &[
         help: "the background picture, a file name in ComfyUI's input folder",
     },
     Control {
+        name: "candidates",
+        mode: "source",
+        kind: Kind::Int(1, 3),
+        targets: &[],
+        help: "how many style candidates are rendered (1, 2 or 3), and shown on the contact sheet. Each extra one costs about a third of the item's render time. Default 1 on RunPod",
+    },
+    Control {
         name: "negative_prompt",
         mode: "text_to_image",
         kind: Kind::Text,
@@ -390,6 +397,18 @@ pub fn set(v: &mut Variant, spec: &str) -> Result<(), Fault> {
     })?;
     let value = parse_value(c.kind, value).map_err(|m| ("bad_value", format!("{key}: {m}")))?;
     v.changes.retain(|x| x.control.as_deref() != Some(c.name));
+    if c.name == CANDIDATES {
+        // not an input of one node but a rewiring of the graph, so it is kept as a marker that `apply` skips
+        v.changes.push(Change {
+            control: Some(CANDIDATES.into()),
+            node: "run".into(),
+            class: "candidates".into(),
+            input: "count".into(),
+            value: value.clone(),
+        });
+        v.log("set", json!({"control": c.name, "value": value}));
+        return Ok(());
+    }
     for tg in c.targets {
         v.changes.push(Change {
             control: Some(c.name.into()),
@@ -434,6 +453,13 @@ pub fn reset(v: &mut Variant) {
 pub fn apply(g: &mut Value, v: &Variant) -> Result<(), Fault> {
     let mut staged = g.clone();
     for c in &v.changes {
+        if c.control.as_deref() == Some(CANDIDATES) {
+            // rewired by `rewire_candidates`, which the run calls with the count this marker (or the item) gives
+            if candidates_of(v).is_none() {
+                return Err(("variant_stale", format!("the variant '{}' has a candidates value that is not 1, 2 or 3", v.name)));
+            }
+            continue;
+        }
         let stale = |why: String| ("variant_stale", format!("the variant '{}' no longer fits the workflow: {why}", v.name));
         let n = staged.get_mut(&c.node).ok_or_else(|| stale(format!("there is no node {}", c.node)))?;
         if n.get("class_type").and_then(Value::as_str) != Some(c.class.as_str()) {
@@ -446,6 +472,89 @@ pub fn apply(g: &mut Value, v: &Variant) -> Result<(), Fault> {
             Some(_) => {}
         }
         inputs.insert(c.input.clone(), c.value.clone());
+    }
+    *g = staged;
+    Ok(())
+}
+
+/// The name of the control that rewires the style candidates.
+pub const CANDIDATES: &str = "candidates";
+
+/// The number of style candidates a variant asks for, when it has the control and its value is 1, 2 or 3.
+pub fn candidates_of(v: &Variant) -> Option<u8> {
+    let c = v.changes.iter().find(|c| c.control.as_deref() == Some(CANDIDATES))?;
+    c.value.as_u64().filter(|n| (1..=3).contains(n)).map(|n| n as u8)
+}
+
+/// The class of every node `rewire_candidates` removes or reads, in `comfyui-hoi4-portraits@v1.0.4`.
+const CANDIDATE_NODES: &[(&str, &str)] = &[
+    ("44", "VAEDecode"),
+    ("45", "KSampler"),
+    ("46", "VAEDecode"),
+    ("47", "KSampler"),
+    ("48", "VAEDecode"),
+    ("49", "ImageBatch"),
+    ("50", "ImageBatch"),
+    ("52", "Hoi4BackgroundReplace"),
+    ("56", "ImageFromBatch"),
+    ("57", "ImageScale"),
+    ("58", "ImageScale"),
+    ("59", "ImageFromBatch"),
+    ("60", "ImageScale"),
+    ("61", "ImageScale"),
+    ("66", "Hoi4OutputFilename"),
+    ("67", "Hoi4SavePNG"),
+    ("68", "Hoi4SavePNG"),
+    ("69", "Hoi4SaveDDS"),
+    ("70", "Hoi4OutputFilename"),
+    ("71", "Hoi4SavePNG"),
+    ("72", "Hoi4SavePNG"),
+    ("73", "Hoi4SaveDDS"),
+    ("81", "PreviewImage"),
+    ("82", "PreviewImage"),
+];
+
+/// Make a source workflow render only its first `count` style candidates (1, 2 or 3): the background replacement takes the
+/// batch of the kept candidates, and the nodes of the others are removed from this copy. Every node it removes or reads must
+/// be there with its class, no other node may still link to a removed one, and the answer is `variant_stale` otherwise, with
+/// the graph unchanged. `count` 3 is the workflow as it is.
+pub fn rewire_candidates(g: &mut Value, count: u8) -> Result<(), Fault> {
+    let (batch, remove): (&str, &[&str]) = match count {
+        1 => (
+            "44",
+            &["45", "46", "47", "48", "49", "50", "56", "57", "58", "59", "60", "61", "66", "67", "68", "69", "70", "71", "72", "73", "81", "82"],
+        ),
+        2 => ("49", &["47", "48", "50", "59", "60", "61", "70", "71", "72", "73", "82"]),
+        _ => return Ok(()),
+    };
+    let stale = |why: String| ("variant_stale", format!("the candidates setting no longer fits the workflow: {why}"));
+    let class_of = |id: &str| CANDIDATE_NODES.iter().find(|(n, _)| *n == id).map(|(_, c)| *c);
+    for id in remove.iter().chain([&batch, &"52"]) {
+        let want = class_of(id).unwrap_or_default();
+        match g.get(*id).and_then(|n| n.get("class_type")).and_then(Value::as_str) {
+            None => return Err(stale(format!("there is no node {id}"))),
+            Some(c) if c != want => return Err(stale(format!("node {id} is not a {want}"))),
+            Some(_) => {}
+        }
+    }
+    let mut staged = g.clone();
+    let Some(inputs) = staged.pointer_mut("/52/inputs").and_then(Value::as_object_mut) else {
+        return Err(stale("node 52 has no inputs".to_string()));
+    };
+    inputs.insert("image".to_string(), json!([batch, 0]));
+    let nodes = staged.as_object_mut().ok_or_else(|| stale("the workflow is not a graph".to_string()))?;
+    for id in remove {
+        nodes.remove(*id);
+    }
+    // nothing that stays may still read a node that went
+    for (id, n) in nodes.iter() {
+        for (input, val) in n.get("inputs").and_then(Value::as_object).into_iter().flatten() {
+            if let Some(from) = val.get(0).and_then(Value::as_str).filter(|_| val.is_array()) {
+                if remove.contains(&from) {
+                    return Err(stale(format!("node {id} ({input}) still reads the removed node {from}")));
+                }
+            }
+        }
     }
     *g = staged;
     Ok(())

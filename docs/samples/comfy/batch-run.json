@@ -1,5 +1,6 @@
 {
   "billable_left": [],
+  "candidates": 1,
   "error": null,
   "failed": [],
   "install_log_tail": [
@@ -12,6 +13,7 @@
       "character": "AAA_gen_marshal",
       "error": null,
       "files": {
+        "candidates": null,
         "dds": {
           "large": "gfx/leaders/AAA/gen_marshal.dds",
           "small": null
@@ -37,6 +39,7 @@
       "character": "AAA_gen_advisor",
       "error": null,
       "files": {
+        "candidates": null,
         "dds": {
           "large": "gfx/leaders/AAA/gen_advisor.dds",
           "small": "gfx/leaders/AAA/gen_advisor_small.dds"

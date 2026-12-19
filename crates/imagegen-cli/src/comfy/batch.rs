@@ -67,6 +67,10 @@ pub struct CheckArgs {
     /// A saved variant (see `comfy variant`) for the items that name none.
     #[arg(long)]
     pub variant: Option<String>,
+    /// How many style candidates each photo (source) item renders and shows on the sheet: 1 (default), 2 or 3. Every extra
+    /// candidate costs about a third of the item's render time. An item's or variant's own `candidates` wins.
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=3))]
+    pub candidates: Option<u8>,
 }
 
 /// Arguments of `comfy batch run`.
@@ -92,6 +96,10 @@ pub struct RunArgs {
     /// A saved variant (see `comfy variant`) for the items that name none. It changes the workflow only for this run.
     #[arg(long)]
     pub variant: Option<String>,
+    /// How many style candidates each photo (source) item renders and shows on the sheet: 1 (default), 2 or 3. Every extra
+    /// candidate costs about a third of the item's render time. An item's or variant's own `candidates` wins.
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=3))]
+    pub candidates: Option<u8>,
 }
 
 struct Loaded {
@@ -103,12 +111,28 @@ struct Loaded {
     /// The variants the items name, and the default one, as far as they could be read.
     variants: BTreeMap<String, Variant>,
     default_variant: Option<String>,
+    /// The run's `--candidates`, when given.
+    candidates: Option<u8>,
 }
+
+/// The candidates a source item renders when nothing else says: one, because the other two are thrown away unseen.
+const DEFAULT_CANDIDATES: u8 = 1;
 
 type Checked = Vec<(String, Option<(&'static str, String)>)>;
 
-fn load(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool, default_variant: &Option<String>) -> Result<Loaded, Value> {
+fn load(
+    ctx: &Ctx<'_>,
+    path: &Option<PathBuf>,
+    example: bool,
+    for_run: bool,
+    default_variant: &Option<String>,
+    candidates: Option<u8>,
+) -> Result<Loaded, Value> {
+    if candidates.is_some_and(|c| !(1..=3).contains(&c)) {
+        return Err(err("bad_candidates", "--candidates must be 1, 2 or 3"));
+    }
     let mut l = load_list(ctx, path, example, for_run)?;
+    l.candidates = candidates;
     l.variant_root = ctx.project_root.to_path_buf();
     if let Some(d) = default_variant {
         variant::load(&l.variant_root, d).map_err(|(c, m)| err(c, m))?;
@@ -132,6 +156,7 @@ fn load_list(ctx: &Ctx<'_>, path: &Option<PathBuf>, example: bool, for_run: bool
         variant_root: PathBuf::new(),
         variants: BTreeMap::new(),
         default_variant: None,
+        candidates: None,
     };
     if example {
         let list = list::parse(&list::example_list_text()).map_err(|m| err("list_invalid", m))?;
@@ -231,7 +256,7 @@ fn hf_token(ctx: &Ctx<'_>) -> Option<String> {
 
 /// `comfy batch check`.
 pub fn check(ctx: &Ctx<'_>, a: &CheckArgs) -> Value {
-    let l = match load(ctx, &a.list, a.example, false, &a.variant) {
+    let l = match load(ctx, &a.list, a.example, false, &a.variant, a.candidates) {
         Ok(l) => l,
         Err(e) => return json!({"schema": SCHEMA, "ok": false, "items": [], "error": e}),
     };
@@ -248,6 +273,7 @@ pub fn check(ctx: &Ctx<'_>, a: &CheckArgs) -> Value {
     json!({
         "schema": SCHEMA, "ok": error.is_null(),
         "workflow": pod::WORKFLOW_ID, "model": l.list.model, "variant": l.default_variant,
+        "candidates": l.candidates.unwrap_or(DEFAULT_CANDIDATES),
         "items": items_json(&checked),
         "card": card_json(&card),
         "estimate": list::estimate(l.list.items.len(), card.usd),
@@ -475,6 +501,16 @@ fn chosen<'a>(l: &'a Loaded, item: &Item) -> Chosen<'a> {
     }
 }
 
+/// How many style candidates a source item renders: the item's own count, else its variant's, else the run's `--candidates`,
+/// else one. `None` for a mode that has no style candidates.
+fn candidates_for(l: &Loaded, item: &Item, variant: Option<&Variant>) -> Option<u8> {
+    if item.mode != "source" {
+        return None;
+    }
+    let own = item.candidates.filter(|c| (1..=3).contains(c)).map(|c| c as u8);
+    Some(own.or(variant.and_then(variant::candidates_of)).or(l.candidates).unwrap_or(DEFAULT_CANDIDATES))
+}
+
 /// Make the workflow of one item from the pinned API workflow of its mode. The shipped `base` is only read: the item gets a
 /// copy, the variant changes the copy first, and the item's own prompt and seed come after, so the item always wins.
 fn build_workflow(item: &Item, base: &Value, uploaded: Option<&str>, variant: Option<&Variant>) -> Result<Value, (&'static str, String)> {
@@ -571,7 +607,13 @@ impl Run<'_, '_> {
         };
         let choice = chosen(l, item);
         let picked = if let Chosen::Use(v) = choice { Some(v) } else { None };
-        let graph = match build_workflow(item, base, uploaded.as_deref(), picked) {
+        let candidates = candidates_for(l, item, picked);
+        let graph = match build_workflow(item, base, uploaded.as_deref(), picked).and_then(|mut g| {
+            if let Some(n) = candidates {
+                variant::rewire_candidates(&mut g, n)?;
+            }
+            Ok(g)
+        }) {
             Ok(g) => g,
             Err((code, msg)) => return Ok(item_error(item, secs(self), code, msg)),
         };
@@ -601,7 +643,7 @@ impl Run<'_, '_> {
         }
         let rendered = secs(self);
         self.progress.stage("fetch");
-        match self.fetch_files(l, item, &entry) {
+        match self.fetch_files(l, item, &entry, &graph, candidates) {
             Ok(files) => {
                 let mut v = json!({
                     "id": item.id, "ok": true, "seconds": round(rendered, 1),
@@ -610,6 +652,9 @@ impl Run<'_, '_> {
                     "seed": seed_of(item, &graph), "model": l.list.model,
                     "variant": picked.map(Variant::record),
                 });
+                if let Some(n) = candidates {
+                    v["candidates"] = json!(n);
+                }
                 if let Chosen::Skipped(n) = choice {
                     v["variant_skipped"] = json!(n);
                 }
@@ -623,7 +668,7 @@ impl Run<'_, '_> {
         }
     }
 
-    fn fetch_files(&self, l: &Loaded, item: &Item, entry: &Value) -> Result<Value, FetchError> {
+    fn fetch_files(&self, l: &Loaded, item: &Item, entry: &Value, graph: &Value, candidates: Option<u8>) -> Result<Value, FetchError> {
         let missing = |what: &str| FetchError::Item("output_missing", format!("ComfyUI listed no {what} for the item"));
         let view = |s: &Run<'_, '_>, f: &Listed| -> Result<Vec<u8>, FetchError> {
             s.proxy.view(&f.filename, &f.subfolder, "output").map_err(|e| {
@@ -637,7 +682,9 @@ impl Run<'_, '_> {
         let pngs = listed(entry, "images");
         let ddss = listed(entry, "hoi4_dds");
         let by = |v: &[Listed], tail: &str| v.iter().find(|f| f.subfolder == tail || f.subfolder.ends_with(&format!("/{tail}"))).cloned();
-        let master = view(self, &by(&pngs, "1024x1365").ok_or_else(|| missing("master PNG"))?)?;
+        // the masters of the style candidates, in the order of the nodes that save them (63, 67, 71)
+        let masters: Vec<Listed> = pngs.iter().filter(|f| f.subfolder == "1024x1365" || f.subfolder.ends_with("/1024x1365")).cloned().collect();
+        let master = view(self, masters.first().ok_or_else(|| missing("master PNG"))?)?;
         let game = view(self, &by(&pngs, "156x210").ok_or_else(|| missing("game PNG"))?)?;
         let large_dds = view(self, &by(&ddss, "156x210/dds").ok_or_else(|| missing("DDS"))?)?;
         match dds::parse_header(&large_dds) {
@@ -663,6 +710,16 @@ impl Run<'_, '_> {
             }
             stages.insert(format!("{stage}_png"), rel);
         }
+        // every candidate's master, for the sheet: candidate 1 is also the item's master, game PNG and DDS
+        let mut candidate_files: Vec<Value> = Vec::new();
+        for n in 0..usize::from(candidates.unwrap_or(0)) {
+            let f = masters.get(n).ok_or_else(|| missing(&format!("master PNG of candidate {}", n + 1)))?;
+            let bytes = if n == 0 { master.clone() } else { view(self, f)? };
+            let path = format!("{PNG_DIR}/{}_candidate{}.png", item.name, n + 1);
+            io(write_file(&l.root, &path, &bytes))?;
+            let seed = graph.pointer(&format!("/{}/inputs/seed", ["43", "45", "47"][n])).and_then(Value::as_u64);
+            candidate_files.push(json!({"index": n + 1, "seed": seed, "master_png": path}));
+        }
         let wants = |s: &str| item.sizes.iter().any(|x| x == s);
         let mut large_path = Value::Null;
         let mut small_path = Value::Null;
@@ -681,6 +738,7 @@ impl Run<'_, '_> {
             "files": {
                 "dds": {"large": large_path, "small": small_path}, "game_png": game_rel, "master_png": master_rel,
                 "processed_png": stages["processed_png"], "restored_png": stages["restored_png"],
+                "candidates": if candidates.is_some() { json!(candidate_files) } else { Value::Null },
             },
             "sprite": {
                 "large": if wants("large") { json!(format!("GFX_{}", item.name)) } else { Value::Null },
@@ -753,7 +811,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         Ok(d) => d,
         Err(e) => return failure(e),
     };
-    let l = match load(ctx, &a.list, a.example, true, &a.variant) {
+    let l = match load(ctx, &a.list, a.example, true, &a.variant, a.candidates) {
         Ok(l) => l,
         Err(e) => return failure(e),
     };
@@ -1037,6 +1095,7 @@ fn finish(
         "schema": SCHEMA,
         "ok": fatal.is_null() && failed.is_empty() && terminated,
         "workflow": pod::WORKFLOW_ID, "model": l.list.model, "variant": l.default_variant,
+        "candidates": l.candidates.unwrap_or(DEFAULT_CANDIDATES),
         "pod": {"id": run.pod_id, "card": card.id, "cloud": card.cloud, "usd_per_hour": price},
         "timings": timings,
         "install_log_tail": tail(&run.status, 5),
@@ -1202,4 +1261,4 @@ pub fn text(v: &Value) -> String {
 }
 
 #[cfg(test)]
-mod variant_tests;
+pub(crate) mod variant_tests;

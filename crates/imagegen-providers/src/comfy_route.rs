@@ -596,7 +596,7 @@ pub fn next_step(code: &str) -> &'static str {
         "ownership_conflict" => "The id is on the RunPod account from before this tool created anything, so it is not ours and was left alone. Nothing was deleted.",
         "removal_pending" => "RunPod still lists something this tool made. The next `hoi4-imagegen comfy` command finishes the removal.",
         "list_invalid" => "Fix the list as the message says, then run `hoi4-imagegen comfy batch check <list>` again. `comfy batch check --example` shows a valid one.",
-        "source_missing" | "source_unreadable" | "source_too_small" | "prompt_missing" | "bad_name" | "bad_out" | "bad_mode" | "bad_role" | "bad_sizes" | "duplicate_id" => {
+        "source_missing" | "source_unreadable" | "source_too_small" | "prompt_missing" | "bad_name" | "bad_out" | "bad_mode" | "bad_role" | "bad_sizes" | "bad_candidates" | "duplicate_id" => {
             "Fix this item in the list, then run `hoi4-imagegen comfy batch check <list>` again."
         }
         "bad_variant_name" | "unknown_control" | "bad_value" | "variant_mode" => {
@@ -757,6 +757,7 @@ mod tests {
             "variant_missing",
             "variant_invalid",
             "variant_stale",
+            "bad_candidates",
         ] {
             assert_ne!(next_step(code), next_step("something-else"), "{code}");
         }

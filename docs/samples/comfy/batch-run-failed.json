@@ -1,5 +1,6 @@
 {
   "billable_left": [],
+  "candidates": 1,
   "error": {
     "code": "pod_boot_timeout",
     "message": "ComfyUI did not answer on the Pod in time",
