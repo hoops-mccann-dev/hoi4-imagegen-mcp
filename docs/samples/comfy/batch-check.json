@@ -1,0 +1,34 @@
+{
+  "candidates": 1,
+  "card": {
+    "cloud": "COMMUNITY",
+    "id": "NVIDIA RTX A5000",
+    "price_source": "bundled",
+    "usd_per_hour": 0.16
+  },
+  "error": null,
+  "estimate": {
+    "minutes_high": 22,
+    "minutes_low": 11,
+    "usd_high": 0.08,
+    "usd_low": 0.04
+  },
+  "items": [
+    {
+      "error": null,
+      "id": "gen_marshal",
+      "ok": true
+    },
+    {
+      "error": null,
+      "id": "gen_advisor",
+      "ok": true
+    }
+  ],
+  "licence": "FLUX.2 Klein is under the FLUX Non-Commercial License.",
+  "model": "gguf-q8",
+  "ok": true,
+  "schema": 1,
+  "variant": null,
+  "workflow": "comfyui-hoi4-portraits@v1.0.4"
+}

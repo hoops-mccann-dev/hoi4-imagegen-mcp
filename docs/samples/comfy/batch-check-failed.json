@@ -1,0 +1,42 @@
+{
+  "candidates": 1,
+  "card": {
+    "cloud": "COMMUNITY",
+    "id": "NVIDIA RTX A5000",
+    "price_source": "bundled",
+    "usd_per_hour": 0.16
+  },
+  "error": {
+    "code": "list_invalid",
+    "message": "1 item(s) do not pass the check",
+    "next_step": "Fix the list as the message says, then run `hoi4-imagegen comfy batch check <list>` again. `comfy batch check --example` shows a valid one."
+  },
+  "estimate": {
+    "minutes_high": 22,
+    "minutes_low": 11,
+    "usd_high": 0.08,
+    "usd_low": 0.04
+  },
+  "items": [
+    {
+      "error": null,
+      "id": "gen_marshal",
+      "ok": true
+    },
+    {
+      "error": {
+        "code": "source_missing",
+        "message": "the source picture 'sources/missing.jpg' does not exist",
+        "next_step": "Fix this item in the list, then run `hoi4-imagegen comfy batch check <list>` again."
+      },
+      "id": "gen_photo",
+      "ok": false
+    }
+  ],
+  "licence": "FLUX.2 Klein is under the FLUX Non-Commercial License.",
+  "model": "gguf-q8",
+  "ok": false,
+  "schema": 1,
+  "variant": null,
+  "workflow": "comfyui-hoi4-portraits@v1.0.4"
+}

@@ -1,0 +1,44 @@
+{
+  "billable_left": [],
+  "candidates": 1,
+  "error": {
+    "code": "pod_boot_timeout",
+    "message": "ComfyUI did not answer on the Pod in time",
+    "next_step": "The Pod did not answer in time and was terminated. Try again, or choose another card with --card."
+  },
+  "failed": [
+    "gen_marshal"
+  ],
+  "install_log_tail": [],
+  "items": [
+    {
+      "error": {
+        "code": "pod_boot_timeout",
+        "message": "ComfyUI did not answer on the Pod in time",
+        "next_step": "The Pod did not answer in time and was terminated. Try again, or choose another card with --card."
+      },
+      "id": "gen_marshal",
+      "ok": false,
+      "seconds": 0.0
+    }
+  ],
+  "model": "gguf-q8",
+  "ok": false,
+  "pod": {
+    "card": "NVIDIA RTX A5000",
+    "cloud": "COMMUNITY",
+    "id": "pod1",
+    "usd_per_hour": 0.16
+  },
+  "schema": 1,
+  "sheet": null,
+  "terminated": true,
+  "timings": {
+    "create_s": 20.0,
+    "render_s_per_item": []
+  },
+  "usd_spent": 0.08,
+  "variant": null,
+  "verified_on_real_runpod": true,
+  "workflow": "comfyui-hoi4-portraits@v1.0.4"
+}

@@ -13,6 +13,7 @@ This is the short practical guide. The [reference](reference.md) has the full de
 * [5. Make a style pack for a mod with its own look](#5-make-a-style-pack-for-a-mod-with-its-own-look)
 * [6. Review a batch of pictures on a page](#6-review-a-batch-of-pictures-on-a-page)
 * [7. Before you publish a mod](#7-before-you-publish-a-mod)
+* [8. ComfyUI, local or RunPod](#8-comfyui-local-or-runpod)
 
 ## 1. Sign in (ChatGPT login)
 
@@ -144,7 +145,7 @@ The family's rules already describe vanilla's form, so the brief only names the 
 | `chain_steps_empty` or `chain_step_not_allowed` | Only four pre-steps are accepted, and an empty list is refused. Leave `pre_steps` out for none |
 | `GFX-STYLE-DRIFT` | A warning in validation, and the review refuses to approve while it stands (`review_style_drift`). The art is far from the family's style. Look at the preview next to the references and regenerate, or approve a deliberate style with `override_vanilla_check` and an `override_reason` |
 | `GFX-NEAR-DUPLICATE` | A warning only. The frame and composition nearly repeat an earlier output of the family, which the message names. Plan again with a different brief or `subfamily`, or edit the frame |
-| `GFX-VARIANTS-UNIFORM` | A warning only, and a prompt to review rather than a verdict on one flag (D-118). A country with a base flag `TAG` and two or more variants `TAG_suffix` is flagged when every variant keeps at least 70% of the base flag's edge structure at 82x52, mirrored or not: the same design with colours or marks added for every variant. A single close variant, such as an emblem added to a kept national flag, is not flagged. A variant is designed for how the country would really present itself under that government or path, often as a complete reimagining and sometimes as a small fitting change. |
+| `GFX-VARIANTS-UNIFORM` | A warning only, and a prompt to review rather than a verdict on one flag. A country with a base flag `TAG` and two or more variants `TAG_suffix` is flagged when every variant keeps at least 70% of the base flag's edge structure at 82x52, mirrored or not: the same design with colours or marks added for every variant. A single close variant, such as an emblem added to a kept national flag, is not flagged. A variant is designed for how the country would really present itself under that government or path, often as a complete reimagining and sometimes as a small fitting change. |
 | Install refuses | The gate names the reason: validation missing or stale, no approving review of this exact file, or a hash that changed. Validate and review again |
 | `review_vanilla_mismatch` | The file does not measure like the family's vanilla art. The message lists each feature outside vanilla's range. Compare it with the vanilla side-by-side sheet and fix the art or its processing. Override only for a deliberate mod style |
 | `pack_reference_changed` or `pack_reference_missing` | A style pack's reference file changed or is gone since the pack was saved. Restore it, or save the pack again (`pack_save`, or `pack import --replace`) to pin the new file |
@@ -309,3 +310,161 @@ Give every call of one round the same `batch` name, for example `"batch": "gate_
 * Disclose that AI-generated art was used. The ledger has provider, model, date and prompt for every asset.
 * Do not make likenesses of real people without thinking about personal rights. Prefer stylised or fictional portraits. Portrait and advisor prompts ask for an invented person who resembles no real historical figure, because the ChatGPT backend refuses a brief it reads as a likeness, such as a nation's president in the 1930s.
 * Read [rules and terms](rules-and-terms.md).
+
+## 8. ComfyUI, local or RunPod
+
+There are three ComfyUI routes.
+
+* `comfy batch` makes portraits on a RunPod Pod. It is verified on real RunPod. See [Portraits for a whole list](#portraits-for-a-whole-list).
+* A ComfyUI server of your own runs the workflow templates after you pick it with `comfy use local`. The tool never looks for one and never chooses one on its own.
+* RunPod serverless runs the workflow templates on a serverless endpoint. It is not verified on real RunPod and will be removed in 1.0.1.
+
+The tools see one provider, `comfyui`, on every route. A RunPod failure is reported with its reason and never falls back to a local server.
+
+**Spend cap.** RunPod work may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. `comfy batch run --max-usd` sets the cap for one run. Before paid work the tool adds its worst case to what it has already spent. It refuses with `spend_cap_reached` when the sum passes the cap. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>`.
+
+### Your RunPod key
+
+1. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). Then make an API key on RunPod's [key page](https://console.runpod.io/user/settings). The key needs these permissions: pods read and write, serverless read and write, catalogue read and templates read. A call that RunPod refuses for a missing permission fails with `key_scope_missing`, and the message names the permission.
+2. Paste the key in HOI4 Agentic Setup (it is kept as `runpod_api_key`), or set `RUNPOD_API_KEY`. The key is sent only to `api.runpod.ai` and `api.runpod.io`, over https, and is never printed or written to a file.
+
+### Portraits for a whole list
+
+`comfy batch` makes the portraits of a list on one Pod and terminates the Pod at the end. It needs only the key from "Your RunPod key". It needs no `comfy use remote` and no `comfy setup`. It has run on real RunPod: on 18 and 19 December 2026 several runs in a row made 3 of 3 portraits each for about USD 0.04 to 0.05 per run, and each Pod was terminated and read back as gone by its id. Every answer says `"verified_on_real_runpod": true`.
+
+The portraits are made with FLUX.2 Klein, which is under the FLUX Non-Commercial License. Check that it fits your use before you publish a mod with its pictures.
+
+1. Try it cheaply first: `hoi4-imagegen comfy batch run --example` makes the workflow's example picture in a temporary folder, with a cap of USD 0.25.
+2. Write the list as described in [the reference](reference.md#comfy-batch-portraits-for-a-list-on-one-pod). A small one, with one photo and one portrait from text:
+
+   ```json
+   {
+     "schema": 1,
+     "workflow": "comfyui-hoi4-portraits@v1.0.4",
+     "items": [
+       {"id": "marshal", "mode": "source", "source": "src/marshal.jpg", "name": "marshal", "out": "gfx/leaders/XXX", "role": "army"},
+       {"id": "envoy", "mode": "text_to_image", "prompt": "hoi4_portrait style, a grey-haired envoy in a dark suit", "seed": 42, "name": "envoy", "out": "gfx/leaders/XXX", "role": "advisor"}
+     ]
+   }
+   ```
+
+3. `hoi4-imagegen comfy batch check portraits.json` reads every item and prices the run. It spends nothing.
+4. `hoi4-imagegen comfy batch run portraits.json --max-usd 1.00 --max-minutes 60` runs it. The Pod bills by the second until it is terminated, and the tool terminates it at the end. `hoi4-imagegen comfy progress` shows the stage and the dollars so far, and `hoi4-imagegen comfy cancel` ends the Pod early.
+5. Every run that renders at least one item also writes a contact sheet to `.hoi4-imagegen/batch/contact-sheet.png`, and the answer names it in `sheet`. It has one row per item with its name, variant, seed, mode, role, render time, prompt and any error. A photo row shows the processed input, the restored stage and then one final portrait per style candidate, each captioned `final, seed <seed>` (one candidate unless you ask for more, see below). A text row shows only the final one. The text is Noto Sans, drawn anti-aliased, and a header or label value is never split across two lines. A picture that is missing is an outlined empty box that says why. If the sheet cannot be written, `sheet` is null and `sheet_error` says why, and the run does not fail.
+
+### RunPod serverless (not verified, removed in 1.0.1)
+
+**The serverless route is built from RunPod's documentation. It is not verified on real RunPod.** Every answer of its commands (`comfy use remote`, `setup`, `test`, `status`, `progress`, `cancel`, `stop` and `remove`) says so with `"verified_on_real_runpod": false`. The serverless answers in the tests are synthetic, written from the documentation, except three read-only list answers that were recorded on 17 December and are marked so in the tests. Set up the key as in "Your RunPod key" first.
+
+1. `hoi4-imagegen comfy use remote`.
+2. `hoi4-imagegen comfy setup` makes a serverless endpoint from the `runpod/worker-comfyui` image that carries the template's model. The endpoint keeps no worker running (minimum 0, at most 1) and stops an idle worker after 5 seconds. Setup starts no paid work.
+3. `hoi4-imagegen comfy test` runs one small job. The text output says at once that the test has started. A first start can take a minute or two. Its answer shows the seconds the job waited and ran and a cost range from RunPod's catalogue price.
+4. `hoi4-imagegen comfy progress` shows what runs now: the task, its stage and the elapsed time. It reads one small file, makes no network call, costs nothing, and always exits 0. On RunPod it shows the stage and the elapsed time only, because the worker sends no step counts, so `done`, `total` and `percent` are `null`.
+5. `hoi4-imagegen comfy cancel` cancels what `progress` shows. It cancels only a job that is in this tool's own job log.
+6. `hoi4-imagegen comfy stop` cancels every RunPod job this tool started that has not ended, and shows the workers still up.
+7. `hoi4-imagegen comfy remove` deletes what this tool made on RunPod. See "Taking it all away".
+
+### Change the look with a variant
+
+A variant is a saved, named difference from the shipped portrait workflow. The shipped workflow is pinned and is never edited. A variant is a small file in your project, `.hoi4-imagegen/variants/<name>.json`, so it travels with the mod in Git. It lists the inputs it changes and nothing else, so it is a recorded difference from the defaults, and its history lists every edit.
+
+* `hoi4-imagegen comfy variant controls` lists the controls (`style_prompt`, `negative_prompt`, `style_strength`, `guidance`, `steps`, `cfg`, `denoise`, `seed`, `candidates`, `background`, `background_image`). Each one is the workflow's own input behind a short name.
+* `hoi4-imagegen comfy variant set grim steps=8 style_strength=0.8` makes the variant or edits it. A photo variant is the default, and `--mode text_to_image` makes a text one. `raw:<node>:<class>:<input>=<value>` edits any input of the workflow.
+* `comfy variant list`, `comfy variant show grim` and `comfy variant unset grim steps` read and edit it. `show --workflow <the pinned api file>` puts each default beside the change.
+* `comfy variant reset grim` takes every change out, so the variant is the defaults again. `comfy variant remove grim` deletes the file.
+* A list item can name `"variant": "grim"`, and `comfy batch run --variant grim` is the variant of the items that name none. A default variant of the other mode is skipped, and the item's result says `variant_skipped`. An item's own seed and prompt always win over the variant.
+* Each portrait's result records `variant` (its name and every change, or `null` for the defaults) and the `seed` it was made with. The contact sheet shows both. If a pin change removes something a variant changes, the item fails with `variant_stale` and the run goes on.
+
+### Show more than one style candidate
+
+The photo workflow renders three style candidates of every source portrait. Earlier versions of this tool downloaded only the first, so the other two were paid for and never seen. On RunPod the tool therefore renders **one** candidate by default, and leaves the other two out of the workflow it sends. Each extra candidate costs about a third of the item's render time, which is Pod time you pay for.
+
+* `comfy batch run list.json --candidates 2` (or `3`) renders and fetches more. The count comes from the item's `"candidates": 2`, else its variant (`comfy variant set grim candidates=2`), else the `--candidates` flag of the run, else 1. `comfy batch check` takes the flag too, and refuses a count that is not 1, 2 or 3 or that sits on a text item.
+* The count only applies to a photo (source) item. The shipped workflow file is never changed: each item gets its own copy, and the nodes of the candidates it does not render are removed from that copy. If a pin change took away a node the tool needs for this, the item fails with `variant_stale` and the run goes on.
+* With 2 or 3 candidates, every one is fetched to `.hoi4-imagegen/batch/<name>_candidate<N>.png`. Candidate 1 is also the item's `master_png`, game PNG and DDS, exactly as with one candidate. The item's result lists them in `files.candidates` (`index`, `seed` and `master_png`) and says `candidates: N`. The contact sheet grows by one column per extra candidate, each captioned `final, seed <seed>`, so you can compare them and pick by seed.
+
+
+### By hand, with the ready RunPod template
+
+To make portraits in ComfyUI yourself, without this tool, deploy the public template [HOI4 Portraits ComfyUI](https://console.runpod.io/deploy?template=b9ubvqo5do&ref=9t44ghaf) (the link is a referral link). It starts RunPod's own ComfyUI image with the HOI4 portrait workflows installed on launch. It uses no volume, so nothing is kept and nothing bills after you remove the Pod.
+
+1. Pick a GPU with 16 GB or more and set `COMFYUI_PASSWORD` to 12 characters or more.
+2. Deploy, then open port 8188 from **Connect** and sign in with that password. The models download in the background. Wait one to six minutes after start before you generate.
+3. Open **Workflows**, then **hoi4_portraits**, and generate.
+4. Download your results, then terminate the Pod.
+
+The [portrait workflow's guide](https://github.com/klimPaskov/comfyui-hoi4-portraits#runpod) has the details.
+
+### Your RunPod account may be shared
+
+Other programs may own endpoints and pods on the same RunPod account. This tool acts only on ids it made itself.
+
+* Before it creates anything, `comfy setup` lists your endpoints, templates and pods and saves their ids (ids only, no names or settings) in `baseline.json` in the route folder.
+* Every id this tool creates is written to the route file at the moment of creation, before anything else happens.
+* `stop`, `cancel`, `remove` and every recovery act only on those recorded ids. Never on a name, a name prefix or "all". An endpoint or a pod of another program stays untouched even when its name looks like ours.
+* An id in the route file that is also in the baseline is treated as not ours and is left alone (`ownership_conflict`).
+* Spend is counted from this tool's own job log, never from your account balance.
+
+### Taking it all away
+
+`hoi4-imagegen comfy remove` stops this tool's open jobs and then deletes the endpoints it made. It asks no question. It reads the list back and shows `billable_left`, the ids of ours that are still on the account.
+
+If RunPod still lists something of ours after the delete, `comfy status` shows `remote.removal` as `pending`. A marker in the route file makes the next `comfy` command finish the removal.
+
+### On your own computer
+
+A local ComfyUI is optional and only for people who already run one.
+
+1. Start ComfyUI. Its usual address is `http://127.0.0.1:8188`.
+2. `hoi4-imagegen comfy use local` (add `--endpoint <url>` for another address). Until you run this, `comfy status` does not look at your computer at all.
+3. `hoi4-imagegen comfy status` lists the model files ComfyUI offers and the ones the template needs but lacks.
+4. `hoi4-imagegen comfy test` makes one small picture and keeps it as `last-test.png` in the route folder.
+
+This tool installs no models and no nodes on your computer. Install them in ComfyUI itself. `comfy stop` stops nothing on this route. ComfyUI runs on your computer and this tool never starts or stops it. `comfy cancel` cancels the picture that is being made. The sdxl template ran on a graphics card with 12 GB of memory. On Windows with an AMD card, use ComfyUI's official AMD portable build. The sdxl template ran on an AMD card with 12 GB of memory with it.
+
+### Templates
+
+One template runs on both routes. Choose it with `--template` on `comfy use`:
+
+| Template | Model | worker-comfyui image | Smallest RunPod GPU chosen |
+|---|---|---|---|
+| `sdxl` (the default) | Stable Diffusion XL base 1.0 | `5.11.0-sdxl` | 16 GB |
+| `sd3` | Stable Diffusion 3 medium | `5.11.0-sd3` | 24 GB |
+| `flux1-schnell` | FLUX.1 schnell, 4 steps | `5.11.0-flux1-schnell` | 24 GB |
+| `flux1-dev` | FLUX.1 dev, 20 steps (non-commercial weights) | `5.11.0-flux1-dev` | 24 GB |
+
+A project can use its own workflow file with `workflow` under `[providers.comfyui]` in `.hoi4-imagegen/config.toml`, or a bundled one with `workflow = "builtin:flux1-schnell"`. A project that sets its own `endpoint` there keeps using that server and ignores the route.
+
+### What RunPod costs
+
+RunPod bills each second a worker runs, at its published price for the endpoint's GPU pool. Setup reads that price per GPU hour from RunPod's catalogue and chooses the cheapest pools with enough memory. A worker's first start (a cold start) is billed too. The estimate is an upper bound: the longest wait plus the longest run on one worker at the dearest chosen pool. The bill on RunPod is the real cost.
+
+### When something fails
+
+Every failure has a code and a next step:
+
+| Code | What to do |
+|---|---|
+| `no_route` | Run `comfy use local` or `comfy use remote` |
+| `missing_key` | Paste the RunPod key in Setup, or set `RUNPOD_API_KEY` |
+| `key_scope_missing` | Make a key with the permission the message names |
+| `no_endpoint` | Run `comfy setup` (`comfy test` does it for you) |
+| `local_unreachable` | Start ComfyUI, or set its address with `comfy use local --endpoint <url>` |
+| `missing_models` | Install the listed model files, or choose another template |
+| `auth_failed` | Check the key |
+| `rate_limited` | Wait the time RunPod named |
+| `queue_timeout` | No worker took the job within 10 minutes. It was cancelled. Try later, or run `comfy setup` again |
+| `job_failed` | The workflow failed on the worker. The message says why |
+| `runpod_unavailable` | RunPod had a server error. Try again later |
+| `removal_pending` | RunPod still lists something this tool made. The next `comfy` command finishes the removal |
+| `bad_setting` | The only setting is `setup-keychain` with the values `on` or `off` |
+
+After a run, a cancel or an error, no job of this tool stays queued: the tool cancels the job itself. Every job it starts and ends is recorded in `runpod-jobs.jsonl` beside the route file, which is how `comfy stop` finds them.
+
+### Where the files are
+
+The route file is `hoi4-imagegen/comfy/route.json` in your user data folder (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.local/share` on Linux). `HOI4_IMAGEGEN_COMFY_DIR` names another folder. It holds no key. The same folder holds `baseline.json`, `progress.json`, `runpod-jobs.jsonl` and `settings.json`.
+
+### Setting: read the keys HOI4 Agentic Setup saved (macOS)
+
+`hoi4-imagegen config set setup-keychain on` (or `off`) and `hoi4-imagegen config get setup-keychain` show or change whether this tool reads the keys that HOI4 Agentic Setup saved in the operating system's credential store. The default is off on macOS, because the Keychain asks for your password, and on everywhere else. The variable `HOI4_IMAGEGEN_SETUP_KEYCHAIN` (1 or 0) wins over the saved setting. This is not verified on a Mac.

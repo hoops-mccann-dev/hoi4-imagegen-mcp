@@ -803,7 +803,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(400));
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
             drop(marker);
-            fs::remove_file(path).unwrap();
+            // on Windows the waiting append may hold the marker open for a moment while it checks it (sharing
+            // violation, os error 32), so the old writer retries the removal as a real older server would
+            let mut tries = 0;
+            while let Err(e) = fs::remove_file(&path) {
+                tries += 1;
+                assert!(tries < 200, "the marker could not be removed: {e}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
         });
         let e = l.append("generated", Some("f.a"), None, json!({"n": 1})).unwrap();
         assert!(released.load(std::sync::atomic::Ordering::SeqCst), "the append waited for the older server to finish");
@@ -990,9 +997,23 @@ mod tests {
     }
 
     /// What a 0.4.4 server does: open the marker once, poll an OS lock on that open handle, append, unlock.
+    ///
+    /// For the instant this version removes a released marker it holds the file with no sharing, so a 0.4.4 open
+    /// in that instant fails with "file in use" (os error 32). 0.4.4 then returns that error from the append and writes
+    /// nothing, so the chain stays whole and the caller can try again, which is what this stand-in does.
     #[cfg(windows)]
     fn append_like_0_4_4(l: &Ledger, dir: &Path, tag: &str, i: u32) {
-        let file = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK_PATH)).unwrap();
+        let mut tries = 0;
+        let file = loop {
+            match OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK_PATH)) {
+                Ok(f) => break f,
+                Err(e) if e.raw_os_error() == Some(32) && tries < 1000 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(e) => panic!("{e}"),
+            }
+        };
         loop {
             match file.try_lock() {
                 Ok(()) => break,

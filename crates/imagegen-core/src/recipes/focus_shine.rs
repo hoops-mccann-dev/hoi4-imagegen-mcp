@@ -2,8 +2,8 @@
 //!
 //! This is text, not pixels: every vanilla focus icon has a second `SpriteType` named `<icon>_shine` that reuses
 //! the icon's texture as an animation mask. The block below is the structure vanilla `interface/goals_shine.gfx`
-//! uses (HOI4 1.19.5.0): `effectFile = "gfx/FX/buttonstate.lua"` and two scrolling animations over
-//! `gfx/interface/goals/shine_overlay.dds`, one at rotation -90 and one at 90, then `legacy_lazy_load = no`.
+//! uses (HOI4 1.20.3.0): `effectFile = "gfx/FX/buttonstate.lua"` and two scrolling animations over
+//! `gfx/interface/goals/shine_overlay.dds`, one at rotation -90 and one at 90. Up to 1.19.5.0 the block ended with `legacy_lazy_load = no`, and 1.20.3.0 dropped it from the shine blocks only.
 //!
 //! [`crate::sprite::shine_sprite`] writes a close variant that leaves out `animationrotationoffset`; this one
 //! reproduces the vanilla block field for field, which a test confirms against the installed game when it is present.
@@ -57,7 +57,6 @@ pub fn focus_shine_block(icon_name: &str, texture_path: &str) -> Result<String> 
     s.push_str(&format!("\t\teffectFile = \"{SHINE_EFFECT_FILE}\"\n"));
     s.push_str(&animation(texture_path, "-90.0"));
     s.push_str(&animation(texture_path, "90.0"));
-    s.push_str("\t\tlegacy_lazy_load = no\n");
     s.push_str("\t}\n");
     Ok(s)
 }
@@ -77,7 +76,7 @@ mod tests {
         let first = b.find("animationrotation = -90.0").unwrap();
         let second = b.find("animationrotation = 90.0").unwrap();
         assert!(first < second);
-        assert!(b.ends_with("\t\tlegacy_lazy_load = no\n\t}\n"));
+        assert!(b.ends_with("\t\t}\n\t}\n") && !b.contains("legacy_lazy_load"));
         assert_eq!(b.matches('{').count(), b.matches('}').count());
     }
 

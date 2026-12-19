@@ -1,0 +1,14 @@
+{
+  "active": true,
+  "cancellable": true,
+  "done": 0,
+  "elapsed_seconds": 95.0,
+  "item": null,
+  "percent": 0.0,
+  "route": "remote",
+  "schema": 1,
+  "stage": "install",
+  "task": "batch",
+  "total": 3,
+  "usd_so_far": 0.004
+}

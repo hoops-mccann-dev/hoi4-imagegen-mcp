@@ -364,17 +364,25 @@ pub struct ProviderError {
     pub status: Option<u16>,
     /// Job, when one was created before the failure.
     pub job: Option<JobRef>,
+    /// A stable code for programs, where the adapter sets one (the ComfyUI routes do).
+    pub code: Option<&'static str>,
 }
 
 impl ProviderError {
     /// Build an error.
     pub fn new(kind: ErrorKind, retry: RetryClass, message: impl Into<String>) -> Self {
-        ProviderError { kind, message: message.into(), retry, status: None, job: None }
+        ProviderError { kind, message: message.into(), retry, status: None, job: None, code: None }
     }
 
     /// Attach an HTTP status.
     pub fn with_status(mut self, status: u16) -> Self {
         self.status = Some(status);
+        self
+    }
+
+    /// Attach a stable code.
+    pub fn with_code(mut self, code: &'static str) -> Self {
+        self.code = Some(code);
         self
     }
 
@@ -420,6 +428,12 @@ impl CancelToken {
 pub trait Sleeper: Send + Sync {
     /// Sleep for `d`.
     fn sleep(&self, d: Duration);
+
+    /// True for a test sleeper that sleeps nothing: a caller that times its waits then counts the requested sleeps
+    /// only, so a timing in its output does not depend on how fast the machine is.
+    fn simulated(&self) -> bool {
+        false
+    }
 }
 
 /// Real sleeping.

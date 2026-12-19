@@ -20,12 +20,9 @@ use imagegen_core::config::EnvSource;
 pub const SETUP_KEYCHAIN_ENV: &str = "HOI4_IMAGEGEN_SETUP_KEYCHAIN";
 
 /// Whether Setup's credential store is read for provider keys: off on macOS unless asked for, on elsewhere unless turned off.
+/// The environment wins, then the `setup-keychain` setting that `hoi4-imagegen config set` saves, then the platform default.
 pub fn setup_store_enabled(env: &dyn EnvSource, macos: bool) -> bool {
-    match env.get(SETUP_KEYCHAIN_ENV).as_deref().map(str::trim) {
-        Some("1") => true,
-        Some("0") => false,
-        _ => !macos,
-    }
+    imagegen_providers::comfy_route::setup_keychain(env, macos).value == "on"
 }
 
 /// Setup's credential-store service name.
@@ -38,6 +35,7 @@ pub fn setup_field(var: &str) -> Option<&'static str> {
         "GEMINI_API_KEY" | "GOOGLE_API_KEY" => Some("gemini_api_key"),
         "FAL_KEY" => Some("fal_key"),
         "COMFYUI_API_KEY" => Some("comfyui_api_key"),
+        "RUNPOD_API_KEY" => Some("runpod_api_key"),
         "REPLICATE_API_TOKEN" => Some("replicate_api_token"),
         "BFL_API_KEY" => Some("bfl_api_key"),
         "STABILITY_API_KEY" => Some("stability_api_key"),
@@ -101,6 +99,7 @@ mod tests {
         assert_eq!(setup_field("GOOGLE_API_KEY"), Some("gemini_api_key"));
         assert_eq!(setup_field("FAL_KEY"), Some("fal_key"));
         assert_eq!(setup_field("COMFYUI_API_KEY"), Some("comfyui_api_key"));
+        assert_eq!(setup_field("RUNPOD_API_KEY"), Some("runpod_api_key"));
         assert_eq!(setup_field("REPLICATE_API_TOKEN"), Some("replicate_api_token"));
         assert_eq!(setup_field("AWS_SECRET_ACCESS_KEY"), None, "Bedrock is deferred");
         assert_eq!(setup_field("HF_TOKEN"), Some("hf_token"));

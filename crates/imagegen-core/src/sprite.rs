@@ -33,7 +33,8 @@ pub fn plain_sprite(name: &str, texture_path: &str) -> SpriteEntry {
 }
 
 /// A single-frame sprite with `legacy_lazy_load = no`, in vanilla's field order (name, texture, the line). Vanilla's
-/// text icons (all 455 sprites of `interface/texticons.gfx`) have it.
+/// text icons (all 455 sprites of `interface/texticons.gfx`), equipment designer blueprints (`GFX_TC_`, 371 of 371) and
+/// tank and plane module icons (`GFX_EMI_`, 249 of 250) have it.
 pub fn eager_sprite(name: &str, texture_path: &str) -> SpriteEntry {
     SpriteEntry {
         name: name.to_string(),
@@ -96,7 +97,7 @@ pub fn shine_sprite(icon_name: &str, texture_path: &str) -> Result<SpriteEntry> 
     Ok(SpriteEntry {
         name: format!("{icon_name}_shine"),
         text,
-        caveat: "Shine block copied field for field from vanilla 1.19.5.0 goals_shine.gfx; required: a focus without it shows a ? in game (checked on 1.19.4.1, 2026-11-02).".into(),
+        caveat: "Shine block copied field for field from vanilla 1.20.3.0 goals_shine.gfx; required: a focus without it shows a ? in game (checked on 1.19.4.1, 2026-11-02).".into(),
     })
 }
 
@@ -315,7 +316,7 @@ mod tests {
         assert!(s.text.contains("effectFile = \"gfx/FX/buttonstate.lua\""));
         assert!(s.text.contains("animationrotation = -90.0") && s.text.contains("animationrotation = 90.0"));
         assert!(s.text.contains("animationtime = 0.75") && s.text.contains("animationblendmode = \"add\""));
-        assert!(s.text.contains("legacy_lazy_load = no"));
+        assert!(!s.text.contains("legacy_lazy_load"), "1.20.3.0 shines have no legacy_lazy_load");
         assert!(s.text.contains("animationrotationoffset = { x = 0.0 y = 0.0 }"));
         assert!(s.caveat.contains("required"));
         assert_eq!(s.text.matches('{').count(), s.text.matches('}').count());

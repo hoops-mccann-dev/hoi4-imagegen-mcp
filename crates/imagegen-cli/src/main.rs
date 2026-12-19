@@ -30,6 +30,26 @@ fn main() -> ExitCode {
         println!("{}", status_command(&cli, end, &ProcessEnv, &SystemClock));
         return ExitCode::SUCCESS;
     }
+    // the ComfyUI route belongs to the user, not to a mod project, so it runs without opening one
+    if let imagegen_cli::Command::Comfy(c) = &cli.command {
+        let env = imagegen_mcp::keyenv::SetupKeyEnv::new(ProcessEnv);
+        let ctx = imagegen_cli::comfy::Ctx {
+            env: &env,
+            transport: Arc::new(UreqTransport::new()),
+            sleeper: Arc::new(imagegen_providers::types::RealSleeper),
+            project_root: &cli.project_root,
+        };
+        let (text, code) = imagegen_cli::comfy::run(c, cli.json, &ctx);
+        println!("{text}");
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
+    // settings belong to the user, not to a mod project
+    if let imagegen_cli::Command::Config(c) = &cli.command {
+        let env = imagegen_mcp::keyenv::SetupKeyEnv::new(ProcessEnv);
+        let (text, code) = imagegen_cli::config_cmd::run(c, cli.json, &env);
+        println!("{text}");
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     // the ledger commands need no engine, and a broken ledger must not stop them from running
     if is_ledger_command(&cli.command) {
         return match ledger_command(&cli, Arc::new(SystemClock)) {

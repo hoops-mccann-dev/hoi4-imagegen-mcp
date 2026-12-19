@@ -25,6 +25,10 @@ pub enum Method {
     Post,
     /// PUT
     Put,
+    /// PATCH
+    Patch,
+    /// DELETE
+    Delete,
 }
 
 /// A request.
@@ -322,8 +326,19 @@ impl HttpTransport for UreqTransport {
                 }
                 r.call()
             }
-            Method::Post | Method::Put => {
-                let builder = if req.method == Method::Post { self.agent.post(&req.url) } else { self.agent.put(&req.url) };
+            Method::Delete => {
+                let mut r = self.agent.delete(&req.url).config().timeout_global(Some(timeout)).build();
+                for (k, v) in &req.headers {
+                    r = r.header(k, v);
+                }
+                r.call()
+            }
+            Method::Post | Method::Put | Method::Patch => {
+                let builder = match req.method {
+                    Method::Post => self.agent.post(&req.url),
+                    Method::Put => self.agent.put(&req.url),
+                    _ => self.agent.patch(&req.url),
+                };
                 let mut r = builder.config().timeout_global(Some(timeout)).build();
                 for (k, v) in &req.headers {
                     r = r.header(k, v);

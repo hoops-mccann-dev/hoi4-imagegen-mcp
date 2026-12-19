@@ -1,0 +1,90 @@
+{
+  "billable_left": [],
+  "candidates": 1,
+  "error": null,
+  "failed": [],
+  "install_log_tail": [
+    "09:41:02 +1s starting",
+    "09:41:37 +35s downloading the models",
+    "09:43:10 +128s READY"
+  ],
+  "items": [
+    {
+      "character": "AAA_gen_marshal",
+      "error": null,
+      "files": {
+        "candidates": null,
+        "dds": {
+          "large": "gfx/leaders/AAA/gen_marshal.dds",
+          "small": null
+        },
+        "game_png": ".hoi4-imagegen/batch/gen_marshal_game.png",
+        "master_png": ".hoi4-imagegen/batch/gen_marshal_master.png",
+        "processed_png": null,
+        "restored_png": null
+      },
+      "id": "gen_marshal",
+      "model": "gguf-q8",
+      "ok": true,
+      "role": "country_leader",
+      "seconds": 48.0,
+      "seed": 41,
+      "sprite": {
+        "large": "GFX_gen_marshal",
+        "small": null
+      },
+      "variant": null
+    },
+    {
+      "character": "AAA_gen_advisor",
+      "error": null,
+      "files": {
+        "candidates": null,
+        "dds": {
+          "large": "gfx/leaders/AAA/gen_advisor.dds",
+          "small": "gfx/leaders/AAA/gen_advisor_small.dds"
+        },
+        "game_png": ".hoi4-imagegen/batch/gen_advisor_game.png",
+        "master_png": ".hoi4-imagegen/batch/gen_advisor_master.png",
+        "processed_png": null,
+        "restored_png": null
+      },
+      "id": "gen_advisor",
+      "model": "gguf-q8",
+      "ok": true,
+      "role": "advisor",
+      "seconds": 48.0,
+      "seed": 41,
+      "sprite": {
+        "large": "GFX_gen_advisor",
+        "small": "GFX_gen_advisor_small"
+      },
+      "variant": null
+    }
+  ],
+  "model": "gguf-q8",
+  "ok": true,
+  "pod": {
+    "card": "NVIDIA RTX A5000",
+    "cloud": "COMMUNITY",
+    "id": "pod1",
+    "usd_per_hour": 0.16
+  },
+  "schema": 1,
+  "sheet": ".hoi4-imagegen/batch/contact-sheet.png",
+  "terminated": true,
+  "timings": {
+    "boot_s": 10.0,
+    "create_s": 20.0,
+    "download_s": null,
+    "prepare_s": 10.0,
+    "render_s_per_item": [
+      48.0,
+      48.0
+    ]
+  },
+  "usd_spent": 0.0011,
+  "variant": null,
+  "verified_on_real_runpod": true,
+  "workflow": "comfyui-hoi4-portraits@v1.0.4"
+}

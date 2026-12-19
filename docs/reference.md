@@ -16,6 +16,7 @@ The full reference for `hoi4-imagegen-mcp`. The [README](../README.md) is the sh
 * [Review and the vanilla-match check](#review-and-the-vanilla-match-check)
 * [Providers](#providers)
 * [Status for other programs](#status-for-other-programs)
+* [ComfyUI for other programs](#comfyui-for-other-programs)
 * [Install](#install)
 * [Rules the tools enforce](#rules-the-tools-enforce)
 * [Rules and rights](#rules-and-rights)
@@ -150,12 +151,12 @@ Each row of the reply has the piece, `installs_at` (vanilla's own texture path),
 
 ## Families
 
-There are 52 families in seven groups. The group names the tool that plans them.
+There are 57 families in seven groups. The group names the tool that plans them.
 
 | Tool | Families |
 |---|---|
-| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, game_rule_icon, ideology_icon, texticon |
-| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, loading_screen, equipment_archetype |
+| `hoi4.image_icon` | focus, idea_spirit, idea_concern, officer_corps_spirit, decision, decision_category_icon, state_modifier, special_project_icon, raid, mio_department, mio_trait, mio_policy, bop_side, medal, agency_upgrade, operation_icon, commander_trait, personal_trait, doctrine, game_rule_icon, ideology_icon, texticon, equipment_module_icon |
+| `hoi4.image_picture` | report_event, news_event, decision_category_picture, operation_picture, technology, achievement, loading_screen, equipment_archetype, tank_blueprint, airframe_blueprint, ship_hull_topview, ship_module_piece |
 | `hoi4.image_portrait` | leader_portrait, commander_portrait, operative_portrait, scientist_portrait, advisor_card, ace_portrait |
 | `hoi4.image_flag` | flag |
 | `hoi4.image_unit` | counter_large, counter_small, division_emblem, building, faction_logo, agency_logo |
@@ -220,6 +221,10 @@ A chain is the caller's optional pre-steps followed by the family's mandatory fi
 | `unit_counter` | `counter_large`, `counter_small` | `unit_glyph`: the silhouette in vanilla's green (or the on-map grey) material, then `nato_frame`: the NATO box as frame 2. The on-map counter also gets its text icon | one DDS, or two |
 | `division_symbol` | `division_emblem` | `unit_glyph` in vanilla's green material, and the 30x12 small symbol | two DDS |
 | `skin_piece` | `interface_skin` | a plate on transparency trimmed to its outline and stretched to the piece's vanilla frame (`trim_to_subject`, `resize`), an opaque picture cropped from the middle (`cover_resize`), and for a two-frame piece `state_frames`: the second state at vanilla's measured brightness | one DDS over vanilla's own texture path |
+| `blueprint` | `tank_blueprint`, `airframe_blueprint` | `blueprint`: the vehicle redrawn as vanilla's pure white lines about 3 px wide, its density brought to vanilla's for a tank or a plane. A tank is moved so its lowest line is row 210, vanilla's ground line, and an airframe is centred. A tank blueprint also gets its turret, gun and suspension highlights, flat (149, 157, 240) at alpha 128, made from the drawing's filled outline | one DDS, and three highlight DDS for a tank |
+| `module_icon` | `equipment_module_icon` | trim, fit, then `steel_tint`: the luminance stretched to vanilla's 5th, 50th and 95th percentile and every visible pixel set to vanilla's steel-blue colour for its luminance. With `overlay`, `module_numeral` then stamps vanilla's orange tier numeral where vanilla's module icons carry it | one DDS |
+| `hull_topview` | `ship_hull_topview` | trim, fit into vanilla's box (0.90 by 0.30 of the canvas), `centreline` (the hull's middle on row 121), then `hull_shadow`: a black drop shadow 3 px right and 7 px down at alpha 135 | one DDS |
+| `module_piece` | `ship_module_piece` | trim, fit into the strip less 2 px on each side, `centreline` (the mount's middle on row 121, the hull's centreline), and the `@highlight` twin: the mount grown by 2 px in cyan (66, 171, 177) at alpha 221 | two DDS |
 
 A style pack's `crisp` switch keeps the recipe and swaps each Lanczos3 fit for an area-filter fit (`area_fit`, `area_cover`), with no defringe.
 
@@ -497,7 +502,7 @@ Install is the last step and the strictest.
 4. `hoi4.image_install` needs the `approval_id` of an approval of this exact file, and refuses if any hash changed since.
 5. The write is atomic: every file of an asset (companions, `.gfx` text or the handoff note) is written together and all are undone if one fails.
 
-**`legacy_lazy_load = no` (since 0.3.5).** The install writes this line into a sprite only where vanilla does. Counted on 1.19.5.0 with all DLC (25,769 sprites, 4,840 with the line), it is on every text icon (`GFX_unit_*_icon_small`, 201 of 201) and every focus `_shine` companion (2,930 of 2,930), which is why the install adds it to the `counter_small` text icon and the shine. A text icon without it drew as a blank next to the "1" in the division tooltip. Every other family is below 1% of its sprites (focus 46 of 3,070, national spirit and idea 2 of 3,742, trait 20 of 231, technology 6 of 2,892, building 0 of 52, and 0 for decisions, medals, portraits, events, counters, emblems, logos and the rest), so none of them gets it. The per-family counts are in `VANILLA_LEGACY_LAZY_LOAD` in `crates/imagegen-core/src/lookup.rs`.
+**`legacy_lazy_load = no` (since 0.3.5).** The install writes this line into a sprite only where vanilla does. Counted on 1.19.5.0 with all DLC (25,769 sprites, 4,840 with the line), it is on every text icon (`GFX_unit_*_icon_small`, 201 of 201) and, on 1.19.5.0, every focus `_shine` companion (2,930 of 2,930). On 1.20.3.0 none of the 3,230 focus shines has it any more, so the install adds it to the `counter_small` text icon only. A text icon without it drew as a blank next to the "1" in the division tooltip. Every other family is below 1% of its sprites (focus 46 of 3,070, national spirit and idea 2 of 3,742, trait 20 of 231, technology 6 of 2,892, building 0 of 52, and 0 for decisions, medals, portraits, events, counters, emblems, logos and the rest), so none of them gets it. The per-family counts are in `VANILLA_LEGACY_LAZY_LOAD` in `crates/imagegen-core/src/lookup.rs`.
 
 **Landmark entity (since 0.3.5).** A `building` install writes the two icons and no entity. The game also needs an entry named `building_<building key>` under `gfx/entities`, where the key is the building's name in `common/buildings`. Without it error.log says "Building <key> doesn't have an entity" and the landmark cannot be placed. Vanilla's building `landmark_eiffel_tower` has the entity `building_landmark_eiffel_tower` in `gfx/entities/landmarks.asset` (its mesh is in `landmarks.gfx`), plus `building_landmark_eiffel_tower_destroyed`. The install output (`script`), the handoff note and the install receipt say this. The tool does not generate entities.
 
@@ -559,7 +564,9 @@ The check is a gate, not a verdict. Art that looks wrong in a way these features
 | OpenAI API (GPT-Image 2.6 Flare for icons and small sprites, GPT-Image 2.6 Sunburst for edits, larger images, portraits, animations and model references, as set out under "Model per family" in the processing notes) | `OPENAI_API_KEY` |
 | Google Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | fal | `FAL_KEY` |
-| ComfyUI | an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
+| ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
+| ComfyUI on a RunPod Pod (`comfy batch`, verified on real RunPod) | `RUNPOD_API_KEY`. See [comfy batch](#comfy-batch-portraits-for-a-list-on-one-pod) |
+| ComfyUI on RunPod serverless (not verified on real RunPod, to be removed in 1.0.1) | `RUNPOD_API_KEY`, then `hoi4-imagegen comfy use remote` and `comfy setup`. See [ComfyUI for other programs](#comfyui-for-other-programs) |
 
 When a plan names no provider, the first ready one in this order is used: ChatGPT login, OpenAI, Gemini, fal, ComfyUI. A `provider` in the plan, a style profile or `[defaults]` in the project config wins.
 
@@ -598,7 +605,7 @@ Without `--json` they print a short summary. With it they print exactly one JSON
 ```json
 {
   "schema": 1,
-  "version": "0.4.9",
+  "version": "1.0.0",
   "sign_in": {"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null},
   "pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
   "fallback": {"active": false, "kind": null, "since": null, "ends_at": null, "reason": null}
@@ -641,6 +648,96 @@ A plan-limit hold, which `fallback end` cannot end:
   "fallback": {"active": true, "kind": "plan_limit", "since": "2026-12-10T11:30:00Z", "ends_at": "2026-12-10T16:42:00Z", "reason": "ChatGPT plan limit reached (5-hour window): resets at 2026-12-10T16:42:00Z (UTC), in 4 h 42 min. It cannot be ended early"}
 }
 ```
+
+## ComfyUI for other programs
+
+HOI4 Agentic Setup's ComfyUI panel uses these commands. They need no project. With `--json` each prints exactly one JSON object, schema 1. Fields may be added under schema 1, never removed or changed, and a reader ignores fields it does not know. The [how-to](how-to.md#8-comfyui-local-or-runpod) explains the routes for a person.
+
+```
+hoi4-imagegen comfy status --json
+hoi4-imagegen comfy use local [--endpoint <url>] [--template <name>]
+hoi4-imagegen comfy use remote [--template <name>]
+hoi4-imagegen comfy setup --json
+hoi4-imagegen comfy test --json
+hoi4-imagegen comfy progress --json
+hoi4-imagegen comfy cancel --json
+hoi4-imagegen comfy stop --json
+hoi4-imagegen comfy remove --json
+hoi4-imagegen comfy cap <usd>
+hoi4-imagegen comfy batch check <list> --json [--candidates 1|2|3]
+hoi4-imagegen comfy batch check --example --json
+hoi4-imagegen comfy batch run <list> --json [--max-usd 1.00] [--max-minutes 60] [--card <id>] [--overwrite] [--candidates 1|2|3]
+hoi4-imagegen comfy batch run --example --json
+hoi4-imagegen config set setup-keychain on|off --json
+hoi4-imagegen config get setup-keychain --json
+```
+
+**The serverless route is built from RunPod's documentation. It is not verified on real RunPod**, and every object of its commands says `"verified_on_real_runpod": false`. The Pod route of `comfy batch` has run on real RunPod and says `true`.
+
+| Command | Spends money | Network | Exit code |
+|---|---|---|---|
+| `comfy status` | never | RunPod's free `/health` when a key and an endpoint exist. The local server's `/object_info` only after `comfy use local` | 0 |
+| `comfy use local`, `comfy use remote` | never | as `status`, which they print after saving the route | 0, or 1 for a bad address or template |
+| `comfy setup` | never: the endpoint keeps no worker running | RunPod's catalogue and three account lists, then one create or update | 0 when the endpoint is ready, else 1 |
+| `comfy test` | on RunPod, one small job | the chosen route | 0 when the picture was made, else 1 |
+| `comfy progress` | never | none: it reads one file | always 0 |
+| `comfy cancel` | never | one cancel of the job that `progress` shows | 0 when it was cancelled or nothing runs, else 1 |
+| `comfy cap <usd>` | never | none. Saves the spend cap in the route file and prints the status | 0, or 1 for a number below zero |
+| `comfy stop` | never | one cancel per open job, then `/health` | 0 when every open job was cancelled, else 1 |
+| `comfy remove` | never | cancels, one delete per endpoint of ours, then reads the endpoint list back | 0 when nothing of ours is left billable, else 1 |
+| `comfy batch check` | never | RunPod's catalogue for the price | 0 when every item is ready, else 1 |
+| `comfy batch run` | yes: one Pod for the whole list, billed by the second until it is terminated | RunPod's catalogue, one Pod create, the Pod's ComfyUI, then one terminate | 0 when every item was made and the Pod is terminated, else 1 |
+
+Any command other than `status`, `progress` and `remove` first finishes a removal that an earlier `remove` left unfinished. The result then carries `finished_removal`.
+
+`comfy status` returns:
+
+* `route`: `local`, `remote` or `none`. `template`: the bundled template in force.
+* `local`: `endpoint`, `reachable`, `models` (the files the template's loaders offer), `missing` (the template's files the server lacks, as `folder/file`) and `message`. A local server is looked at only when the route is `local`. In every other case `reachable` is `null` and the message says "not checked", even while a server answers. A fresh status never reports the local route.
+* `remote`: `provider` (`runpod`), `key_present`, `endpoint_id` or `null`, `image`, `state`, `workers_running`, `price_per_hour_usd`, `spent_usd` (what RunPod jobs have cost or may cost, worst cases counted until a job's actual cost is known), `cap_usd` (the spend cap in force: the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, else the saved `comfy cap`, else 1.00), `removal` (`pending` while a removal is unfinished, else `null`), `billed_until_removed` (`true` while this tool owns a pod, which RunPod bills until it is deleted), `verified_on_real_runpod` and `message`. `state` is `none` (no endpoint yet), `creating` (setup is running), `ready` (a worker is up), `idle` (no worker is up, so nothing is billed and the next job has a cold start) or `error` (the message says why).
+
+`comfy test` returns `ok`, `route`, `seconds`, `cost_estimate`, `error` and, on success, `picture` (a file name in the route folder) and `notes`. On RunPod `cost_estimate` has `usd_low` (the run only), `usd_high` (the run and the wait, which holds a cold start), `seconds_waiting`, `seconds_running`, `price_per_hour_usd` and `basis`. The figures come from the seconds RunPod reported and the catalogue price `comfy setup` read, never from a price written into this tool. Locally both are 0. In text mode `comfy test` prints one line first that says it has started.
+
+`comfy setup` returns `ok`, `endpoint_id`, `created`, `image`, `template`, `pools`, `workers` (`min`, `max`, `idle_timeout_secs`), `price_per_hour_usd`, `missing_models` and `error`. `comfy stop` returns `ok`, `cancelled`, `failed`, `workers_running`, `jobs_waiting`, `message` and `error`. On the local route `stop` stops nothing and says so in `message`.
+
+`comfy progress` returns `{"schema":1,"active":false}` when nothing runs. Otherwise it returns `active`, `task` (`test` or `generate`), `route`, `stage`, `item`, `done`, `total`, `percent`, `elapsed_seconds` and `cancellable`. The stage is `queued`, `starting`, `sampling`, `decoding` or `fetching`. `done`, `total` and `percent` are `null`, never absent, when they are not known. The RunPod worker sends no step counts, so on RunPod only `stage` and `elapsed_seconds` move. The file is replaced atomically, so a call during a write sees the old or the new file. A record that nobody has refreshed for two minutes counts as idle.
+
+`comfy cancel` returns `{"schema":1,"ok":true,"cancelled":"test"}`, or `"cancelled": null` when nothing runs. It cancels a RunPod job only when the job is in this tool's own job log, and a local prompt by taking it out of the queue, and it interrupts ComfyUI only when that prompt is the one running.
+
+`comfy remove` returns `ok`, `removed` (`endpoint`), `left_running`, `billable_left` (the ids of ours that are still on the account), `removal`, `billed_until_removed`, `skipped` and `error`. It acts only on ids that are recorded in the route file and are not in the baseline. It does not trust a delete answer: an id counts as gone only when RunPod no longer lists it. If RunPod still lists something of ours, it answers `removal_pending` and leaves a marker that the next command finishes.
+
+### `comfy batch`: portraits for a list, on one Pod
+
+`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from RunPod's own ComfyUI image, fetches the workflow's RunPod archive at the pinned release, checks its SHA-256 and runs its start command, which installs the nodes and workflows before ComfyUI starts and fetches the model files in the background. This tool waits for the status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has run on real RunPod** (see [testing](testing.md)), and every answer says `"verified_on_real_runpod": true`.
+
+The list is a JSON file: `{"schema": 1, "workflow": "<pinned release>", "model": "gguf-q8", "items": [...]}`. `model` is `gguf-q8` (default), `gguf-q5` or `fp8` (needs a Hugging Face token and the accepted FLUX.2 Klein licence). An item has `id`, `mode` (`source`, `text_to_image` or `processing_only`), `source` (for the first and last mode), `prompt`, `seed`, `name`, `out` (the folder of the DDS), and optionally `character`, `role`, `sizes`, `variant`, `candidates` (1, 2 or 3, a source item only) and `attribution`. `role` is `country_leader`, `army`, `navy`, `advisor`, `operative` or `scientist`. `sizes` defaults to the large portrait for a country leader and to large and small for any other role. `character` and `attribution` are passed through to the result unchanged. `comfy batch check --example --json` prints the answer for the workflow's own example prompt.
+
+`comfy batch check` spends nothing. It returns `ok`, `workflow`, `model`, `items` (one `{id, ok, error}` each, so one bad item never hides the others), `card` (`id`, `cloud`, `usd_per_hour` and `price_source`, which is `catalog` when RunPod's price list was read and `bundled` when it was not), `estimate` (`minutes_low`, `minutes_high`, `usd_low`, `usd_high`), `licence` and `error`. It refuses a name whose file already exists (`file_exists`) unless `--overwrite` is given.
+
+`comfy batch run` is paid. Its steps are the progress stages `create`, `boot`, `install` (the Pod prepares the models), `render`, `fetch` and `terminate`. `comfy progress` shows them with `usd_so_far`, counted from the Pod's seconds and its price. It returns `ok`, `workflow`, `model`, `pod` (`id`, `card`, `cloud`, `usd_per_hour`), `timings` (`create_s`, `boot_s`, `prepare_s` from ComfyUI up to `READY`, `download_s` which is `null`, and `render_s_per_item`), `install_log_tail` (the last 5 status lines of the Pod), `items`, `failed` (the ids), `usd_spent`, `terminated`, `billable_left` and `error`. Each finished item has `files` (`dds.large`, `dds.small`, `game_png` and `master_png`, and `candidates` for a photo item: each style candidate's `index`, `seed` and `master_png`, one by default, see the how-to) and `sprite` (`large` is `GFX_<name>` and `small` is `GFX_<name>_small`). The small portrait is a 65 by 67 cut of the top of the master picture, made here after the fetch. A failed item has an `error` and the run goes on with the next one.
+
+What keeps a run from billing without end:
+
+* `--max-usd` (default 1.00, or 0.25 with `--example`) and the spend cap are checked before the Pod is created, against the worst case of `--max-minutes` at the card's price. The run stops itself when its own seconds at the Pod's price reach the cap.
+* The Pod's id is written to the route file the moment RunPod answers the create, so a crash cannot leave a Pod nobody recorded. The next `comfy` command terminates a recorded Pod that was not terminated. `comfy cancel` and `comfy stop` terminate the Pod of a running batch, and `comfy remove` terminates every recorded Pod.
+* A watchdog inside the Pod deletes the Pod after `--max-minutes` through RunPod's API, with the Pod's own id and key. It starts before anything else in the Pod, so it still ends the Pod when this computer is off. RunPod's own stop time is set a few minutes later as a second layer.
+* Only ids this tool recorded are touched, and an id that was on the account before this tool made anything never is. An id counts as gone only when RunPod no longer lists it.
+
+`config get setup-keychain` and `config set setup-keychain on|off` return `{"schema":1,"ok":true,"setting":"setup-keychain","value":"on","source":"settings"}`. `source` is `env` (the variable `HOI4_IMAGEGEN_SETUP_KEYCHAIN` wins), `settings` or `default`. The setting is stored in `settings.json` in the route folder and written atomically. An unknown setting or value fails with exit 1 and the code `bad_setting`. On macOS the default is off.
+
+Every `error` is `null` or `{code, message, next_step}`. The codes are `no_route`, `missing_key`, `key_scope_missing` (RunPod refused a call, and the message names the key permission it needs), `no_endpoint`, `local_unreachable`, `missing_models`, `missing_nodes`, `auth_failed`, `rate_limited`, `runpod_unavailable`, `runpod_unreachable`, `runpod_rejected`, `queue_timeout`, `run_timeout`, `job_failed`, `job_timed_out`, `job_expired`, `cancelled`, `not_cancellable`, `endpoint_image_mismatch`, `spend_cap_reached` (a paid job is refused before any request when its worst case would pass the cap, and `comfy cap <usd>` raises it), `ownership_conflict`, `removal_pending`, `input_too_large`, `workflow_rejected`, `bad_output`, `list_invalid`, `file_exists`, `hf_token_missing`, `card_unknown`, `pod_create_failed`, `pod_boot_timeout`, `pod_auth_failed`, `install_failed`, `max_minutes_reached`, `workflow_pin_mismatch`, `render_failed`, `output_missing`, `output_invalid`, `write_failed`, and per item `source_missing`, `source_unreadable`, `source_too_small`, `prompt_missing`, `bad_name`, `bad_out`, `bad_mode`, `bad_role`, `bad_sizes` and `duplicate_id`, `bad_route`, `bad_template`, `bad_endpoint`, `bad_cap` and `bad_setting`. The messages hold no key.
+
+One sample per state is in [docs/samples/comfy/](samples/comfy/), each printed by the real binary against synthetic answers from a loopback server (written from RunPod's documented shapes, so the serverless samples are not recorded from RunPod) (`crates/imagegen-cli/tests/comfy_samples.rs`): `status-fresh`, `status-local-reachable` and `status-local-missing-models` (both made after `comfy use local`), `status-remote-none`, `status-remote-ready`, `progress-idle`, `progress-queued`, `progress-sampling`, `cancel`, `remove`, `test-ok` and `test-error`. The batch samples `batch-check`, `batch-check-failed`, `batch-run`, `batch-run-failed` and `batch-progress` are made by the unit tests in `crates/imagegen-cli/src/comfy/tests/pod_batch.rs`, against synthetic answers for the Pod, its proxy and ComfyUI. The samples write the loopback port as 8188 and the measured seconds as 1.0.
+
+How the remote route works:
+
+* Jobs go to `https://api.runpod.ai/v2/<endpoint>/run` with the worker-comfyui input, `{"input": {"workflow": <graph>, "images": [{"name", "image"}]}}`. The graph is the same filled template a local server gets, and references travel as base64 images named by their hash. The answer's `output.images[0].data` (base64) is the picture. An S3 upload answer is refused.
+* Progress comes from `/status/<job>`: `IN_QUEUE` (waiting, a cold start included), `IN_PROGRESS`, then `COMPLETED`, `FAILED`, `CANCELLED` or `TIMED_OUT`. A job RunPod no longer knows is `job_expired`. The job id is the provider job, so `hoi4.image_cancel` and reconcile work as for any job.
+* A job that waits more than 10 minutes for a worker, runs more than 10 minutes, or whose status cannot be read three times in a row is cancelled with `/cancel/<job>`. So is a job whose call is cancelled. Nothing of this tool stays queued.
+* The account may be shared. Before the first create, setup saves the ids of the account's endpoints, templates and pods in `baseline.json`. It follows each list's pages. It records every id it creates in the route file at the moment of creation. It reuses only an endpoint whose id is recorded there and whose image is the template's. It never reuses an endpoint by its name. `stop`, `cancel` and `remove` act only on recorded ids.
+* A new endpoint has minimum 0 workers, maximum 1, an idle timeout of 5 seconds, the three cheapest catalogue pools with the template's memory, an execution timeout of 600 seconds and FlashBoot off. An endpoint of ours that keeps a worker running or stops idle workers late is set back to those numbers.
+* Before a job runs, the template's model files are checked against the files the endpoint's image carries (from the worker's Dockerfile at release 5.11.0). A template that does not fit is refused with `endpoint_image_mismatch` before any paid work.
+* `HOI4_IMAGEGEN_RUNPOD_BASE_URL` sends every RunPod call to a loopback server instead, for tests. Any other host is refused.
 
 ## Install
 
@@ -743,8 +840,8 @@ concurrency = 11                     # requests at once on the machine, at least
 concurrency_confirmed = false        # true confirms a concurrency above 11 (HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1 does too)
 
 [providers.comfyui]
-endpoint = "http://127.0.0.1:8188"
-workflow = ".hoi4-imagegen/comfyui/text_to_image.json"
+endpoint = "http://127.0.0.1:8188"       # leave out to use the route chosen with `hoi4-imagegen comfy use`
+workflow = ".hoi4-imagegen/comfyui/text_to_image.json"   # or a bundled one: "builtin:sdxl"
 
 [profiles.focus]                     # per-project canvas override, keyed by family id
 canvas = [94, 86]
@@ -772,7 +869,7 @@ Read [docs/rules-and-terms.md](rules-and-terms.md). It summarises what Paradox, 
 
 * Verified by tests on Windows, macOS and Linux in CI: see [docs/testing.md](testing.md). The test layers are labelled by evidence kind.
 * One signed-in ChatGPT-login probe was recorded on 2026-11-01. Its response is a recorded-real fixture, and faults are injected into it for tests. See [docs/evidence/](evidence/).
-* **Not verified:** the in-game check, including whether a focus icon without a `_shine` sprite logs an error, because it needs a user-operated game session. Runs with real OpenAI, Gemini, fal and ComfyUI keys are also unavailable, because no key with balance was available.
+* **Not verified:** the in-game check, including whether a focus icon without a `_shine` sprite logs an error, because it needs a user-operated game session. Runs with real OpenAI, Gemini and fal keys are also unavailable, because no key with balance was available. The ComfyUI Pod route (`comfy batch`) has run on real RunPod. The serverless route has not.
 * The OpenAI 2.5 and 2.6 per-image prices are unpublished (the 2.6 pages list token rates only), so its estimate uses the `gpt-image-2` row as a labelled proxy.
 * `register` mode edits `.gfx` files as text. A parser-based version waits for a shared Rust HOI4 engine.
 * The binaries are unsigned.

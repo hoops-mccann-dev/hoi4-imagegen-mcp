@@ -31,7 +31,7 @@
   <a href="https://www.youtube.com/watch?v=4ko6f-icwDc"><img src="docs/images/imagegen-trailer-thumbnail.png" alt="Watch the HOI4 Imagegen trailer"></a>
 </p>
 
-Ask your coding agent for a focus icon, an event picture, a portrait, a flag or a counter. HOI4 Imagegen generates it, fits it to the exact canvas the game expects, checks it against vanilla's own art and installs a ready DDS file with its sprite entry. It covers 44 asset families: 40 still ones and 4 animated sprites. The catalogue lists one more, `model_reference`, which holds model reference sheets and is not game art.
+Ask your coding agent for a focus icon, an event picture, a portrait, a flag or a counter. HOI4 Imagegen generates it, fits it to the exact canvas the game expects, checks it against vanilla's own art and installs a ready DDS file with its sprite entry. It covers 56 asset families: 52 still ones and 4 animated sprites. The catalogue lists one more, `model_reference`, which holds model reference sheets and is not game art.
 
 **[See the gallery](docs/gallery/big/README.md)**: every family beside vanilla references, plus sections in the style of *The New Order* and *The Fire Rises*.
 
@@ -50,7 +50,7 @@ Ask your coding agent for a focus icon, an event picture, a portrait, a flag or 
 You ask your agent for an asset. HOI4 Imagegen plans the job, shows the cost, calls an image provider, fits the result to the exact HOI4 canvas, runs the family's own processing, checks the file, lets a reviewer approve it and installs a real DDS or TGA file with a sprite snippet and a provenance record.
 
 * **Every asset has a family.** The family alone selects the canvas, frames, naming, style references, processing and checks.
-* **Measured from the game.** Sizes come from the installed HOI4 1.19.5.0, not from guesses. A focus icon is 100x88, a news picture 397x153, a flag 82x52.
+* **Measured from the game.** Sizes come from the installed game (HOI4 1.19.5.0, and 1.20.1.0 for the families added in 1.0.0), not from guesses. A focus icon is 100x88, a news picture 397x153, a flag 82x52.
 * **Processing cannot be skipped.** Each family has a fixed chain that the tool appends itself.
 * **Install is gated.** Validation passed, a review approved this exact file, and nothing changed since. Nothing is overwritten and nothing leaves the mod project.
 * **Style from your mod first.** A plan picks style references from your own pinned styles and assets, then the kit's shelf, then vanilla art. A [style pack](docs/reference.md#style-packs) carries a mod's own house style across every family it restyles.
@@ -67,7 +67,7 @@ Every image below was made by the tool on the ChatGPT login, then processed and 
 |:---:|:---:|:---:|
 | <img src="docs/gallery/news_event.webp" alt="News event picture" width="397"> | <img src="docs/gallery/report_event.webp" alt="Report event card" width="210"> | <img src="docs/gallery/technology.webp" alt="Technology picture" width="292"> |
 
-See many more in the [gallery](docs/gallery/big/README.md): every family beside vanilla references from the game, plus sections in the style of *The New Order* and *The Fire Rises*. It grows as more runs finish. The [documentation](docs/families.md) covers the 40 still families, each with its canvas, the names the game looks up, the processing chain, the checks, an example call and a current example, and the 4 animated sprites.
+See many more in the [gallery](docs/gallery/big/README.md): every family beside vanilla references from the game, plus sections in the style of *The New Order* and *The Fire Rises*. It grows as more runs finish. The [documentation](docs/families.md) covers the 52 still families, each with its canvas, the names the game looks up, the processing chain, the checks, an example call and a current example, and the 4 animated sprites.
 
 ## Quick start
 
@@ -107,17 +107,18 @@ There are 26 tools. Seven plan families by group, and each takes a required `fam
 
 | Tool | What it does |
 |---|---|
-| `hoi4.image_icon` | 19 icon families: focus, idea spirits, decisions, traits, medals, doctrines and more |
-| `hoi4.image_picture` | 6 picture families: report and news events, category and operation pictures, technology, achievements |
-| `hoi4.image_portrait` | 5 portrait families: leaders, commanders, operatives, scientists, advisor cards |
+| `hoi4.image_icon` | 23 icon families: focus, idea spirits, decisions, traits, medals, doctrines, game rules, text icons, equipment modules and more |
+| `hoi4.image_picture` | 12 picture families: report and news events, category and operation pictures, technology, achievements, loading screens, and the equipment designer's blueprints, hulls and ship parts |
+| `hoi4.image_portrait` | 6 portrait families: leaders, commanders, operatives, scientists, advisor cards, aces |
 | `hoi4.image_flag` | The country flag in its three sizes |
 | `hoi4.image_unit` | Counters, division emblems, buildings, faction and agency logos |
-| `hoi4.image_interface` | Modifier icons, GUI textures, super events |
+| `hoi4.image_interface` | Modifier icons, GUI textures, window skin pieces, super events |
 | `hoi4.image_animation` | 4 animated sprite families (`frameAnimatedSpriteType`): a pulsing blend glow, blended key frames, a scrolling strip and a turning icon. One base frame is generated and the other frames are derived from it, so they stay consistent |
 | `hoi4.image_status`, `hoi4.image_families`, `hoi4.image_references` | Providers and setup, the family catalogue, reference images, style profiles and style packs |
 | `hoi4.image_generate`, `hoi4.image_edit` | Run a stored plan, refine a candidate |
 | `hoi4.image_process`, `hoi4.image_validate`, `hoi4.image_preview`, `hoi4.image_review` | Processing chain, checks, contact sheet, visual review |
 | `hoi4.image_install`, `hoi4.image_ledger`, `hoi4.image_cancel` | The gated install, provenance, cancel and recover |
+| `hoi4.image_batch`, `hoi4.image_pick`, `hoi4.image_regenerate` | A batch's manifest for a review page, recording a pick, making a candidate again with a stated reason |
 | `hoi4.image_login` | Opens the ChatGPT sign-in in the browser, for an agent or a setup tool |
 | `hoi4.image_audit` | A read-only audit of the whole mod: sprite reuse across families, missing textures, undefined sprites, wrong canvas sizes |
 | `hoi4.image_set` | Every icon of one focus tree file as one set: one shared style, one asset per distinct sprite, briefs from the focus names |
@@ -133,7 +134,9 @@ Every tool is also on the command line: `hoi4-imagegen call <tool> '<json>'`. Th
 | OpenAI API | `OPENAI_API_KEY` |
 | Google Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | fal | `FAL_KEY` |
-| ComfyUI | an endpoint in the project config |
+| ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config |
+| ComfyUI on a RunPod Pod (`comfy batch`, verified on real RunPod) | `RUNPOD_API_KEY`. Portraits for a list on one Pod that is terminated at the end. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). See [the how-to](docs/how-to.md#portraits-for-a-whole-list) |
+| ComfyUI on RunPod serverless (not verified, to be removed in 1.0.1) | `RUNPOD_API_KEY`, then `hoi4-imagegen comfy use remote` and `comfy setup`. Built from RunPod's documentation and checked against synthetic answers only. See [the how-to](docs/how-to.md#8-comfyui-local-or-runpod) |
 
 Once you have signed in, the ChatGPT login is the default provider on your machine. A provider named in a plan, a style profile or the project config wins. Keys come from the environment, or from the credential store where HOI4 Agentic Setup saved them, and are never written into a project file.
 
