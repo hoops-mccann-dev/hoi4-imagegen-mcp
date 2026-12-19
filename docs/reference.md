@@ -1,5 +1,4 @@
-| ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
-| ComfyUI on RunPod serverless (not verified on real RunPod) | `RUNPOD_API_KEY` and `hoi4-imagegen comfy use remote`, then `comfy setup`. See [ComfyUI for other programs](#comfyui-for-other-programs) |# Reference
+# Reference
 
 [Documentation index](../README.md#documentation)
 
@@ -565,7 +564,9 @@ The check is a gate, not a verdict. Art that looks wrong in a way these features
 | OpenAI API (GPT-Image 2.6 Flare for icons and small sprites, GPT-Image 2.6 Sunburst for edits, larger images, portraits, animations and model references, as set out under "Model per family" in the processing notes) | `OPENAI_API_KEY` |
 | Google Gemini API | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | fal | `FAL_KEY` |
-| ComfyUI | an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
+| ComfyUI on your computer | `hoi4-imagegen comfy use local`, or an endpoint in the project config, and optionally `COMFYUI_API_KEY` |
+| ComfyUI on a RunPod Pod (`comfy batch`, verified on real RunPod) | `RUNPOD_API_KEY`. See [comfy batch](#comfy-batch-portraits-for-a-list-on-one-pod) |
+| ComfyUI on RunPod serverless (not verified on real RunPod, to be removed in 1.0.1) | `RUNPOD_API_KEY`, then `hoi4-imagegen comfy use remote` and `comfy setup`. See [ComfyUI for other programs](#comfyui-for-other-programs) |
 
 When a plan names no provider, the first ready one in this order is used: ChatGPT login, OpenAI, Gemini, fal, ComfyUI. A `provider` in the plan, a style profile or `[defaults]` in the project config wins.
 
@@ -684,6 +685,8 @@ hoi4-imagegen config get setup-keychain --json
 | `comfy cap <usd>` | never | none. Saves the spend cap in the route file and prints the status | 0, or 1 for a number below zero |
 | `comfy stop` | never | one cancel per open job, then `/health` | 0 when every open job was cancelled, else 1 |
 | `comfy remove` | never | cancels, one delete per endpoint of ours, then reads the endpoint list back | 0 when nothing of ours is left billable, else 1 |
+| `comfy batch check` | never | RunPod's catalogue for the price | 0 when every item is ready, else 1 |
+| `comfy batch run` | yes: one Pod for the whole list, billed by the second until it is terminated | RunPod's catalogue, one Pod create, the Pod's ComfyUI, then one terminate | 0 when every item was made and the Pod is terminated, else 1 |
 
 Any command other than `status`, `progress` and `remove` first finishes a removal that an earlier `remove` left unfinished. The result then carries `finished_removal`.
 
@@ -705,7 +708,7 @@ Any command other than `status`, `progress` and `remove` first finishes a remova
 
 ### `comfy batch`: portraits for a list, on one Pod
 
-`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from the workflow's ready-made image, which has the nodes and the workflows built in, so only the model files are fetched at start. This tool waits for the image's status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has run on real RunPod** (see [testing](testing.md)), and every answer says `"verified_on_real_runpod": true`.
+`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from RunPod's own ComfyUI image, fetches the workflow's RunPod archive at the pinned release, checks its SHA-256 and runs its start command, which installs the nodes and workflows before ComfyUI starts and fetches the model files in the background. This tool waits for the status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has run on real RunPod** (see [testing](testing.md)), and every answer says `"verified_on_real_runpod": true`.
 
 The list is a JSON file: `{"schema": 1, "workflow": "<pinned release>", "model": "gguf-q8", "items": [...]}`. `model` is `gguf-q8` (default), `gguf-q5` or `fp8` (needs a Hugging Face token and the accepted FLUX.2 Klein licence). An item has `id`, `mode` (`source`, `text_to_image` or `processing_only`), `source` (for the first and last mode), `prompt`, `seed`, `name`, `out` (the folder of the DDS), and optionally `character`, `role`, `sizes`, `variant`, `candidates` (1, 2 or 3, a source item only) and `attribution`. `role` is `country_leader`, `army`, `navy`, `advisor`, `operative` or `scientist`. `sizes` defaults to the large portrait for a country leader and to large and small for any other role. `character` and `attribution` are passed through to the result unchanged. `comfy batch check --example --json` prints the answer for the workflow's own example prompt.
 
@@ -866,7 +869,7 @@ Read [docs/rules-and-terms.md](rules-and-terms.md). It summarises what Paradox, 
 
 * Verified by tests on Windows, macOS and Linux in CI: see [docs/testing.md](testing.md). The test layers are labelled by evidence kind.
 * One signed-in ChatGPT-login probe was recorded on 2026-11-01. Its response is a recorded-real fixture, and faults are injected into it for tests. See [docs/evidence/](evidence/).
-* **Not verified:** the in-game check, including whether a focus icon without a `_shine` sprite logs an error, because it needs a user-operated game session. Runs with real OpenAI, Gemini, fal and ComfyUI keys are also unavailable, because no key with balance was available.
+* **Not verified:** the in-game check, including whether a focus icon without a `_shine` sprite logs an error, because it needs a user-operated game session. Runs with real OpenAI, Gemini and fal keys are also unavailable, because no key with balance was available. The ComfyUI Pod route (`comfy batch`) has run on real RunPod. The serverless route has not.
 * The OpenAI 2.5 and 2.6 per-image prices are unpublished (the 2.6 pages list token rates only), so its estimate uses the `gpt-image-2` row as a labelled proxy.
 * `register` mode edits `.gfx` files as text. A parser-based version waits for a shared Rust HOI4 engine.
 * The binaries are unsigned.
