@@ -17,6 +17,9 @@ pub enum RetryClass {
     ReconcileFirst,
     /// A human or a policy has to authorize the action first.
     RequiresAuthorization,
+    /// A timed hold (a rate or plan limit): nothing was sent, and the same call succeeds after the wait. Signing in
+    /// again does not help. Errors of this class carry `retry_after_secs` and `resets_at` where the time is known.
+    WaitUntil,
     /// Retrying cannot help.
     Terminal,
 }

@@ -58,12 +58,14 @@ pub struct EngineError {
     pub retry: RetryClass,
     /// Extra structured detail.
     pub details: Option<Value>,
+    /// For a timed hold ([`RetryClass::WaitUntil`]): when it ends, where known. Boxed to keep the error small.
+    pub wait: Option<Box<imagegen_providers::Wait>>,
 }
 
 impl EngineError {
     /// Build an error.
     pub fn new(code: &str, message: impl Into<String>, retry: RetryClass) -> Self {
-        EngineError { code: code.to_string(), message: message.into(), retry, details: None }
+        EngineError { code: code.to_string(), message: message.into(), retry, details: None, wait: None }
     }
 
     /// Attach details.
@@ -87,6 +89,10 @@ impl EngineError {
         let mut v = serde_json::json!({"error": {"code": self.code, "message": self.message, "retry_class": self.retry}});
         if let Some(d) = &self.details {
             v["error"]["details"] = d.clone();
+        }
+        if let Some(w) = &self.wait {
+            v["error"]["retry_after_secs"] = serde_json::json!(w.retry_after_secs);
+            v["error"]["resets_at"] = serde_json::json!(w.resets_at);
         }
         v
     }
@@ -127,12 +133,36 @@ impl From<ProviderError> for EngineError {
         if let Some(job) = &e.job {
             err.details = Some(serde_json::json!({"job": job}));
         }
+        err.wait = e.wait.clone();
         err
     }
 }
 
 /// Result alias.
 pub type EResult<T> = Result<T, EngineError>;
+
+/// The line the MCP server prints to standard error at start: the ChatGPT-login route's requests at once, its learned
+/// limit after sign-outs and its budget, from a [`provider_chatgpt_login::route::report`].
+pub fn route_start_line(r: &Value) -> String {
+    let c = &r["concurrency"];
+    let learned = match c["learned_limit"].as_u64() {
+        Some(l) => format!(
+            "learned limit {l} at once after {} sign-out(s) by the server (`{}` clears it)",
+            c["sign_outs_seen"],
+            c["reset"].as_str().unwrap_or("")
+        ),
+        None => "no learned limit".to_string(),
+    };
+    let refused = c["refused"].as_str().map(|m| format!("; refused: {m}")).unwrap_or_default();
+    format!(
+        "ChatGPT-login route: {} at once now (configured {}), {learned}; budget {} at once and {} per 10 minutes, next request at {}{refused}",
+        c["effective"],
+        c["configured"],
+        r["budget"]["at_once"],
+        r["budget"]["per_10_min"],
+        r["next_slot_at"].as_str().unwrap_or("?")
+    )
+}
 
 /// A generate or edit that is running now.
 #[derive(Clone)]
@@ -460,5 +490,25 @@ impl Engine {
     /// The companion images of an artifact with their bytes.
     pub(crate) fn read_companions(&self, a: &Artifact) -> EResult<Vec<(CompanionRecord, Vec<u8>)>> {
         a.companions().iter().map(|c| Ok((c.clone(), self.fs.read(&c.path, 64 * 1024 * 1024)?))).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A timed hold reaches the MCP tool result and the command line's `--json` as a wait with its time, never as
+    /// `requires_authorization` (a caller's script once read that as a sign-out and signed in 138 times in 5 minutes).
+    #[test]
+    fn a_hold_refusal_reaches_the_tool_result_as_a_wait_with_its_time() {
+        let held = provider_chatgpt_login::provider::hold_error("ChatGPT plan limit reached (5-hour window)".into(), 1000, Some(4600));
+        let v = EngineError::from(held).to_json();
+        let text = v.to_string();
+        assert!(!text.contains("requires_authorization"), "{text}");
+        assert_eq!(v["error"]["retry_class"], "wait_until");
+        assert_eq!((v["error"]["retry_after_secs"].as_i64(), v["error"]["resets_at"].as_str()), (Some(3600), Some("1970-01-01T01:16:40Z")));
+        // other errors carry no wait fields
+        let plain = EngineError::invalid("bad").to_json();
+        assert!(plain["error"].get("retry_after_secs").is_none() && plain["error"].get("resets_at").is_none());
     }
 }

@@ -47,7 +47,13 @@ pub struct LeonardoProvider {
 enum Step {
     Done(Box<ProviderOutput>),
     Pending,
-    Failed(ProviderError),
+    Failed(Box<ProviderError>),
+}
+
+impl Step {
+    fn fail(e: ProviderError) -> Self {
+        Step::Failed(Box::new(e))
+    }
 }
 
 impl LeonardoProvider {
@@ -108,7 +114,7 @@ impl LeonardoProvider {
         let status = rec.get("status").and_then(Value::as_str).unwrap_or("");
         let image_url = rec.pointer("/generated_images/0/url").and_then(Value::as_str);
         match status {
-            "FAILED" => Ok(Step::Failed(
+            "FAILED" => Ok(Step::fail(
                 ProviderError::new(ErrorKind::ServerError, RetryClass::ReconcileFirst, "Leonardo reported the generation as FAILED")
                     .with_job(job.clone()),
             )),
@@ -143,7 +149,7 @@ impl LeonardoProvider {
             }
             // PENDING, or an empty image list, means still running
             "PENDING" | "" => Ok(Step::Pending),
-            other => Ok(Step::Failed(
+            other => Ok(Step::fail(
                 ProviderError::new(
                     ErrorKind::MalformedResponse,
                     RetryClass::ReconcileFirst,
@@ -215,7 +221,7 @@ impl LeonardoProvider {
             let st = self.json_get(&status_url).map_err(|e| e.with_job(job.clone()))?;
             match self.step(&st, &job, credits)? {
                 Step::Done(out) => return Ok(*out),
-                Step::Failed(e) => return Err(e),
+                Step::Failed(e) => return Err(*e),
                 Step::Pending => ctx.sleeper.sleep(self.poll_interval),
             }
         }

@@ -20,7 +20,7 @@ use imagegen_providers::types::{
 use serde_json::{json, Value};
 
 use crate::oauth::{self, account_id, expiry_ms, parse_tokens, refresh_request};
-use crate::route::{self, Route, RouteGuard, RouteState, RATE_LIMIT_MAX_RETRIES};
+use crate::route::{self, Route, RouteGuard, RouteState};
 use crate::store::{CredentialStore, Credentials};
 use crate::{BACKEND_URL, EFFORT_BACKEND_DEFAULT, EFFORT_LADDER, EFFORT_POLICY, EFFORT_REFUSAL_MEMORY_SECS, HOSTS, MODEL, ORIGINATOR};
 
@@ -48,6 +48,8 @@ pub struct ChatGptLoginProvider {
     record_dir: Option<PathBuf>,
     route: Route,
     auto_sign_in: Option<crate::cli::AutoSignIn>,
+    /// A configured number of requests at once above the ceiling: every call is refused with this message.
+    concurrency_refusal: Option<String>,
 }
 
 /// What `login-status --check` found.
@@ -68,22 +70,25 @@ impl ChatGptLoginProvider {
 
     /// [`ChatGptLoginProvider::from_environment`] with `[providers.chatgpt_login] concurrency` from the project config.
     /// The environment variable wins over it.
+    /// A number above [`route::MAX_CONCURRENCY`] makes every call answer with [`route::above_ceiling_message`].
     pub fn from_environment_with(env: &dyn EnvSource, transport: Arc<dyn HttpTransport>, concurrency: Option<i64>) -> Result<Self, String> {
-        Self::from_environment_confirmed(env, transport, concurrency, None)
-    }
-
-    /// [`ChatGptLoginProvider::from_environment_with`] with `[providers.chatgpt_login] concurrency_confirmed`: a number
-    /// above [`route::CONFIRMATION_ABOVE`] is used only when it is confirmed there or in the environment.
-    pub fn from_environment_confirmed(
-        env: &dyn EnvSource,
-        transport: Arc<dyn HttpTransport>,
-        concurrency: Option<i64>,
-        confirmed: Option<bool>,
-    ) -> Result<Self, String> {
-        let mut p = Self::new(CredentialStore::for_environment(env)?, transport, Arc::new(SystemClock))
-            .with_concurrency(route::concurrency_setting(env, concurrency, confirmed).in_use);
+        let setting = route::concurrency_setting(env, concurrency);
+        let mut p = Self::new(CredentialStore::for_environment(env)?, transport, Arc::new(SystemClock)).with_concurrency(setting.in_use);
+        p.concurrency_refusal = setting.refusal;
         p.record_dir = env.get(RECORD_ENV).map(PathBuf::from);
         Ok(p)
+    }
+
+    /// Why every call is refused: a configured number of requests at once above the ceiling.
+    pub fn concurrency_refusal(&self) -> Option<&str> {
+        self.concurrency_refusal.as_deref()
+    }
+
+    fn refuse_if_above_ceiling(&self) -> Result<(), ProviderError> {
+        match &self.concurrency_refusal {
+            Some(m) => Err(ProviderError::new(ErrorKind::NotConfigured, RetryClass::Terminal, m.clone()).with_code("concurrency_above_ceiling")),
+            None => Ok(()),
+        }
     }
 
     /// The same provider answering a server sign-out by opening the sign-in page once and waiting for the user
@@ -144,7 +149,18 @@ impl ChatGptLoginProvider {
             live_verified: true,
         };
         let route = Route::new(store.state_dir()).with_clock(clock.clone());
-        ChatGptLoginProvider { desc, store, transport, policy: HostPolicy::api(&HOSTS), clock, model, record_dir: None, route, auto_sign_in: None }
+        ChatGptLoginProvider {
+            desc,
+            store,
+            transport,
+            policy: HostPolicy::api(&HOSTS),
+            clock,
+            model,
+            record_dir: None,
+            route,
+            auto_sign_in: None,
+            concurrency_refusal: None,
+        }
     }
 
     /// The recorded server revocation, as the sentence every report uses. `None` while the sign-in is not known to be revoked.
@@ -157,10 +173,21 @@ impl ChatGptLoginProvider {
         self.route.state()
     }
 
-    /// The warning that the route runs below its configured number: a fall back, or the climb after a rate limit.
+    /// The warning that the route runs below its configured number: a fall back, or a budget a recent 429 halved.
     pub fn fallback_notice(&self) -> Option<String> {
         let state = self.route.state();
-        state.active_fallback(self.now_secs()).map(route::Fallback::message).or_else(|| state.ramp.as_ref().map(route::Ramp::message))
+        let now = self.now_secs();
+        state.active_fallback(now).map(route::Fallback::message).or_else(|| {
+            state.backoff.as_ref().filter(|b| now - b.last_epoch <= route::BACKOFF_MEMORY_SECS).map(|b| {
+                let budget = state.budget(now);
+                format!(
+                    "a 429 at {} halved the ChatGPT-login budget on this machine to {} at once and {} per 10 minutes; it widens again after each clean 10 minutes",
+                    imagegen_core::hashing::rfc3339_utc(b.last_epoch),
+                    budget.at_once,
+                    budget.per_window
+                )
+            })
+        })
     }
 
     /// Add the fall-back warning to a generation's notes or to its error.
@@ -186,17 +213,18 @@ impl ChatGptLoginProvider {
         }
     }
 
-    /// Refuse before anything is sent while `route-hold.json` stands. CLI and MCP calls both come through here.
-    fn refuse_if_held(&self, held: Option<String>) -> Result<(), ProviderError> {
+    /// Refuse before anything is sent while `route-hold.json` stands. CLI and MCP calls both come through here. A hold
+    /// is a wait, never a sign-out: the error says when it ends and signing in again does not help.
+    fn refuse_if_held(&self, held: Option<(String, Option<i64>)>) -> Result<(), ProviderError> {
         match held {
-            Some(message) => Err(ProviderError::new(ErrorKind::RateLimited, RetryClass::RequiresAuthorization, message)),
+            Some((message, until)) => Err(hold_error(message, self.now_secs(), until)),
             None => Ok(()),
         }
     }
 
     /// The plan's usage-limit message: hold until the reset it names (see [`route::plan_limit`]). Returns the plain
     /// sentence for the error.
-    fn record_usage_limit(&self, guard: &RouteGuard, resp: &HttpResponse) -> Result<String, ProviderError> {
+    fn record_usage_limit(&self, guard: &RouteGuard, resp: &HttpResponse) -> Result<(String, Option<i64>), ProviderError> {
         let now = self.now_secs();
         let usage = route::plan_usage(&|name: &str| resp.header(name).map(str::to_string), now);
         let limit = route::plan_limit(&resp.body, usage.as_ref(), now).unwrap_or(route::PlanLimit {
@@ -205,7 +233,7 @@ impl ChatGptLoginProvider {
             at_epoch: now,
         });
         guard.record_plan_limit(&limit)?;
-        Ok(limit.message(now))
+        Ok((limit.message(now), Some(limit.reset_epoch.unwrap_or(now + route::MAX_RETRY_AFTER_SECS))))
     }
 
     fn now_secs(&self) -> i64 {
@@ -217,6 +245,7 @@ impl ChatGptLoginProvider {
     /// check refreshes when the access token is within a minute of expiry and otherwise makes no request: the
     /// backend's responses endpoint accepts only generations, and a generation costs plan quota.
     pub fn check(&self, ctx: &CallContext) -> Result<CheckOutcome, ProviderError> {
+        self.refuse_if_above_ceiling()?;
         self.refuse_if_revoked(&self.route.state())?;
         let guard = self.route.acquire(&ctx.cancel, &*ctx.sleeper)?;
         self.refuse_if_revoked(&guard.state())?;
@@ -322,9 +351,10 @@ impl ChatGptLoginProvider {
             )));
         }
         let size = self.prepare(req).ok();
-        // A recorded revocation or a hold ends the call before anything is sent or waited for.
+        // A refused setting, a recorded revocation or a hold ends the call before anything is sent or waited for.
+        self.refuse_if_above_ceiling()?;
         self.refuse_if_revoked(&self.route.state())?;
-        self.refuse_if_held(self.route.hold_message(self.now_secs()))?;
+        self.refuse_if_held(self.route.hold_refusal(self.now_secs()))?;
         // One slot of the route's N on this machine, across processes (W5-8). Held until this function returns, so the
         // effort ladder below runs its requests one after another in this slot and keeps the slot's pacing.
         let mut guard = self.route.acquire(&ctx.cancel, &*ctx.sleeper)?;
@@ -392,60 +422,64 @@ impl ChatGptLoginProvider {
         guard: &mut RouteGuard,
         ctx: &CallContext,
     ) -> Result<Attempt, ProviderError> {
-        let mut retries = 0u32;
-        let (resp, creds) = loop {
-            // the state may have changed while this call waited for a slot
-            self.refuse_if_revoked(&guard.state())?;
-            self.refuse_if_held(guard.hold_message(self.now_secs()))?;
-            // after a sign-out or a rate limit anywhere on the machine, only slot 0 may send
-            guard.narrow(&ctx.cancel, &*ctx.sleeper)?;
-            let wait_until = guard.next_allowed(self.now_secs());
-            guard.wait_until(self.now_secs(), wait_until, &ctx.cancel, &*ctx.sleeper)?;
-            let creds = self.credentials(guard, "token refresh")?;
-            let body = self.build_body(req, size, effort);
-            let mut http = HttpRequest::post_json(BACKEND_URL, &body)
-                .header("Authorization", &format!("Bearer {}", creds.access))
-                .header("originator", ORIGINATOR)
-                .header("Accept", "text/event-stream");
-            if let Some(id) = &creds.account_id {
-                http = http.header("chatgpt-account-id", id);
+        // the state may have changed while this call waited for a slot
+        self.refuse_if_revoked(&guard.state())?;
+        self.refuse_if_held(guard.hold_refusal(self.now_secs()))?;
+        // after a model-access fall back or a halved budget, only the slots under the new number may send
+        guard.narrow(&ctx.cancel, &*ctx.sleeper)?;
+        let wait_until = guard.next_allowed(self.now_secs());
+        guard.wait_until(self.now_secs(), wait_until, &ctx.cancel, &*ctx.sleeper)?;
+        // one turn in the per-window budget of the machine, waited for up to a bound
+        guard.take_turn(&*self.clock, &ctx.cancel, &*ctx.sleeper)?;
+        // a 429 another caller saw during the waits holds this one too: a long hold refuses, a short one is waited out
+        self.refuse_if_held(guard.hold_refusal(self.now_secs()))?;
+        let again = guard.next_allowed(self.now_secs());
+        if again > wait_until {
+            guard.wait_until(self.now_secs(), again, &ctx.cancel, &*ctx.sleeper)?;
+        }
+        let creds = self.credentials(guard, "token refresh")?;
+        let body = self.build_body(req, size, effort);
+        let mut http = HttpRequest::post_json(BACKEND_URL, &body)
+            .header("Authorization", &format!("Bearer {}", creds.access))
+            .header("originator", ORIGINATOR)
+            .header("Accept", "text/event-stream");
+        if let Some(id) = &creds.account_id {
+            http = http.header("chatgpt-account-id", id);
+        }
+        // Stamp before sending, so a request that dies mid-flight still spaces out the next one.
+        guard.stamp_request(self.now_secs())?;
+        let resp = send(&*self.transport, &self.policy, &http)?;
+        let now = self.now_secs();
+        let usage = route::plan_usage(&|name: &str| resp.header(name).map(str::to_string), now);
+        if let Some(u) = usage.clone() {
+            guard.record_plan_usage(u)?;
+        }
+        if resp.status == 429 {
+            // a used-up plan window is not a short rate limit: hold until its reset
+            if let Some(limit) = route::plan_limit(&resp.body, usage.as_ref(), now) {
+                guard.record_plan_limit(&limit)?;
+                let until = limit.reset_epoch.unwrap_or(now + route::MAX_RETRY_AFTER_SECS);
+                return Err(usage_limit_error(&limit.message(now), now, Some(until)).with_status(429));
             }
-            // Stamp before sending, so a request that dies mid-flight still spaces out the next one.
-            guard.stamp_request(self.now_secs())?;
-            let resp = send(&*self.transport, &self.policy, &http)?;
-            let now = self.now_secs();
-            let usage = route::plan_usage(&|name: &str| resp.header(name).map(str::to_string), now);
-            if let Some(u) = usage.clone() {
-                guard.record_plan_usage(u)?;
-            }
-            // a used-up plan window is not a short rate limit: hold until its reset, then the full number at once
-            if resp.status == 429 {
-                if let Some(limit) = route::plan_limit(&resp.body, usage.as_ref(), now) {
-                    guard.record_plan_limit(&limit)?;
-                    return Err(usage_limit_error(&limit.message(now)).with_status(429));
-                }
-            }
-            if resp.status == 429 {
-                // the server's own retry time holds every caller on the machine, then the route climbs back in steps
-                let hold = route::retry_after_secs(resp.header("retry-after"), &resp.body, route::DEFAULT_RETRY_AFTER_SECS);
-                guard.record_limit(self.now_secs(), hold, "http_429")?;
-                if retries < RATE_LIMIT_MAX_RETRIES {
-                    // The next loop waits out the hold while still holding a slot, then tries again.
-                    retries += 1;
-                    continue;
-                }
-                return Err(ProviderError::new(
-                    ErrorKind::RateLimited,
-                    RetryClass::SafeSameInputs,
-                    format!(
-                        "rate limited by the ChatGPT plan (429) after {} tries; every caller waits {hold} seconds before the next request",
-                        retries + 1
-                    ),
-                )
-                .with_status(429));
-            }
-            break (resp, creds);
-        };
+            // A 429 is never retried inside a call: the server's own retry time (doubled for a repeat within the
+            // hour) holds every caller on the machine, and the budget halves.
+            let hold = route::retry_after_secs(resp.header("retry-after"), &resp.body, route::DEFAULT_RETRY_AFTER_SECS);
+            let limit = guard.record_limit(now, hold, "http_429")?;
+            let budget = guard.state().budget(now);
+            return Err(ProviderError::new(
+                ErrorKind::RateLimited,
+                RetryClass::WaitUntil,
+                format!(
+                    "rate limited by the ChatGPT plan (429): nothing more is sent from this machine until {} (in {} s), and the budget is now {} at once and {} per 10 minutes. Signing in again does not help: call again after the wait",
+                    imagegen_core::hashing::rfc3339_utc(limit.retry_after_epoch),
+                    limit.retry_after_epoch - now,
+                    budget.at_once,
+                    budget.per_window
+                ),
+            )
+            .with_status(429)
+            .with_wait(now, Some(limit.retry_after_epoch)));
+        }
         let secrets = vec![creds.access.clone()];
         match resp.status {
             200 => {}
@@ -458,7 +492,8 @@ impl ChatGptLoginProvider {
                 return Ok(Attempt::EffortRefused(format!("HTTP {s}: {}", short(&String::from_utf8_lossy(&resp.body)))));
             }
             _ if route::is_usage_limit(&String::from_utf8_lossy(&resp.body)) => {
-                return Err(usage_limit_error(&self.record_usage_limit(guard, &resp)?));
+                let (said, until) = self.record_usage_limit(guard, &resp)?;
+                return Err(usage_limit_error(&said, self.now_secs(), until));
             }
             _ if route::is_model_access_unverified(&String::from_utf8_lossy(&resp.body)) => {
                 return Err(self.model_access_error(guard));
@@ -472,8 +507,8 @@ impl ChatGptLoginProvider {
                 return Ok(Attempt::EffortRefused(msg.to_string()));
             }
             if let Some(msg) = e.strip_prefix(BACKEND_ERROR_PREFIX).filter(|m| route::is_usage_limit(m)) {
-                let said = self.record_usage_limit(guard, &resp)?;
-                return Err(usage_limit_error(&format!("{said} ({})", short(msg))));
+                let (said, until) = self.record_usage_limit(guard, &resp)?;
+                return Err(usage_limit_error(&format!("{said} ({})", short(msg)), self.now_secs(), until));
             }
             // the same message as an error event, or as the detail of a failed image call
             if [BACKEND_ERROR_PREFIX, FAILED_PREFIX].iter().any(|p| e.strip_prefix(p).is_some_and(route::is_model_access_unverified)) {
@@ -501,7 +536,7 @@ impl ChatGptLoginProvider {
             }
         })?;
         let (model, effort) = verify_model(&outcome, effort)?;
-        // a clean answer takes the ramp after a rate limit one step further
+        // a clean answer counts toward the clean window that widens the budget
         guard.record_success(self.now_secs())?;
         let reported_effort = outcome.effort.clone();
         let mut notes = vec![format!("ran on {model} at {effort} reasoning effort, as reported by the backend; usage is not reported")];
@@ -672,13 +707,20 @@ enum Attempt {
     EffortRefused(String),
 }
 
-/// The backend said the plan's usage limit is reached. Nothing was made; retrying soon would only hit it again.
-fn usage_limit_error(detail: &str) -> ProviderError {
+/// The backend said the plan's usage limit is reached. Nothing was made; retrying soon would only hit it again. It is a
+/// wait, never a sign-out.
+fn usage_limit_error(detail: &str, now: i64, until: Option<i64>) -> ProviderError {
     ProviderError::new(
         ErrorKind::RateLimited,
-        RetryClass::RequiresAuthorization,
-        format!("{detail}. No image was made: wait for the reset, or use an API provider"),
+        RetryClass::WaitUntil,
+        format!("{detail}. No image was made: wait for the reset, or use an API provider. Signing in again does not help"),
     )
+    .with_wait(now, until)
+}
+
+/// A refusal while a hold stands: nothing was sent, and the same call works after the hold.
+pub fn hold_error(message: String, now: i64, until: Option<i64>) -> ProviderError {
+    ProviderError::new(ErrorKind::RateLimited, RetryClass::WaitUntil, format!("{message}. Signing in again does not help")).with_wait(now, until)
 }
 
 /// Prefix of a backend error event, as [`parse_sse`] reports it.

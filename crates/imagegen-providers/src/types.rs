@@ -366,12 +366,23 @@ pub struct ProviderError {
     pub job: Option<JobRef>,
     /// A stable code for programs, where the adapter sets one (the ComfyUI routes do).
     pub code: Option<&'static str>,
+    /// For a timed hold ([`RetryClass::WaitUntil`]): when it ends, where known. Boxed to keep the error small.
+    pub wait: Option<Box<Wait>>,
+}
+
+/// The end of a timed hold, carried by a [`RetryClass::WaitUntil`] error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wait {
+    /// Seconds until the same call may succeed.
+    pub retry_after_secs: i64,
+    /// When the hold ends (RFC 3339, UTC).
+    pub resets_at: String,
 }
 
 impl ProviderError {
     /// Build an error.
     pub fn new(kind: ErrorKind, retry: RetryClass, message: impl Into<String>) -> Self {
-        ProviderError { kind, message: message.into(), retry, status: None, job: None, code: None }
+        ProviderError { kind, message: message.into(), retry, status: None, job: None, code: None, wait: None }
     }
 
     /// Attach an HTTP status.
@@ -384,6 +395,24 @@ impl ProviderError {
     pub fn with_code(mut self, code: &'static str) -> Self {
         self.code = Some(code);
         self
+    }
+
+    /// Attach the end of a timed hold: `until` epoch seconds, seen at `now`.
+    pub fn with_wait(mut self, now: i64, until: Option<i64>) -> Self {
+        if let Some(until) = until {
+            self.wait = Some(Box::new(Wait { retry_after_secs: (until - now).max(0), resets_at: imagegen_core::hashing::rfc3339_utc(until) }));
+        }
+        self
+    }
+
+    /// Seconds until a timed hold ends, where known.
+    pub fn retry_after_secs(&self) -> Option<i64> {
+        self.wait.as_ref().map(|w| w.retry_after_secs)
+    }
+
+    /// When a timed hold ends (RFC 3339, UTC), where known.
+    pub fn resets_at(&self) -> Option<&str> {
+        self.wait.as_ref().map(|w| w.resets_at.as_str())
     }
 
     /// Attach a job.

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::data_dir;
 
 /// Bump when the note's substance changes.
-pub const RISK_NOTE_VERSION: u32 = 7;
+pub const RISK_NOTE_VERSION: u32 = 8;
 
 /// The note, shown before the browser opens.
 pub const RISK_NOTE: &str = "\
@@ -24,12 +24,15 @@ ChatGPT login: read this once before signing in.
   Whether this use fits OpenAI's terms has not been confirmed.
 * Running many generations at once, or from several tools that all present as Codex, can make OpenAI revoke
   every Codex sign-in on your account, which also signs you out of Codex itself. This happened on 2026-11-02.
-  hoi4-imagegen sends up to eleven requests at a time on your machine (across every process; set
-  HOI4_IMAGEGEN_CHATGPT_CONCURRENCY to change it, 1 for one at a time, and confirm any number above eleven with
-  concurrency_confirmed = true in .hoi4-imagegen/config.toml). Each of those slots waits at least 20 seconds
-  between its requests. When OpenAI says to slow down, every slot waits as long as it asks (at most five
-  minutes), and the route climbs back from one request at a time in steps. If the server does revoke the sign-in,
-  hoi4-imagegen records it, stops calling, and tells you to run `hoi4-imagegen login` again. After you sign in
+  hoi4-imagegen starts at three requests at a time on your machine (across every process) and at most 24
+  generation requests per 10 minutes, and widens step by step, to at most eight at a time and 60 per 10 minutes,
+  while OpenAI does not say to slow down. Set HOI4_IMAGEGEN_CHATGPT_CONCURRENCY to lower the most at a time (1 for
+  one at a time); a number above eight is refused. Each slot waits at least 20 seconds between its requests. When
+  OpenAI says to slow down, nothing is sent until its retry time (longer each time it repeats within the hour, up
+  to 30 minutes), the budget is halved, and the call answers with the wait instead of retrying; signing in again
+  does not help with a wait, so `hoi4-imagegen login` opens no page while you are signed in. If the server does
+  revoke the sign-in, hoi4-imagegen records it, stops calling, and tells you to run `hoi4-imagegen login` again.
+  After you sign in
   it carries on, but every sign-out lowers the number of requests at once by one, down to one, and that lower
   limit stays until you run `hoi4-imagegen reset-concurrency`. When the MCP server sees the server sign you out,
   it opens the sign-in page once in your default browser and waits up to an hour for you to finish it; it never

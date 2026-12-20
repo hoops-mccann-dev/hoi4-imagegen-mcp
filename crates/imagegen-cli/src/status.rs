@@ -57,16 +57,19 @@ fn fallback(state: &RouteState, now: i64) -> Value {
         });
     }
     let waiting = state.rate_limit.as_ref().map(|r| r.retry_after_epoch).filter(|t| *t > now);
-    if waiting.is_some() || state.ramp.is_some() {
-        let code = state.ramp.as_ref().map_or("http_429", |r| r.code.as_str());
-        let climb = state.ramp.as_ref().map_or(String::new(), |r| format!(", then climbs back from {} at once", r.level));
-        let wait = waiting.map_or_else(|| "The server's wait is over".to_string(), |t| format!("Requests wait until {}", rfc3339_utc(t)));
+    if let Some(until) = waiting {
+        let budget = state.budget(now);
         return json!({
             "active": true,
             "kind": "rate_limit",
-            "since": state.ramp.as_ref().map_or(Value::Null, |r| json!(r.at)),
-            "ends_at": waiting.map(rfc3339_utc),
-            "reason": format!("ChatGPT rate limit ({code}). {wait}{climb}. It can be ended early"),
+            "since": state.backoff.as_ref().map_or(Value::Null, |b| json!(rfc3339_utc(b.last_epoch))),
+            "ends_at": rfc3339_utc(until),
+            "reason": format!(
+                "ChatGPT rate limit (http_429). Requests wait until {}, then go on at {} at once and {} per 10 minutes, widening after each clean 10 minutes. It can be ended early",
+                rfc3339_utc(until),
+                budget.at_once,
+                budget.per_window
+            ),
         });
     }
     json!({"active": false, "kind": null, "since": null, "ends_at": null, "reason": null})
@@ -78,7 +81,7 @@ pub fn status(env: &dyn EnvSource, config: &Config, now: i64) -> Value {
     let state = store.as_ref().map(|s| Route::new(s.state_dir()).state()).unwrap_or_default();
     let stored = store.as_ref().map_or(Ok(None), CredentialStore::load);
     let login = config.provider("chatgpt_login");
-    let setting = concurrency_setting(env, login.concurrency, login.concurrency_confirmed);
+    let setting = concurrency_setting(env, login.concurrency);
     let report = route::report(&state, &setting, now);
     json!({
         "schema": SCHEMA,
@@ -89,6 +92,10 @@ pub fn status(env: &dyn EnvSource, config: &Config, now: i64) -> Value {
             "configured": setting.in_use,
             "learned_limit": state.learned_limit(),
             "reason": report["concurrency"]["reason"],
+            "refused": report["concurrency"]["refused"],
+            "budget": report["budget"],
+            "next_slot_at": report["next_slot_at"],
+            "eta_secs": report["eta_secs"],
         },
         "fallback": fallback(&state, now),
     })
@@ -120,6 +127,15 @@ pub fn text(v: &Value) -> String {
     let mut t = format!("sign-in: {sign_in}\npacing: {} request(s) at once (configured {})", p["limit"], p["configured"]);
     if let Some(r) = p["reason"].as_str() {
         t.push_str(&format!("\n  {r}"));
+    }
+    if p["budget"].is_object() {
+        t.push_str(&format!(
+            "\n  budget: {} at once and {} per 10 minutes ({} started in the last 10 minutes); next request at {}",
+            p["budget"]["at_once"],
+            p["budget"]["per_10_min"],
+            p["budget"]["started_last_10_min"],
+            p["next_slot_at"].as_str().unwrap_or("?")
+        ));
     }
     let f = &v["fallback"];
     match f["kind"].as_str() {
@@ -195,7 +211,7 @@ mod tests {
         assert_eq!(v["sign_in"]["state"], "none");
         assert_eq!(v["sign_in"]["method"], Value::Null);
         assert_eq!(v["sign_in"]["waiting_until"], Value::Null);
-        assert_eq!(v["pacing"]["limit"], v["pacing"]["configured"]);
+        assert_eq!((v["pacing"]["limit"].as_u64(), v["pacing"]["configured"].as_u64()), (Some(3), Some(8)), "the budget starts at three");
         assert_eq!(v["pacing"]["learned_limit"], Value::Null);
         assert_eq!(v["fallback"]["active"], false);
         assert_eq!(v["fallback"]["kind"], Value::Null);
@@ -271,15 +287,16 @@ mod tests {
         assert_eq!(v["fallback"]["kind"], "rate_limit");
         assert_eq!(v["fallback"]["ends_at"], rfc3339_utc(NOW + 110));
         assert_eq!(v["fallback"]["since"], rfc3339_utc(NOW - 10));
-        assert_eq!(v["pacing"]["limit"], 1);
-        // after the wait the climb back still counts as the fall back, with no fixed end
-        let climbing = status(&r.env, &Config::default(), NOW + 200);
-        assert_eq!(climbing["fallback"]["active"], true);
-        assert_eq!(climbing["fallback"]["ends_at"], Value::Null);
+        assert_eq!(v["pacing"]["limit"], 1, "three halved");
+        assert_eq!((v["pacing"]["eta_secs"].as_i64(), v["pacing"]["next_slot_at"].as_str()), (Some(110), Some(rfc3339_utc(NOW + 110).as_str())));
+        assert_eq!(v["pacing"]["budget"]["per_10_min"], 12);
+        // after the wait the hold is over; the halved budget widens again by itself
+        let after = status(&r.env, &Config::default(), NOW + 200);
+        assert_eq!((after["fallback"]["active"].as_bool(), after["pacing"]["limit"].as_u64()), (Some(false), Some(1)));
         let ended = end_fallback(&r.env, &Config::default(), NOW).unwrap();
         assert_eq!(ended["fallback"]["active"], false);
-        assert_eq!(ended["pacing"]["limit"], ended["pacing"]["configured"]);
-        assert!(r.route.state().rate_limit.is_none() && r.route.state().ramp.is_none());
+        assert_eq!(ended["pacing"]["limit"], 3, "the budget starts over at three");
+        assert!(r.route.state().rate_limit.is_none() && r.route.state().ramp.is_none() && r.route.state().backoff.is_none());
         // nothing to end is not an error and changes nothing
         assert_eq!(end_fallback(&r.env, &Config::default(), NOW).unwrap()["fallback"]["active"], false);
     }
@@ -327,11 +344,14 @@ mod tests {
     }
 
     #[test]
-    fn a_confirmed_number_and_the_project_config_set_the_configured_pacing() {
+    fn the_project_config_sets_the_configured_pacing_and_above_the_ceiling_is_refused() {
         let r = rig();
         let cfg = Config::parse("[providers.chatgpt_login]\nconcurrency = 4\n").unwrap();
         let v = status(&r.env, &cfg, NOW);
         assert_eq!(v["pacing"]["configured"], 4);
-        assert_eq!(v["pacing"]["limit"], 4);
+        assert_eq!(v["pacing"]["limit"], 3, "the budget starts at three");
+        assert!(v["pacing"]["refused"].is_null());
+        let cfg = Config::parse("[providers.chatgpt_login]\nconcurrency = 12\n").unwrap();
+        assert!(status(&r.env, &cfg, NOW)["pacing"]["refused"].as_str().unwrap().contains("ceiling of 8"));
     }
 }
