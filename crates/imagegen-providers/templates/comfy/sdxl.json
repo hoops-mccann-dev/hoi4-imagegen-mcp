@@ -1,9 +1,7 @@
 {
   "name": "sdxl",
   "version": 1,
-  "description": "Stable Diffusion XL base 1.0, text to image. Runs locally or on RunPod with the worker-comfyui sdxl image.",
-  "runpod_image": "sdxl",
-  "min_vram_gb": 16,
+  "description": "Stable Diffusion XL base 1.0, text to image.",
   "models": [
     {"loader": "CheckpointLoaderSimple", "input": "ckpt_name", "folder": "checkpoints", "file": "sd_xl_base_1.0.safetensors"}
   ],

@@ -1,21 +1,19 @@
-//! `hoi4-imagegen comfy`: one ComfyUI experience for RunPod, and for a ComfyUI server the user chose.
+//! `hoi4-imagegen comfy`: portraits on one RunPod Pod per batch, and a ComfyUI server the user chose.
 //!
-//! RunPod is the route this tool sets up and manages. A local ComfyUI server is used only when the user picks it with
-//! `comfy use local`: it is never looked for, and a RunPod failure never falls back to it. `comfy setup` makes the RunPod
-//! endpoint, `comfy test` makes one small picture, `comfy progress` and `comfy cancel` follow and end what runs, `comfy
-//! status` describes both routes, `comfy stop` cancels every RunPod job this tool started, `comfy remove` deletes what this
-//! tool made on RunPod, and `comfy cap` sets the most USD RunPod jobs may cost in total. The JSON shapes are schema 1 (see
-//! `docs/reference.md`, "ComfyUI for other programs"). Fields may be added under one schema, never removed or changed.
+//! RunPod runs on one Pod per batch (`comfy batch check` and `comfy batch run`), created for the batch and terminated when it
+//! ends. A ComfyUI server is used only when the user picks it with `comfy use local`: it is never looked for, and a RunPod
+//! failure never falls back to it. `comfy test` makes one small picture on that server, `comfy progress` and `comfy cancel`
+//! follow and end what runs, `comfy status` describes both, `comfy stop` terminates every Pod this tool recorded, `comfy
+//! remove` deletes what this tool made on RunPod, and `comfy cap` sets the most USD RunPod may cost in total. The JSON shapes
+//! are schema 1 (see `docs/reference.md`, "ComfyUI for other programs"). Fields may be added under one schema.
 //!
 //! The RunPod account may be shared with other programs. This tool acts only on ids it created and recorded in its own
-//! route file at the moment of creation: never on a name, a prefix or "all". An id is an id: the same checks apply to an
-//! endpoint and to a pod.
+//! route file at the moment of creation: never on a name, a prefix or "all". An id is an id: the same checks apply to a Pod
+//! and to the one serverless endpoint that release 1.0.0 may have recorded, which `comfy remove` still deletes.
 //!
-//! What may cost money: `comfy test` and generations on the remote route run a paid job, and each is refused with
-//! `spend_cap_reached` when its worst-case cost would pass the cap. `comfy setup` creates an endpoint that keeps no worker
-//! running, and `comfy status`, `comfy progress` and `comfy stop` make no paid call. The serverless route is built from
-//! RunPod's documentation and has not run on real RunPod, so every object of the serverless route says
-//! `verified_on_real_runpod: false`. The Pod route (`comfy batch`) has run on real RunPod and says `true`.
+//! What may cost money: `comfy batch run` creates a Pod, and it is refused with `spend_cap_reached` when its worst-case cost
+//! would pass the cap. `comfy batch check`, `comfy status`, `comfy progress` and `comfy variant` make no paid call. The Pod
+//! route has run on real RunPod and says `verified_on_real_runpod: true`.
 
 // ProviderError is large, as in imagegen-providers, which allows the same lint
 #![allow(clippy::result_large_err)]
@@ -34,7 +32,7 @@ use imagegen_core::fsio::ProjectFs;
 use imagegen_providers::comfy_route::{self, JobLog, ProgressWriter, RouteFile};
 use imagegen_providers::comfyui::{ComfyProvider, ComfyTemplate};
 use imagegen_providers::registry::comfy_for_route;
-use imagegen_providers::runpod::{self, RunPodClient};
+use imagegen_providers::runpod::RunPodClient;
 use imagegen_providers::transport::{parse_url, HttpTransport};
 use imagegen_providers::types::{CallContext, ImageProvider, ImageRequest, ProviderError, Sleeper};
 use serde_json::{json, Value};
@@ -48,25 +46,20 @@ const TEST_PROMPT: &str = "a steel helmet on a plain grey background, simple gam
 /// `comfy` subcommands.
 #[derive(Subcommand, Debug, Clone)]
 pub enum ComfyCommand {
-    /// Both routes as one object: the chosen route, the local server (only when chosen) and RunPod (key, endpoint,
-    /// workers, removal). Spends nothing.
+    /// The ComfyUI server you chose and RunPod (key, spend, recorded Pods, removal) as one object. Spends nothing.
     Status,
-    /// Choose where ComfyUI runs, for every project of this user.
+    /// Choose a ComfyUI server of your own, for every project of this user.
     #[command(subcommand)]
     Use(UseCommand),
-    /// Create the RunPod serverless endpoint for the template: no worker kept running, idle workers stop after a few
-    /// seconds. Reuses only an endpoint recorded in this tool's own route file. Starts no paid work.
-    Setup,
-    /// Make one small picture on the chosen route. On RunPod this is a paid job, and the answer shows its cost.
+    /// Make one small picture on the ComfyUI server you chose with `comfy use local`. Free.
     Test,
-    /// What runs now (test or generate): stage and elapsed time. Reads a file, makes no network call, exits 0.
+    /// What runs now (a batch, a test or a generation): stage and elapsed time. Reads a file, makes no network call, exits 0.
     Progress,
-    /// Cancel what `progress` shows: the RunPod job or the local ComfyUI prompt.
+    /// Cancel what `progress` shows: the Pod of a batch or the local ComfyUI prompt.
     Cancel,
-    /// Cancel every RunPod job this tool started that has not ended, and show the workers still up. On the local route
-    /// it stops nothing.
+    /// Terminate every Pod this tool recorded and did not end. On the local route it stops nothing.
     Stop,
-    /// Delete what this tool made on RunPod: stop, then what it created. Only recorded ids.
+    /// Delete what this tool made on RunPod: the Pods it created, and a serverless endpoint that release 1.0.0 recorded. Only recorded ids.
     Remove,
     /// Portraits for a list, on one RunPod Pod that is terminated when the list is done. `check` is free and `run` is paid.
     #[command(subcommand)]
@@ -75,7 +68,7 @@ pub enum ComfyCommand {
     /// The shipped workflow is never changed, and `reset` returns a variant to the defaults.
     #[command(subcommand)]
     Variant(variant::VariantCommand),
-    /// Set the most USD this tool may spend on RunPod jobs in total (default 1.00). Saved in the route file.
+    /// Set the most USD this tool may spend on RunPod in total (default 1.00). Saved in the route file.
     /// HOI4_IMAGEGEN_RUNPOD_MAX_USD wins over it.
     Cap {
         /// The cap in USD.
@@ -91,12 +84,6 @@ pub enum UseCommand {
         /// Its address (default http://127.0.0.1:8188).
         #[arg(long)]
         endpoint: Option<String>,
-        /// Bundled template: sdxl, sd3, flux1-schnell or flux1-dev.
-        #[arg(long)]
-        template: Option<String>,
-    },
-    /// RunPod serverless, with the key from RUNPOD_API_KEY or HOI4 Agentic Setup.
-    Remote {
         /// Bundled template: sdxl, sd3, flux1-schnell or flux1-dev.
         #[arg(long)]
         template: Option<String>,
@@ -239,52 +226,36 @@ fn local_status(ctx: &Ctx<'_>, dir: &Path, route: &RouteFile) -> Value {
     }
 }
 
-fn remote_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
+fn runpod_status(ctx: &Ctx<'_>, route: &RouteFile) -> Value {
     let key_present = ctx.env.get(comfy_route::RUNPOD_KEY_ENV).is_some();
     let r = &route.remote;
-    let not_verified = "The serverless route is built from RunPod's documentation and is not verified on real RunPod.";
-    let (state, running, message): (&str, u64, String) = match (&r.endpoint_id, key_present) {
-        (None, _) => match r.state.as_deref() {
-            Some("creating") => ("creating", 0, "comfy setup is creating the endpoint".to_string()),
-            Some("error") => ("error", 0, format!("the last comfy setup failed: {}", r.last_error.as_deref().unwrap_or("no reason recorded"))),
-            _ if !key_present => ("none", 0, "no RunPod API key yet and no endpoint. Paste the key, then run comfy setup".to_string()),
-            _ => ("none", 0, "no endpoint yet. Run comfy setup".to_string()),
-        },
-        (Some(_), false) => ("error", 0, "an endpoint is recorded but there is no RunPod API key".to_string()),
-        (Some(ep), true) => match runpod_client(ctx) {
-            Ok(Some(c)) => match c.with_timeout(Duration::from_secs(10)).health(ep) {
-                Ok(h) if h.running + h.idle > 0 => {
-                    ("ready", h.running, format!("{} worker(s) up, {} job(s) waiting", h.running + h.idle, h.in_queue))
-                }
-                Ok(h) => (
-                    "idle",
-                    0,
-                    format!("no worker is up, so nothing is billed. The next job starts one (a cold start). {} job(s) waiting", h.in_queue),
-                ),
-                Err(e) => ("error", 0, format!("{} ({})", e.message, comfy_route::error_code(&e, true))),
-            },
-            Ok(None) => ("error", 0, "no RunPod API key".to_string()),
-            Err(e) => ("error", 0, e["message"].as_str().unwrap_or("").to_string()),
-        },
-    };
     let spent = dir(ctx).map(|d| (JobLog::in_dir(&d).spent_usd() * 1_000_000.0).round() / 1_000_000.0).unwrap_or(0.0);
     let pending = r.removal.is_some();
-    let removal_note =
-        if pending { " A removal is unfinished and what is left of it may still be billed: the next comfy command finishes it." } else { "" };
+    let mut message = if key_present {
+        "RunPod runs on one Pod per batch: `comfy batch check <list>` is free, `comfy batch run <list>` is paid.".to_string()
+    } else {
+        "no RunPod API key yet. Paste the key in HOI4 Agentic Setup or set RUNPOD_API_KEY, then run `comfy batch check <list>`".to_string()
+    };
+    if !r.owned_pods.is_empty() {
+        message.push_str(" A Pod of this tool is recorded and may still be billed: the next comfy command ends it.");
+    }
+    if !r.owned_endpoints.is_empty() {
+        message.push_str(" Release 1.0.0 recorded a serverless endpoint. `comfy remove` deletes it.");
+    }
+    if pending {
+        message.push_str(" A removal is unfinished and what is left of it may still be billed: the next comfy command finishes it.");
+    }
     json!({
         "provider": "runpod",
         "key_present": key_present,
-        "endpoint_id": r.endpoint_id,
-        "image": r.image,
-        "state": state,
-        "workers_running": running,
-        "price_per_hour_usd": r.price_per_hour_usd,
+        "pods_recorded": r.owned_pods,
+        "legacy_serverless_endpoints": r.owned_endpoints,
         "spent_usd": spent,
         "cap_usd": comfy_route::spend_cap(route, ctx.env),
         "removal": if pending { json!("pending") } else { Value::Null },
         "billed_until_removed": !r.owned_pods.is_empty(),
-        "verified_on_real_runpod": false,
-        "message": format!("{message}.{removal_note} {not_verified}"),
+        "verified_on_real_runpod": true,
+        "message": message,
     })
 }
 
@@ -300,7 +271,7 @@ pub fn status(ctx: &Ctx<'_>) -> Value {
         "route": r.route.clone().unwrap_or_else(|| "none".into()),
         "template": r.template_name(),
         "local": local_status(ctx, &d, &r),
-        "remote": remote_status(ctx, &r),
+        "runpod": runpod_status(ctx, &r),
     });
     if let Some(p) = problem {
         v["problem"] = p;
@@ -317,7 +288,7 @@ fn check_template_name(name: Option<&str>) -> Result<(), Value> {
     }
 }
 
-/// `comfy use local` and `comfy use remote`. Returns the status after the change.
+/// `comfy use local`. Returns the status after the change.
 pub fn use_route(ctx: &Ctx<'_>, cmd: &UseCommand) -> Result<Value, Value> {
     let d = dir(ctx)?;
     let mut r = comfy_route::load(&d).unwrap_or_default();
@@ -329,13 +300,6 @@ pub fn use_route(ctx: &Ctx<'_>, cmd: &UseCommand) -> Result<Value, Value> {
                 r.local.endpoint = Some(e.trim_end_matches('/').to_string());
             }
             r.route = Some("local".into());
-            if template.is_some() {
-                r.template.clone_from(template);
-            }
-        }
-        UseCommand::Remote { template } => {
-            check_template_name(template.as_deref())?;
-            r.route = Some("remote".into());
             if template.is_some() {
                 r.template.clone_from(template);
             }
@@ -357,188 +321,21 @@ pub fn cap(ctx: &Ctx<'_>, usd: f64) -> Result<Value, Value> {
     Ok(status(ctx))
 }
 
-/// `comfy setup`: create the endpoint, or reuse the one recorded in the route file. Starts no paid work.
-///
-/// Ownership: the endpoint is reused only when its id is in this tool's own route file as created by this tool. Nothing on
-/// the account is found or reused by its name. Every id created is written to the route file before anything else.
-pub fn setup(ctx: &Ctx<'_>) -> Value {
-    let fail = |e: Value| json!({"schema": SCHEMA, "ok": false, "verified_on_real_runpod": false, "error": e});
-    let d = match dir(ctx) {
-        Ok(d) => d,
-        Err(e) => return fail(e),
-    };
-    let mut r = comfy_route::load(&d).unwrap_or_default();
-    let (t, _) = match template(ctx, &r) {
-        Ok(x) => x,
-        Err(e) => return fail(e),
-    };
-    let client = match runpod_client(ctx) {
-        Ok(Some(c)) => c,
-        Ok(None) => return fail(err("missing_key", "no RunPod API key")),
-        Err(e) => return fail(e),
-    };
-    let Some(variant) = t.runpod_image.clone() else {
-        return fail(err("endpoint_image_mismatch", format!("template '{}' names no worker-comfyui image, so it cannot run on RunPod", t.name)));
-    };
-    let image = runpod::worker_image(&variant);
-    r.remote.state = Some("creating".into());
-    let _ = comfy_route::save(&d, &r);
-    let result = setup_inner(&client, &d, &mut r, &t, &variant, &image);
-    match result {
-        Ok(v) => {
-            let missing = match provider_for(ctx, &d, &r, "remote").map(|p| p.remote_missing_models()) {
-                Ok(Ok(m)) => m,
-                _ => vec![],
-            };
-            json!({
-                "schema": SCHEMA,
-                "ok": missing.is_empty(),
-                "endpoint_id": v["endpoint_id"],
-                "created": v["created"],
-                "image": image,
-                "template": t.name,
-                "pools": v["pools"],
-                "workers": v["workers"],
-                "price_per_hour_usd": v["price"],
-                "missing_models": missing,
-                "verified_on_real_runpod": false,
-                "message": "The endpoint keeps no worker running. A job starts one worker, and RunPod stops it a few seconds after the job ends. Setup starts no paid work.",
-                "error": if missing.is_empty() { Value::Null } else { err("endpoint_image_mismatch", "the endpoint's image lacks model files the template loads") },
-            })
-        }
-        Err(e) => {
-            let mut r2 = comfy_route::load(&d).unwrap_or(r);
-            r2.remote.state = Some("error".into());
-            r2.remote.last_error = Some(e.message.clone());
-            let _ = comfy_route::save(&d, &r2);
-            fail(err_of(&e, true))
-        }
-    }
-}
-
-fn setup_inner(client: &RunPodClient, d: &Path, r: &mut RouteFile, t: &ComfyTemplate, variant: &str, image: &str) -> Result<Value, ProviderError> {
-    // each call below names the API key scope it needs when RunPod refuses it
-    let catalog = client.gpu_catalog()?;
-    let list = client.list_endpoints()?;
-    // the ids on the account before this tool creates anything
-    ensure_baseline(client, d)?;
-    // reuse: only an id of our own route file, still on the account, with the image this template needs
-    let mine = r.remote.endpoint_id.clone().filter(|id| r.owns_endpoint(id));
-    let present: Vec<String> = ids_of(&list);
-    // an owned id RunPod no longer lists is gone: forget it
-    r.remote.owned_endpoints.retain(|id| present.contains(id));
-    let existing = mine.and_then(|id| list.iter().find(|e| e["id"].as_str() == Some(id.as_str()) && e["image"].as_str() == Some(image)).cloned());
-    let (endpoint, created) = match existing {
-        Some(e) => {
-            let id = e["id"].as_str().unwrap_or_default().to_string();
-            let min = e.pointer("/workers/min").and_then(Value::as_u64).unwrap_or(0);
-            let idle = e.pointer("/workers/idleTimeout").and_then(Value::as_u64).unwrap_or(0);
-            let max = e.pointer("/workers/max").and_then(Value::as_u64).unwrap_or(0);
-            if min != 0 || idle > runpod::IDLE_TIMEOUT_SECS || max == 0 || max > runpod::MAX_WORKERS {
-                // nothing paid may keep running, and the endpoint must be able to start one worker
-                let body = json!({"workers": {"min": 0, "max": runpod::MAX_WORKERS, "idleTimeout": runpod::IDLE_TIMEOUT_SECS}});
-                (client.update_endpoint(&id, &body)?, false)
-            } else {
-                (e, false)
-            }
-        }
-        None => {
-            let (pools, _) = runpod::choose_pools(&catalog, t.min_vram_gb.unwrap_or(24));
-            if pools.is_empty() {
-                return Err(ProviderError::unsupported(format!(
-                    "RunPod's catalogue lists no serverless GPU pool with {} GB or more and a price",
-                    t.min_vram_gb.unwrap_or(24)
-                ))
-                .with_code("runpod_rejected"));
-            }
-            let created = client.create_endpoint(&runpod::endpoint_body(variant, &pools))?;
-            // the id is written down before anything else happens, so a later failure cannot leave it unrecorded
-            let id = created["id"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| {
-                ProviderError::new(
-                    imagegen_providers::ErrorKind::MalformedResponse,
-                    imagegen_core::error::RetryClass::Terminal,
-                    format!("RunPod's endpoint answer has no id, so an endpoint named {}{variant} may exist. Look for it in the RunPod console and delete it there", runpod::ENDPOINT_PREFIX),
-                )
-                .with_code("bad_output")
-            })?;
-            r.own_endpoint(id);
-            r.remote.endpoint_id = Some(id.to_string());
-            r.remote.image = Some(image.to_string());
-            comfy_route::save(d, r).map_err(|e| ProviderError::unsupported(e).with_code("bad_route"))?;
-            (created, true)
-        }
-    };
-    let id = endpoint["id"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| {
-        ProviderError::new(
-            imagegen_providers::ErrorKind::MalformedResponse,
-            imagegen_core::error::RetryClass::Terminal,
-            "RunPod's endpoint answer has no id",
-        )
-        .with_code("bad_output")
-    })?;
-    let pools: Vec<String> =
-        endpoint.pointer("/gpu/pools").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-    // the dearest pool the endpoint may use bounds the price, from RunPod's own catalogue
-    let price = catalog
-        .iter()
-        .filter(|g| pools.contains(&g.pool))
-        .filter_map(|g| g.serverless_usd_per_hour)
-        .fold(None, |m: Option<f64>, p| Some(m.map_or(p, |m| m.max(p))));
-    r.remote.endpoint_id = Some(id.to_string());
-    r.remote.image = Some(image.to_string());
-    r.remote.pools.clone_from(&pools);
-    r.remote.price_per_hour_usd = price;
-    r.remote.price_checked_at = Some(imagegen_core::hashing::rfc3339_utc(now_secs()));
-    r.remote.state = Some("ready".into());
-    r.remote.last_error = None;
-    comfy_route::save(d, r).map_err(|e| ProviderError::unsupported(e).with_code("bad_route"))?;
-    Ok(json!({
-        "endpoint_id": id,
-        "created": created,
-        "pools": pools,
-        "price": price,
-        "workers": {
-            "min": endpoint.pointer("/workers/min").cloned().unwrap_or(json!(0)),
-            "max": endpoint.pointer("/workers/max").cloned().unwrap_or(json!(runpod::MAX_WORKERS)),
-            "idle_timeout_secs": endpoint.pointer("/workers/idleTimeout").cloned().unwrap_or(json!(runpod::IDLE_TIMEOUT_SECS)),
-        },
-    }))
-}
-
-/// The cost figures of a finished RunPod job, from its two times and the endpoint's price.
-fn remote_cost(price: Option<f64>, wait: f64, run: f64) -> Value {
-    let usd = |secs: f64| price.map(|p| (p * secs / 3600.0 * 1_000_000.0).round() / 1_000_000.0);
-    json!({
-        "usd_low": usd(run),
-        "usd_high": usd(run + wait),
-        "seconds_waiting": wait,
-        "seconds_running": run,
-        "price_per_hour_usd": price,
-        "basis": "RunPod bills worker seconds at its published price for the endpoint's GPU pool (read from RunPod's catalogue by comfy setup). The low figure counts the run only, the high one adds the wait, which holds a cold start. The bill on RunPod is the real cost",
-    })
-}
-
 /// The line `comfy test` prints in text mode before it starts, so a minute of silence is not mistaken for a hang.
-pub fn test_start_line(ctx: &Ctx<'_>) -> String {
-    let route = dir(ctx).ok().and_then(|d| comfy_route::load(&d).ok()).and_then(|r| r.route);
-    match route.as_deref() {
-        Some("remote") => "Making a test picture on RunPod. A first start can take a minute or two and costs a few cents. `hoi4-imagegen comfy progress` shows where it is.".to_string(),
-        Some("local") => "Making a test picture on your local ComfyUI server. `hoi4-imagegen comfy progress` shows where it is.".to_string(),
-        _ => "Making a test picture.".to_string(),
-    }
+pub fn test_start_line(_ctx: &Ctx<'_>) -> String {
+    "Making a test picture on your ComfyUI server. `hoi4-imagegen comfy progress` shows where it is.".to_string()
 }
 
-/// `comfy test`: one small picture on the chosen route.
+/// `comfy test`: one small picture on the ComfyUI server the user chose with `comfy use local`.
 pub fn test(ctx: &Ctx<'_>) -> Value {
     let started = Instant::now();
-    let out = |route: &str, ok: bool, cost: Value, error: Value, extra: Value| {
+    let out = |ok: bool, error: Value, extra: Value| {
         let mut v = json!({
             "schema": SCHEMA,
             "ok": ok,
-            "route": route,
+            "route": "local",
             "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0,
-            "cost_estimate": cost,
-            "verified_on_real_runpod": false,
+            "cost_estimate": {"usd_low": 0.0, "usd_high": 0.0, "basis": "local compute: no provider fee"},
             "error": error,
         });
         for (k, x) in extra.as_object().into_iter().flatten() {
@@ -548,35 +345,19 @@ pub fn test(ctx: &Ctx<'_>) -> Value {
     };
     let d = match dir(ctx) {
         Ok(d) => d,
-        Err(e) => return out("none", false, Value::Null, e, json!({})),
+        Err(e) => return out(false, e, json!({})),
     };
-    let mut r = match comfy_route::load(&d) {
+    let r = match comfy_route::load(&d) {
         Ok(r) => r,
-        Err(e) => return out("none", false, Value::Null, err("bad_route", e), json!({})),
+        Err(e) => return out(false, err("bad_route", e), json!({})),
     };
-    let route = match r.route.clone() {
-        Some(x) => x,
-        None => return out("none", false, Value::Null, err("no_route", "no ComfyUI route is chosen"), json!({})),
-    };
-    let remote = route == "remote";
-    let mut extra = json!({});
-    if remote {
-        if ctx.env.get(comfy_route::RUNPOD_KEY_ENV).is_none() {
-            return out(&route, false, Value::Null, err("missing_key", "no RunPod API key"), extra);
-        }
-        if r.remote.endpoint_id.is_none() {
-            // the test may set the endpoint up first: that starts no paid work
-            let s = setup(ctx);
-            if s["endpoint_id"].is_null() {
-                return out(&route, false, Value::Null, s["error"].clone(), json!({"setup": s}));
-            }
-            extra["setup"] = s;
-            r = comfy_route::load(&d).unwrap_or(r);
-        }
+    if r.route.as_deref() != Some("local") {
+        return out(false, err("no_route", "no ComfyUI server is chosen"), json!({}));
     }
-    let p = match provider_for(ctx, &d, &r, &route) {
-        Ok(p) => p.with_progress(ProgressWriter::new(&d, "test", &route)),
-        Err(e) => return out(&route, false, Value::Null, e, extra),
+    let mut extra = json!({});
+    let p = match provider_for(ctx, &d, &r, "local") {
+        Ok(p) => p.with_progress(ProgressWriter::new(&d, "test", "local")),
+        Err(e) => return out(false, e, extra),
     };
     let req = ImageRequest {
         model: p.template().model_id(),
@@ -592,7 +373,6 @@ pub fn test(ctx: &Ctx<'_>) -> Value {
         seed: Some(1),
     };
     let call = call_ctx(ctx);
-    let price = p.remote_target().and_then(|t| t.price_per_hour_usd);
     match p.generate(&req, &call) {
         Ok(o) => {
             let ext = match o.mime.as_str() {
@@ -605,104 +385,49 @@ pub fn test(ctx: &Ctx<'_>) -> Value {
             extra["picture"] = json!(name);
             extra["picture_bytes"] = json!(o.image.len());
             extra["notes"] = json!(o.notes);
-            let cost = if remote {
-                let wait = o.usage.as_ref().and_then(|u| u["delay_ms"].as_u64()).unwrap_or(0) as f64 / 1000.0;
-                let run = o.usage.as_ref().and_then(|u| u["execution_ms"].as_u64()).unwrap_or(0) as f64 / 1000.0;
-                remote_cost(price, wait, run)
-            } else {
-                json!({"usd_low": 0.0, "usd_high": 0.0, "basis": "local compute: no provider fee"})
-            };
-            out(&route, true, cost, Value::Null, extra)
+            out(true, Value::Null, extra)
         }
-        Err(e) => {
-            let cost = if remote {
-                json!({"usd_low": null, "usd_high": null, "price_per_hour_usd": price, "basis": "the test did not finish. RunPod bills any worker time a started job used at its published price. A started job is cancelled, so nothing more runs"})
-            } else {
-                Value::Null
-            };
-            out(&route, false, cost, err_of(&e, remote), extra)
-        }
+        Err(e) => out(false, err_of(&e, false), extra),
     }
 }
 
-/// `comfy stop`: cancel every open RunPod job this tool started. Only jobs in this tool's own job log are touched.
+/// `comfy stop`: terminate every Pod this tool recorded and did not end. Only ids in this tool's own route file are touched.
 pub fn stop(ctx: &Ctx<'_>) -> Value {
+    let fail = |e: Value| json!({"schema": SCHEMA, "ok": false, "terminated": [], "failed": [], "billable_left": [], "error": e});
     let d = match dir(ctx) {
         Ok(d) => d,
-        Err(e) => return json!({"schema": SCHEMA, "ok": false, "cancelled": [], "failed": [], "workers_running": 0, "error": e}),
+        Err(e) => return fail(e),
     };
     let r = comfy_route::load(&d).unwrap_or_default();
     let local = r.route.as_deref() == Some("local");
-    let log = JobLog::in_dir(&d);
-    let open = log.open();
-    let client = match runpod_client(ctx) {
-        Ok(c) => c,
-        Err(e) => return json!({"schema": SCHEMA, "ok": false, "cancelled": [], "failed": [], "workers_running": 0, "error": e}),
-    };
-    let local_note = "Nothing was stopped on the local route: ComfyUI runs on your computer and this tool never starts or stops it. `comfy cancel` cancels the picture that is being made.";
-    let Some(client) = client else {
-        let ok = open.is_empty();
-        let message = match (ok, local) {
-            (true, true) => local_note,
-            (true, false) => "no RunPod job of this tool is open",
-            _ => "jobs are open but there is no RunPod API key to cancel them",
+    if r.remote.owned_pods.is_empty() {
+        let message = if local {
+            "no Pod of this tool is recorded. Nothing was stopped on the local route: ComfyUI runs on your computer and this tool never starts or stops it. `comfy cancel` cancels the picture that is being made."
+        } else {
+            "no Pod of this tool is recorded"
         };
         return json!({
-            "schema": SCHEMA, "ok": ok, "cancelled": [], "failed": open.iter().map(|j| json!({"id": j.id, "code": "missing_key"})).collect::<Vec<_>>(),
-            "workers_running": 0, "verified_on_real_runpod": false,
-            "message": message,
-            "error": if ok { Value::Null } else { err("missing_key", "no RunPod API key") },
+            "schema": SCHEMA, "ok": true, "terminated": [], "failed": [], "billable_left": [],
+            "verified_on_real_runpod": true, "message": message, "error": Value::Null,
         });
-    };
-    let mut cancelled = Vec::new();
-    let mut failed = Vec::new();
-    let mut endpoints: Vec<String> = r.remote.endpoint_id.iter().filter(|id| r.owns_endpoint(id)).cloned().collect();
-    for j in &open {
-        if !endpoints.contains(&j.endpoint) {
-            endpoints.push(j.endpoint.clone());
-        }
-        match client.cancel(&j.endpoint, &j.id) {
-            Ok(()) => {
-                log.ended(&j.id, "stopped");
-                cancelled.push(json!(j.id));
-            }
-            Err(e) => failed.push(json!({"id": j.id, "code": comfy_route::error_code(&e, true), "message": e.message})),
-        }
     }
-    // a Pod of a batch is ended through the route file's recorded ids, never through the serverless cancel call
-    let pods_terminated = batch::terminate_owned(ctx, true);
-    let mut running = 0;
-    let mut waiting = 0;
-    for ep in &endpoints {
-        if let Ok(h) = client.health(ep) {
-            running += h.running;
-            waiting += h.in_queue;
-        }
+    if let Err(e) = client_required(ctx) {
+        return fail(e);
     }
-    let message = if local && cancelled.is_empty() && failed.is_empty() {
-        local_note.to_string()
-    } else {
-        format!(
-            "{} job(s) cancelled. The endpoint keeps no worker running, and RunPod stops a worker {} s after its last job. Jobs waiting on the endpoint that this tool did not start are left alone",
-            cancelled.len(),
-            runpod::IDLE_TIMEOUT_SECS
-        )
-    };
-    let mut v = json!({
+    let pods = batch::terminate_owned(ctx, true).unwrap_or_else(|| json!({"terminated": [], "failed": [], "billable_left": r.remote.owned_pods}));
+    let failed = pods["failed"].as_array().cloned().unwrap_or_default();
+    let left = pods["billable_left"].as_array().cloned().unwrap_or_default();
+    let message = format!("{} Pod(s) terminated. Pods still recorded as billable: {}", pods["terminated"].as_array().map_or(0, Vec::len), left.len());
+    json!({
         "schema": SCHEMA,
         "ok": failed.is_empty(),
-        "cancelled": cancelled,
+        "terminated": pods["terminated"],
         "failed": failed,
-        "workers_running": running,
-        "jobs_waiting": waiting,
-        "verified_on_real_runpod": false,
+        "billable_left": left,
+        "verified_on_real_runpod": true,
         "message": message,
         "error": failed.first().map(|f| err(f["code"].as_str().unwrap_or("error"), f["message"].as_str().unwrap_or(""))).unwrap_or(Value::Null),
-    });
-    if let Some(p) = pods_terminated {
-        v["pods"] = p;
-    }
-    v
+    })
 }
 
 pub use manage::{cancel, progress, remove};
@@ -736,11 +461,6 @@ pub fn run(cmd: &ComfyCommand, json_out: bool, ctx: &Ctx<'_>) -> (String, i32) {
             Ok(v) => (v, 0),
             Err(e) => (json!({"schema": SCHEMA, "ok": false, "error": e}), 1),
         },
-        ComfyCommand::Setup => {
-            let v = setup(ctx);
-            let c = code_of(&v);
-            (v, c)
-        }
         ComfyCommand::Test => {
             let v = test(ctx);
             let c = code_of(&v);
@@ -803,30 +523,15 @@ pub fn text(cmd: &ComfyCommand, v: &Value) -> String {
         ComfyCommand::Batch(_) => batch::text(v),
         ComfyCommand::Variant(_) => variant::text(v),
         ComfyCommand::Status | ComfyCommand::Use(_) | ComfyCommand::Cap { .. } if v.get("local").is_some() => format!(
-            "route: {} (template {})\nlocal: {}\nremote: {}",
+            "route: {} (template {})\nlocal: {}\nrunpod: {}",
             v["route"].as_str().unwrap_or("none"),
             v["template"].as_str().unwrap_or("?"),
             v["local"]["message"].as_str().unwrap_or(""),
-            v["remote"]["message"].as_str().unwrap_or("")
+            v["runpod"]["message"].as_str().unwrap_or("")
         ),
-        ComfyCommand::Setup if v["ok"] == json!(true) => format!(
-            "RunPod endpoint {} ({}), image {}, pools {}. {}",
-            v["endpoint_id"].as_str().unwrap_or("?"),
-            if v["created"] == json!(true) { "created" } else { "reused" },
-            v["image"].as_str().unwrap_or("?"),
-            v["pools"],
-            v["message"].as_str().unwrap_or("")
-        ),
-        ComfyCommand::Test if v["ok"] == json!(true) => format!(
-            "test picture made on the {} route in {} s ({}). Cost: {}",
-            v["route"].as_str().unwrap_or("?"),
-            v["seconds"],
-            v["picture"].as_str().unwrap_or("?"),
-            match v["cost_estimate"]["usd_high"].as_f64() {
-                Some(h) => format!("USD {} to {}", v["cost_estimate"]["usd_low"], h),
-                None => "unknown until comfy setup reads RunPod's price".into(),
-            }
-        ),
+        ComfyCommand::Test if v["ok"] == json!(true) => {
+            format!("test picture made in {} s ({}). It cost nothing: the compute is yours", v["seconds"], v["picture"].as_str().unwrap_or("?"))
+        }
         ComfyCommand::Stop if v["ok"] == json!(true) => v["message"].as_str().unwrap_or("").to_string(),
         ComfyCommand::Progress | ComfyCommand::Cancel | ComfyCommand::Remove if v.get("error").is_none_or(Value::is_null) => manage::text(cmd, v),
         _ => format!("failed{}", error(v)),

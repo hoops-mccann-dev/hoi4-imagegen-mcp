@@ -1,9 +1,7 @@
 {
   "name": "flux1-dev",
   "version": 1,
-  "description": "FLUX.1 dev in twenty steps with FLUX guidance 3.5, text to image. Runs locally or on RunPod with the worker-comfyui flux1-dev image. The FLUX.1 dev weights are non-commercial. FLUX ignores the negative prompt at CFG 1, so the template has no negative slot.",
-  "runpod_image": "flux1-dev",
-  "min_vram_gb": 24,
+  "description": "FLUX.1 dev in twenty steps with FLUX guidance 3.5, text to image. The FLUX.1 dev weights are non-commercial. FLUX ignores the negative prompt at CFG 1, so the template has no negative slot.",
   "models": [
     {"loader": "UNETLoader", "input": "unet_name", "folder": "unet", "file": "flux1-dev.safetensors"},
     {"loader": "DualCLIPLoader", "input": "clip_name1", "folder": "clip", "file": "t5xxl_fp8_e4m3fn.safetensors"},

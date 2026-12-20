@@ -93,12 +93,11 @@ pub struct ProviderConfig {
     pub workflow: Option<String>,
     /// Environment variable holding the key, when it is not the provider's usual one.
     pub api_key_env: Option<String>,
-    /// `chatgpt_login` only: requests at once on the machine, at least 1 (default 11, no upper limit). A number above 11
-    /// takes effect only with `concurrency_confirmed = true`. The environment variable
+    /// `chatgpt_login` only: the most requests at once on the machine, 1 to 8 (default 8; the route's adaptive budget
+    /// starts at 3 and widens to it). A number above 8 is refused with a message. The environment variable
     /// `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` wins over it.
     pub concurrency: Option<i64>,
-    /// `chatgpt_login` only: the user confirms a `concurrency` above 10 (`HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`
-    /// does the same). Without it the route uses 10 and `hoi4.image_status` says why.
+    /// Read and ignored since 1.0.1, so an older config still loads: a number above the ceiling is refused, not confirmed.
     pub concurrency_confirmed: Option<bool>,
 }
 

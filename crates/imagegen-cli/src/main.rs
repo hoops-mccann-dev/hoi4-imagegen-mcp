@@ -13,7 +13,21 @@ use imagegen_providers::UreqTransport;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // signing in and out concerns the user, not a mod project, so it runs without opening one
-    if account_action(&cli.command).is_some() {
+    if let Some((action, _)) = account_action(&cli.command) {
+        // with --json, a login that opens no page (signed in and held, or a page already open) answers as JSON
+        if cli.json && (action == "login" || action == "login-force") {
+            match provider_chatgpt_login::cli::login_precheck(&ProcessEnv, &SystemClock, action == "login-force") {
+                Ok(Some(answer)) => {
+                    println!("{}", serde_json::to_string_pretty(&answer).unwrap_or_else(|_| answer.to_string()));
+                    return ExitCode::SUCCESS;
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    eprintln!("hoi4-imagegen: {e}");
+                    return ExitCode::from(1);
+                }
+            }
+        }
         return match account(&cli.command, &ProcessEnv, &SystemClock) {
             Ok(text) => {
                 println!("{text}");

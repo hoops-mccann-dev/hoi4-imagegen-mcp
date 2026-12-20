@@ -15,6 +15,26 @@
 //! lowered number is the learned limit: it is kept in the shared state until the user resets it.
 //! Every request this route makes (a generation, a token refresh, the sign-in code exchange) holds one slot.
 //!
+//! 1.0.1 replaces the fixed eleven at once by an adaptive budget shared by every process on the machine
+//! ([`Budget`], kept in `route-state.json` under the state lock). The evidence, from a long ledger of one account:
+//! weeks at 1 to 3 at once and days of up to 48 completed pictures per 10 minutes passed without a sign-out, while
+//! a heavy batch at 9 to 11 at once (about 100 pictures in 20 minutes) was followed by hours of 429s and a
+//! revocation, and another at about 11 at once for 50 minutes ended in one. Revocations also came on quiet days,
+//! so the rate alone does not predict one: the plan window and retrying into 429s are the real limits. The numbers
+//! below are measured starting values, not a known limit of the server:
+//! * the budget starts at [`BUDGET_START_AT_ONCE`] requests at once and [`BUDGET_START_PER_WINDOW`] generation
+//!   requests started per rolling [`BUDGET_WINDOW_SECS`] seconds;
+//! * after each clean window (a success and no 429 for [`BUDGET_WINDOW_SECS`]) it widens by
+//!   [`BUDGET_STEP_AT_ONCE`] and [`BUDGET_STEP_PER_WINDOW`], up to [`BUDGET_CEIL_AT_ONCE`] and
+//!   [`BUDGET_CEIL_PER_WINDOW`];
+//! * every 429 halves both, down to [`BUDGET_FLOOR_AT_ONCE`] and [`BUDGET_FLOOR_PER_WINDOW`];
+//! * a 429 is never retried inside one call. Its retry time holds every caller; each further 429 within
+//!   [`BACKOFF_MEMORY_SECS`] doubles that hold (1x, 2x, 4x), up to [`MAX_BACKOFF_SECS`];
+//! * a request that would pass the per-window budget waits for its turn, up to [`BUDGET_WAIT_MAX_SECS`]; a longer
+//!   wait answers at once with a [`RetryClass::WaitUntil`] error that carries `retry_after_secs`.
+//!
+//! A configured number of requests at once above [`MAX_CONCURRENCY`] is refused with a message, never clamped.
+//!
 //! Files next to the tokens in the per-user data folder (see [`crate::store::CredentialStore::state_dir`]):
 //! * `route.lock` (slot 0) and `route.lock.1`, `route.lock.2` and so on (slot N, created when a caller first reaches
 //!   it) are never read or written. Each only
@@ -65,17 +85,37 @@ pub const LOCK_POLL: Duration = Duration::from_millis(250);
 pub const DEFAULT_RETRY_AFTER_SECS: i64 = 60;
 /// No retry time from the server holds the route longer than this.
 pub const MAX_RETRY_AFTER_SECS: i64 = 300;
-/// How many times one generation is retried after a 429 before the error is returned.
-pub const RATE_LIMIT_MAX_RETRIES: u32 = 3;
-/// Requests at once on the machine when nothing is configured (maintainer decision D-229, 2026-12-04; ten in 0.4.7 and 0.4.8).
-pub const DEFAULT_CONCURRENCY: usize = 11;
-/// A configured number above this takes effect only after the user confirmed it (decision D-141). There is no upper limit.
-pub const CONFIRMATION_ABOVE: usize = 11;
-/// Environment variable that sets the number of requests at once, 1 or more. It wins over the project config.
+/// The most requests at once the route ever uses, and the ceiling of a configured number: one above it is refused
+/// with a message. The adaptive budget starts below it ([`BUDGET_START_AT_ONCE`]) and widens to it.
+pub const MAX_CONCURRENCY: usize = 8;
+/// The configured number of requests at once when nothing is set: the ceiling, so the adaptive budget decides.
+pub const DEFAULT_CONCURRENCY: usize = MAX_CONCURRENCY;
+/// Environment variable that sets the number of requests at once, 1 to [`MAX_CONCURRENCY`]. It wins over the project config.
 pub const CONCURRENCY_ENV: &str = "HOI4_IMAGEGEN_CHATGPT_CONCURRENCY";
-/// Environment variable that confirms a number above [`CONFIRMATION_ABOVE`] (`1`, `true` or `yes`). The project config
-/// confirms it with `concurrency_confirmed = true` beside `concurrency`.
-pub const CONCURRENCY_CONFIRMED_ENV: &str = "HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED";
+/// The rolling window of the per-window budget, in seconds.
+pub const BUDGET_WINDOW_SECS: i64 = 600;
+/// Requests at once when the budget starts.
+pub const BUDGET_START_AT_ONCE: u32 = 3;
+/// Generation requests started per window when the budget starts.
+pub const BUDGET_START_PER_WINDOW: u32 = 24;
+/// What one clean window adds to the requests at once.
+pub const BUDGET_STEP_AT_ONCE: u32 = 1;
+/// What one clean window adds to the requests per window.
+pub const BUDGET_STEP_PER_WINDOW: u32 = 6;
+/// The most requests at once the budget widens to.
+pub const BUDGET_CEIL_AT_ONCE: u32 = MAX_CONCURRENCY as u32;
+/// The most requests per window the budget widens to.
+pub const BUDGET_CEIL_PER_WINDOW: u32 = 60;
+/// A 429 never halves the requests at once below this.
+pub const BUDGET_FLOOR_AT_ONCE: u32 = 1;
+/// A 429 never halves the requests per window below this.
+pub const BUDGET_FLOOR_PER_WINDOW: u32 = 6;
+/// Longest one call waits for its turn in the per-window budget before it answers with a wait error.
+pub const BUDGET_WAIT_MAX_SECS: i64 = 600;
+/// A 429 within this many seconds of the last one doubles the hold.
+pub const BACKOFF_MEMORY_SECS: i64 = 3600;
+/// The longest hold the doubling reaches.
+pub const MAX_BACKOFF_SECS: i64 = 1800;
 /// How long the sign-in the tool opens after a revocation keeps its callback listening (decision D-143, 2026-11-23).
 pub const AUTO_SIGN_IN_SECS: u64 = 3600;
 /// The command that clears the learned limit, so the route uses the configured number again.
@@ -158,19 +198,27 @@ fn read_hold(dir: &Path) -> Option<Hold> {
 /// Why a request is refused now, or `None`. A hold that ends within [`MAX_RETRY_AFTER_SECS`] refuses nothing: callers
 /// wait it out ([`RouteGuard::next_allowed`]).
 pub fn hold_message(dir: &Path, now: i64) -> Option<String> {
+    hold_refusal(dir, now).map(|(m, _)| m)
+}
+
+/// [`hold_message`] with the end of the hold in epoch seconds, `None` for a hold that stands until the file is removed.
+pub fn hold_refusal(dir: &Path, now: i64) -> Option<(String, Option<i64>)> {
     let hold = read_hold(dir)?;
     if let Some(limit) = hold.plan_limit().filter(|_| hold.until_epoch.is_some_and(|u| u > now + MAX_RETRY_AFTER_SECS)) {
-        return Some(format!("{}. Nothing was sent. `{END_RATE_LIMIT_COMMAND}` ends the hold early", limit.message(now)));
+        return Some((format!("{}. Nothing was sent. `{END_RATE_LIMIT_COMMAND}` ends the hold early", limit.message(now)), hold.until_epoch));
     }
     let ends = match hold.until_epoch {
         Some(until) if until <= now + MAX_RETRY_AFTER_SECS => return None,
         Some(until) => format!("until {}", rfc3339_utc(until)),
         None => "until the file is removed".to_string(),
     };
-    Some(format!(
-        "ChatGPT-login requests are on hold {ends} ({}). Nothing was sent. To lift the hold early, remove {}",
-        hold.reason,
-        dir.join(HOLD_FILE).display()
+    Some((
+        format!(
+            "ChatGPT-login requests are on hold {ends} ({}). Nothing was sent. To lift the hold early, remove {}",
+            hold.reason,
+            dir.join(HOLD_FILE).display()
+        ),
+        hold.until_epoch,
     ))
 }
 
@@ -488,6 +536,59 @@ pub struct PendingSignIn {
     pub outcome: Option<String>,
 }
 
+/// The adaptive budget shared by every process on the machine (see the module notes). Holds no secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Budget {
+    /// Requests allowed at once now.
+    pub at_once: u32,
+    /// Generation requests allowed to start per rolling [`BUDGET_WINDOW_SECS`].
+    pub per_window: u32,
+    /// Epoch second the current clean window began: the last widening, 429 or the start.
+    pub clean_since: i64,
+    /// How often a 429 halved it since the start.
+    #[serde(default)]
+    pub halvings: u32,
+    /// How often a clean window widened it since the start.
+    #[serde(default)]
+    pub widenings: u32,
+}
+
+impl Budget {
+    /// The starting budget.
+    pub fn start(now: i64) -> Self {
+        Budget { at_once: BUDGET_START_AT_ONCE, per_window: BUDGET_START_PER_WINDOW, clean_since: now, halvings: 0, widenings: 0 }
+    }
+
+    fn halve(&mut self, now: i64) {
+        self.at_once = (self.at_once / 2).max(BUDGET_FLOOR_AT_ONCE);
+        self.per_window = (self.per_window / 2).max(BUDGET_FLOOR_PER_WINDOW);
+        self.clean_since = now;
+        self.halvings = self.halvings.saturating_add(1);
+    }
+
+    fn widen_if_clean(&mut self, now: i64) {
+        if now - self.clean_since < BUDGET_WINDOW_SECS {
+            return;
+        }
+        let wider =
+            ((self.at_once + BUDGET_STEP_AT_ONCE).min(BUDGET_CEIL_AT_ONCE), (self.per_window + BUDGET_STEP_PER_WINDOW).min(BUDGET_CEIL_PER_WINDOW));
+        if wider != (self.at_once, self.per_window) {
+            (self.at_once, self.per_window) = wider;
+            self.widenings = self.widenings.saturating_add(1);
+        }
+        self.clean_since = now;
+    }
+}
+
+/// The widening hold after repeated 429s. Holds no secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Backoff {
+    /// 429s within [`BACKOFF_MEMORY_SECS`] of each other, minus one: the hold is the retry time times 2^strikes.
+    pub strikes: u32,
+    /// The last 429, epoch seconds.
+    pub last_epoch: i64,
+}
+
 /// Everything the route remembers between processes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct RouteState {
@@ -533,6 +634,15 @@ pub struct RouteState {
     /// The backend's "Unable to verify model access" answers seen on this machine, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_access: Option<ModelAccess>,
+    /// The adaptive budget. `None` reads as [`Budget::start`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<Budget>,
+    /// When the generation requests of the last [`BUDGET_WINDOW_SECS`] started, epoch seconds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub request_starts: Vec<i64>,
+    /// The widening hold after repeated 429s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backoff: Option<Backoff>,
 }
 
 /// The "Unable to verify model access" occurrences. Holds no secret.
@@ -580,26 +690,69 @@ impl RouteState {
         self.fallback.as_ref().filter(|f| f.active(now))
     }
 
-    /// Requests allowed at once: the number in use, held to the learned limit and to the ramp after a rate limit, or 1
-    /// while a fall back holds.
+    /// Requests allowed at once: the number in use, held to the learned limit and to the budget, or 1 while a fall
+    /// back holds.
     pub fn effective_concurrency(&self, configured: usize, now: i64) -> usize {
         if self.active_fallback(now).is_some() {
             return 1;
         }
         let limit = self.learned_limit().map_or(configured, |l| configured.min(l));
-        self.ramp.as_ref().map_or(limit, |r| limit.min(r.level as usize)).max(1)
+        limit.min(self.budget(now).at_once as usize).max(1)
     }
 
-    /// Record a rate or usage limit that asks for `hold_secs`. The first one starts the ramp at one request; one during
-    /// the ramp drops it a step. Answers that arrive while a hold already runs only move the retry time.
-    pub fn record_limit(&mut self, now: i64, hold_secs: i64, code: &str) -> RateLimit {
+    /// The budget in force ([`Budget::start`] before the first request).
+    pub fn budget(&self, now: i64) -> Budget {
+        self.budget.clone().unwrap_or_else(|| Budget::start(now))
+    }
+
+    fn budget_mut(&mut self, now: i64) -> &mut Budget {
+        self.budget.get_or_insert_with(|| Budget::start(now))
+    }
+
+    /// The generation requests started in the window that ends at `now`.
+    pub fn starts_in_window(&self, now: i64) -> usize {
+        self.request_starts.iter().filter(|t| **t > now - BUDGET_WINDOW_SECS && **t <= now).count()
+    }
+
+    /// The earliest second the next generation request may start under the per-window budget: `now` when it has room,
+    /// else when the oldest start that fills it leaves the window.
+    pub fn next_start_at(&self, now: i64) -> i64 {
+        let per = self.budget(now).per_window.max(1) as usize;
+        let mut starts: Vec<i64> = self.request_starts.iter().copied().filter(|t| *t > now - BUDGET_WINDOW_SECS && *t <= now).collect();
+        if starts.len() < per {
+            return now;
+        }
+        starts.sort_unstable();
+        starts[starts.len() - per] + BUDGET_WINDOW_SECS
+    }
+
+    /// Take a turn in the per-window budget: `Ok` and the start recorded, or `Err` with the second the next turn comes.
+    pub fn claim_start(&mut self, now: i64) -> Result<(), i64> {
+        self.request_starts.retain(|t| *t > now - BUDGET_WINDOW_SECS && *t <= now + BUDGET_WINDOW_SECS);
+        let at = self.next_start_at(now);
+        if at > now {
+            return Err(at);
+        }
+        self.budget_mut(now);
+        self.request_starts.push(now);
+        Ok(())
+    }
+
+    /// Record a rate limit that asks for `hold_secs`. Outside a running hold it halves the budget, and a 429 within
+    /// [`BACKOFF_MEMORY_SECS`] of the last one doubles the hold (1x, 2x, 4x, up to [`MAX_BACKOFF_SECS`]). Answers that
+    /// arrive while a hold already runs were sent before it, so they only move the retry time.
+    pub fn record_limit(&mut self, now: i64, hold_secs: i64, _code: &str) -> RateLimit {
         let running = self.rate_limit.as_ref().filter(|r| r.retry_after_epoch > now).map(|r| r.retry_after_epoch);
+        let mut hold = hold_secs.max(1);
         if running.is_none() {
-            let level = self.ramp.as_ref().map_or(1, |r| (r.level / 2).max(1));
-            self.ramp = Some(Ramp { level, successes: 0, code: code.to_string(), at: rfc3339_utc(now) });
+            let strikes = self.backoff.as_ref().filter(|b| (0..=BACKOFF_MEMORY_SECS).contains(&(now - b.last_epoch))).map_or(0, |b| b.strikes + 1);
+            self.backoff = Some(Backoff { strikes, last_epoch: now });
+            hold = hold.saturating_mul(1_i64 << strikes.min(20)).min(MAX_BACKOFF_SECS.max(hold_secs));
+            self.budget_mut(now).halve(now);
+            self.ramp = None;
         }
         let failures = self.rate_limit.as_ref().map_or(0, |r| r.failures) + 1;
-        let limit = RateLimit { failures, retry_after_epoch: (now + hold_secs).max(running.unwrap_or(0)) };
+        let limit = RateLimit { failures, retry_after_epoch: (now + hold).max(running.unwrap_or(0)) };
         self.rate_limit = Some(limit.clone());
         limit
     }
@@ -619,24 +772,17 @@ impl RouteState {
         out
     }
 
-    /// Record a successful request. A clean batch (as many successes as the level) doubles the level, until it reaches
-    /// the configured number again. An answer that arrives during a hold was sent before the limit and counts for nothing.
-    pub fn record_success(&mut self, configured: usize, now: i64) {
+    /// Record a successful request: after a clean window (no 429 for [`BUDGET_WINDOW_SECS`]) the budget widens one
+    /// step. An answer that arrives during a hold was sent before the limit and counts for nothing.
+    pub fn record_success(&mut self, _configured: usize, now: i64) {
         if self.rate_limit.as_ref().is_some_and(|r| r.retry_after_epoch > now) {
             return;
         }
         self.rate_limit = None;
         self.plan_limit = None;
-        let full = self.learned_limit().map_or(configured, |l| configured.min(l));
-        let Some(r) = self.ramp.as_mut() else { return };
-        r.successes += 1;
-        if r.successes >= r.level {
-            r.level = r.level.saturating_mul(2);
-            r.successes = 0;
-        }
-        if r.level as usize >= full {
-            self.ramp = None;
-        }
+        // the ramp of 0.4.9 to 1.0.0 is replaced by the budget
+        self.ramp = None;
+        self.budget_mut(now).widen_if_clean(now);
     }
 
     /// The learned limit, if sign-outs lowered the number of requests at once.
@@ -722,44 +868,39 @@ impl RouteState {
     }
 }
 
-/// A configured number of requests at once, at least 1. There is no upper limit.
+/// A configured number of requests at once, at least 1. A number above [`MAX_CONCURRENCY`] is kept as asked, so the
+/// setting can refuse it with a message ([`ConcurrencySetting::refusal`]).
 pub fn clamp_concurrency(n: i64) -> usize {
     usize::try_from(n.max(1)).unwrap_or(usize::MAX)
 }
 
-/// The number of requests at once that was asked for, whether the user confirmed it, and the number the route uses.
+/// The number of requests at once that was asked for and the number the route uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConcurrencySetting {
     /// The number asked for: the environment variable, else the project config, else [`DEFAULT_CONCURRENCY`].
     pub requested: usize,
     /// Where it came from: `environment`, `config` or `default`.
     pub source: &'static str,
-    /// Whether the user confirmed a number above [`CONFIRMATION_ABOVE`].
-    pub confirmed: bool,
-    /// The number the route uses before any step down: `requested`, or [`CONFIRMATION_ABOVE`] when more was asked
-    /// for without a confirmation.
+    /// The number the route uses before the budget and any step down: `requested`, at most [`MAX_CONCURRENCY`].
     pub in_use: usize,
+    /// Why the route refuses every call: a number above [`MAX_CONCURRENCY`] was asked for. It is never clamped silently.
+    pub refusal: Option<String>,
 }
 
-impl ConcurrencySetting {
-    /// The sentence that says why fewer than `requested` are used, `None` when the number is used as asked.
-    pub fn unconfirmed_note(&self) -> Option<String> {
-        (self.in_use < self.requested).then(|| {
-            format!(
-                "{} requests at once were asked for, but a number above {CONFIRMATION_ABOVE} takes effect only after you confirm it \
-                 (`concurrency_confirmed = true` beside `concurrency` under [providers.chatgpt_login] in .hoi4-imagegen/config.toml, \
-                 or {CONCURRENCY_CONFIRMED_ENV}=1 beside {CONCURRENCY_ENV}), so the route uses {}",
-                self.requested, self.in_use
-            )
-        })
-    }
+/// The message for a configured number above the ceiling.
+pub fn above_ceiling_message(requested: usize, source: &str) -> String {
+    format!(
+        "{requested} ChatGPT-login requests at once were asked for (from the {source}), above the ceiling of {MAX_CONCURRENCY}. \
+         The route refuses it instead of lowering it silently: heavy batches at 9 to 11 at once ended in 429s and a \
+         server sign-out. Set {CONCURRENCY_ENV} or `concurrency` under [providers.chatgpt_login] to {MAX_CONCURRENCY} \
+         or less, or remove it: the route starts at {BUDGET_START_AT_ONCE} at once and widens to {MAX_CONCURRENCY} by itself while no 429 arrives"
+    )
 }
 
 /// The requested number of requests at once ([`CONCURRENCY_ENV`] when it holds a whole number, else
-/// `[providers.chatgpt_login] concurrency` from the project config, else [`DEFAULT_CONCURRENCY`]) and whether the user
-/// confirmed it ([`CONCURRENCY_CONFIRMED_ENV`], or `concurrency_confirmed` in the project config). Above
-/// [`CONFIRMATION_ABOVE`] the route uses that number only when confirmed.
-pub fn concurrency_setting(env: &dyn EnvSource, config: Option<i64>, config_confirmed: Option<bool>) -> ConcurrencySetting {
+/// `[providers.chatgpt_login] concurrency` from the project config, else [`DEFAULT_CONCURRENCY`]). Above
+/// [`MAX_CONCURRENCY`] the setting carries a refusal.
+pub fn concurrency_setting(env: &dyn EnvSource, config: Option<i64>) -> ConcurrencySetting {
     let from_env = env.get(CONCURRENCY_ENV).and_then(|v| v.trim().parse::<i64>().ok());
     let (asked, source) = match (from_env, config) {
         (Some(n), _) => (n, "environment"),
@@ -767,15 +908,13 @@ pub fn concurrency_setting(env: &dyn EnvSource, config: Option<i64>, config_conf
         (None, None) => (DEFAULT_CONCURRENCY as i64, "default"),
     };
     let requested = clamp_concurrency(asked);
-    let env_confirmed = env.get(CONCURRENCY_CONFIRMED_ENV).is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
-    let confirmed = env_confirmed || config_confirmed == Some(true);
-    let in_use = if requested > CONFIRMATION_ABOVE && !confirmed { CONFIRMATION_ABOVE } else { requested };
-    ConcurrencySetting { requested, source, confirmed, in_use }
+    let refusal = (requested > MAX_CONCURRENCY).then(|| above_ceiling_message(requested, source));
+    ConcurrencySetting { requested, source, in_use: requested.min(MAX_CONCURRENCY), refusal }
 }
 
-/// The number of requests at once the route uses before any step down, for a caller with no project config.
+/// The number of requests at once the route uses before the budget and any step down, for a caller with no project config.
 pub fn configured_concurrency(env: &dyn EnvSource, config: Option<i64>) -> usize {
-    concurrency_setting(env, config, None).in_use
+    concurrency_setting(env, config).in_use
 }
 
 /// The error every call returns while a revocation is recorded. No request is made.
@@ -867,8 +1006,9 @@ pub fn report(state: &RouteState, setting: &ConcurrencySetting, now: i64) -> Val
         })
     });
     let effective = state.effective_concurrency(setting.in_use, now);
+    let next_slot = state.next_start_at(now).max(state.rate_limit.as_ref().map_or(now, |r| r.retry_after_epoch));
     let mut reasons: Vec<String> = Vec::new();
-    reasons.extend(setting.unconfirmed_note());
+    reasons.extend(setting.refusal.clone());
     if let Some(d) = state.step_down.as_ref() {
         reasons.push(format!(
             "the learned limit is {} at once, lowered by one at each of the {} sign-outs by the server (the last at {}); it stays until you run `{RESET_COMMAND}`",
@@ -880,6 +1020,15 @@ pub fn report(state: &RouteState, setting: &ConcurrencySetting, now: i64) -> Val
     }
     if let Some(r) = &state.ramp {
         reasons.push(r.message());
+    }
+    if let Some(b) = state.backoff.as_ref().filter(|b| (0..=BACKOFF_MEMORY_SECS).contains(&(now - b.last_epoch))) {
+        let budget = state.budget(now);
+        reasons.push(format!(
+            "a 429 at {} halved the budget to {} at once and {} per 10 minutes; it widens after each clean 10 minutes, and `{END_RATE_LIMIT_COMMAND}` starts it over now",
+            rfc3339_utc(b.last_epoch),
+            budget.at_once,
+            budget.per_window
+        ));
     }
     let plan_limit = state.plan_limit.as_ref().map(|l| l.message(now));
     reasons.extend(plan_limit.clone());
@@ -918,19 +1067,21 @@ pub fn report(state: &RouteState, setting: &ConcurrencySetting, now: i64) -> Val
         "concurrency": {
             "configured": setting.requested,
             "source": setting.source,
-            "confirmed": setting.confirmed,
             "default": DEFAULT_CONCURRENCY,
-            "needs_confirmation_above": CONFIRMATION_ABOVE,
+            "ceiling": MAX_CONCURRENCY,
+            "refused": setting.refusal,
             "effective": effective,
             "learned_limit": state.learned_limit(),
             "sign_outs_seen": state.step_down.as_ref().map_or(0, |d| d.sign_outs),
             "reason": if reasons.is_empty() { Value::Null } else { json!(reasons.join("; ")) },
             "env": CONCURRENCY_ENV,
-            "confirmed_env": CONCURRENCY_CONFIRMED_ENV,
             "reset": RESET_COMMAND,
             "end_rate_limit": END_RATE_LIMIT_COMMAND,
             "min_gap_secs_per_slot": MIN_GAP_SECS,
         },
+        "budget": budget_report(state, now),
+        "next_slot_at": rfc3339_utc(next_slot),
+        "eta_secs": next_slot - now,
         "fallback": fallback,
         "ramp": state.ramp.as_ref().map(|r| json!({"level": r.level, "successes": r.successes, "code": r.code, "at": r.at, "message": r.message()})),
         "plan_limit": state.plan_limit.as_ref().map(|l| json!({
@@ -952,6 +1103,28 @@ pub fn report(state: &RouteState, setting: &ConcurrencySetting, now: i64) -> Val
         "refused_efforts": refused,
         "expired_refusals": expired,
         "rate_limit": backoff,
+    })
+}
+
+/// The budget's part of [`report`]: what it allows now, how full the window is and when the next request may start.
+pub fn budget_report(state: &RouteState, now: i64) -> Value {
+    let b = state.budget(now);
+    let next = state.next_start_at(now);
+    json!({
+        "at_once": b.at_once,
+        "per_10_min": b.per_window,
+        "started_last_10_min": state.starts_in_window(now),
+        "next_slot_at": rfc3339_utc(next),
+        "eta_secs": next - now,
+        "halvings": b.halvings,
+        "widenings": b.widenings,
+        "clean_since": rfc3339_utc(b.clean_since),
+        "start": {"at_once": BUDGET_START_AT_ONCE, "per_10_min": BUDGET_START_PER_WINDOW},
+        "ceiling": {"at_once": BUDGET_CEIL_AT_ONCE, "per_10_min": BUDGET_CEIL_PER_WINDOW},
+        "floor": {"at_once": BUDGET_FLOOR_AT_ONCE, "per_10_min": BUDGET_FLOOR_PER_WINDOW},
+        "step_per_clean_window": {"at_once": BUDGET_STEP_AT_ONCE, "per_10_min": BUDGET_STEP_PER_WINDOW},
+        "wait_max_secs": BUDGET_WAIT_MAX_SECS,
+        "note": "measured starting values, not a known limit of the server",
     })
 }
 
@@ -1042,6 +1215,29 @@ impl Route {
         self.dir.as_deref().and_then(|dir| hold_message(dir, now))
     }
 
+    /// [`Route::hold_message`] with the end of the hold.
+    pub fn hold_refusal(&self, now: i64) -> Option<(String, Option<i64>)> {
+        self.dir.as_deref().and_then(|dir| hold_refusal(dir, now))
+    }
+
+    /// Any timed wait in force now, short or long: the hold file, a used-up plan window or a 429's retry time. The
+    /// sentence and the end in epoch seconds (`None` for a hold that stands until its file is removed).
+    pub fn wait_info(&self, now: i64) -> Option<(String, Option<i64>)> {
+        let dir = self.dir.as_deref()?;
+        let state = self.state();
+        if let Some(hold) = read_hold(dir).filter(|h| h.until_epoch.is_none_or(|u| u > now)) {
+            let why = match hold.plan_limit() {
+                Some(l) => format!("of a plan limit ({})", l.message(now)),
+                None => format!("of a rate limit ({})", hold.reason),
+            };
+            return Some((why, hold.until_epoch));
+        }
+        if let Some(l) = state.plan_limit.as_ref().filter(|l| l.reset_epoch.is_some_and(|r| r > now)) {
+            return Some((format!("of a plan limit ({})", l.message(now)), l.reset_epoch));
+        }
+        state.rate_limit.as_ref().filter(|r| r.retry_after_epoch > now).map(|r| ("of a rate limit (http_429)".to_string(), Some(r.retry_after_epoch)))
+    }
+
     /// Hold the file lock that says a process waits for the automatic sign-in. Dropping the file releases it.
     pub fn hold_sign_in_lock(&self) -> Option<File> {
         let dir = self.dir.as_deref()?;
@@ -1090,6 +1286,12 @@ impl Route {
             had |= st.rate_limit.take().is_some();
             had |= st.ramp.take().is_some();
             had |= st.plan_limit.take().is_some();
+            had |= st.backoff.take().is_some();
+            // the budget starts over at its starting values, not at its ceiling
+            if st.budget.as_ref().is_some_and(|b| b.halvings > 0 || b.at_once < BUDGET_START_AT_ONCE) {
+                st.budget = None;
+                had = true;
+            }
             if st.fallback.as_ref().is_some_and(|f| f.reason == FALLBACK_RATE_LIMIT) {
                 st.fallback = None;
                 had = true;
@@ -1254,7 +1456,9 @@ impl RouteGuard {
         // Even if the save fails the caller still gets the error; the next call will see the 401 again.
         let _ = self.update(|s| {
             if s.revoked.is_none() {
-                s.record_sign_out(now_secs, self.concurrency);
+                // the learned limit is one less than the number in use at the sign-out, the budget included
+                let in_use = s.effective_concurrency(self.concurrency, now_secs);
+                s.record_sign_out(now_secs, in_use);
             }
             s.revoked = Some(copy);
         });
@@ -1289,16 +1493,61 @@ impl RouteGuard {
 
     /// Record a successful request on the way back up.
     pub fn record_success(&self, now_secs: i64) -> Result<(), ProviderError> {
-        let state = self.state();
-        if state.rate_limit.is_none() && state.ramp.is_none() {
-            return Ok(());
-        }
         self.update(|s| s.record_success(self.concurrency, now_secs))
+    }
+
+    /// Take a turn in the per-window budget under the state lock: `Ok(Ok(()))` with the start recorded, or
+    /// `Ok(Err(at))` with the second the next turn comes (see [`RouteState::claim_start`]).
+    pub fn claim_start(&self, now_secs: i64) -> Result<Result<(), i64>, ProviderError> {
+        let mut out = Ok(());
+        self.update(|s| out = s.claim_start(now_secs))?;
+        Ok(out)
+    }
+
+    /// Wait for a turn in the per-window budget, at most [`BUDGET_WAIT_MAX_SECS`] in all. The wait goes to standard
+    /// error, so a person sees it. Longer than the bound, the call answers at once with a wait error.
+    pub fn take_turn(&self, clock: &dyn Clock, cancel: &CancelToken, sleeper: &dyn Sleeper) -> Result<(), ProviderError> {
+        let mut waited = 0_i64;
+        loop {
+            let now = clock.now_secs();
+            let at = match self.claim_start(now)? {
+                Ok(()) => return Ok(()),
+                Err(at) => at,
+            };
+            let wait = (at - now).max(1);
+            let b = self.state().budget(now);
+            if waited + wait > BUDGET_WAIT_MAX_SECS {
+                return Err(ProviderError::new(
+                    ErrorKind::RateLimited,
+                    RetryClass::WaitUntil,
+                    format!(
+                        "the ChatGPT-login budget of {} requests per 10 minutes on this machine is used up; the next request may start at {} \
+                         (in {} s). Nothing was sent: call again then",
+                        b.per_window,
+                        rfc3339_utc(at),
+                        at - now
+                    ),
+                )
+                .with_wait(now, Some(at)));
+            }
+            eprintln!(
+                "hoi4-imagegen: the ChatGPT-login budget ({} per 10 minutes) is full; this request waits {wait} s for its turn, until {}",
+                b.per_window,
+                rfc3339_utc(at)
+            );
+            self.wait_until(now, now + wait, cancel, sleeper)?;
+            waited += wait;
+        }
     }
 
     /// Why a request is refused now, or `None` (see [`hold_message`]).
     pub fn hold_message(&self, now_secs: i64) -> Option<String> {
         hold_message(&self.dir, now_secs)
+    }
+
+    /// [`RouteGuard::hold_message`] with the end of the hold.
+    pub fn hold_refusal(&self, now_secs: i64) -> Option<(String, Option<i64>)> {
+        hold_refusal(&self.dir, now_secs)
     }
 
     /// Record "Unable to verify model access" seen through this guard's slot (see [`RouteState::record_model_access`]).
@@ -1451,8 +1700,25 @@ mod tests {
         tempfile::Builder::new().prefix("rt").tempdir_in(base).unwrap()
     }
 
+    /// A route whose budget is opened wide, for the tests of slots, pacing and the learned limit: the budget has its
+    /// own tests below.
     fn route_at(d: &tempfile::TempDir, n: usize, now: i64) -> Route {
+        let route = Route::new(Some(d.path().to_path_buf())).with_concurrency(n).with_clock(Arc::new(FixedClock(now)));
+        route
+            .update(|s| {
+                s.budget.get_or_insert(Budget { at_once: 1000, per_window: 1000, clean_since: now, halvings: 0, widenings: 0 });
+            })
+            .unwrap();
+        route
+    }
+
+    /// A route with the budget as a fresh machine has it.
+    fn fresh_route(d: &tempfile::TempDir, n: usize, now: i64) -> Route {
         Route::new(Some(d.path().to_path_buf())).with_concurrency(n).with_clock(Arc::new(FixedClock(now)))
+    }
+
+    fn setting(n: usize) -> ConcurrencySetting {
+        ConcurrencySetting { requested: n, source: "config", in_use: n, refusal: None }
     }
 
     #[test]
@@ -1496,7 +1762,7 @@ mod tests {
     fn the_environment_variable_wins_over_the_config_and_the_least_is_one() {
         let env = |v: &str| MapEnv::from_pairs(&[(CONCURRENCY_ENV, v)]);
         assert_eq!(configured_concurrency(&MapEnv::from_pairs(&[]), None), DEFAULT_CONCURRENCY);
-        assert_eq!(DEFAULT_CONCURRENCY, 11);
+        assert_eq!((DEFAULT_CONCURRENCY, MAX_CONCURRENCY), (8, 8));
         assert_eq!(configured_concurrency(&env("1"), None), 1);
         assert_eq!(configured_concurrency(&env("4"), None), 4);
         assert_eq!(configured_concurrency(&env(" 6 "), None), 6);
@@ -1539,7 +1805,7 @@ mod tests {
   "refused_efforts": [{"effort": "high", "until_epoch": 5000}]
 }"#;
         fs::write(d.path().join(STATE_FILE), old).unwrap();
-        let route = route_at(&d, 3, 1000);
+        let route = fresh_route(&d, 3, 1000);
         let st = route.state();
         assert_eq!(st.version, 1);
         assert_eq!(st.revoked.as_ref().unwrap().code, "token_revoked");
@@ -1606,37 +1872,25 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_eleven_and_more_than_eleven_needs_the_users_confirmation() {
-        let none = concurrency_setting(&env(&[]), None, None);
-        assert_eq!((none.requested, none.in_use, none.source, none.confirmed), (11, 11, "default", false));
-        assert_eq!(none.unconfirmed_note(), None);
-        // a number up to eleven is used as it is
-        assert_eq!(concurrency_setting(&env(&[]), Some(4), None).in_use, 4);
-        assert_eq!(concurrency_setting(&env(&[]), Some(11), None).in_use, 11);
-        // above eleven, without a confirmation: eleven, with the reason
-        let asked = concurrency_setting(&env(&[]), Some(20), None);
-        assert_eq!((asked.requested, asked.in_use, asked.confirmed), (20, 11, false));
-        let note = asked.unconfirmed_note().unwrap();
-        assert!(
-            note.contains("20 requests at once") && note.contains("concurrency_confirmed = true") && note.contains(CONCURRENCY_CONFIRMED_ENV),
-            "{note}"
-        );
-        assert_eq!(concurrency_setting(&env(&[]), Some(20), Some(false)).in_use, 11);
-        // confirmed in the config, or in the environment, a larger number is used (there is no ceiling)
-        assert_eq!(concurrency_setting(&env(&[]), Some(20), Some(true)).in_use, 20);
-        assert_eq!(concurrency_setting(&env(&[(CONCURRENCY_ENV, "40"), (CONCURRENCY_CONFIRMED_ENV, "1")]), Some(2), None).in_use, 40);
-        assert_eq!(concurrency_setting(&env(&[(CONCURRENCY_ENV, "40"), (CONCURRENCY_CONFIRMED_ENV, "true")]), None, None).in_use, 40);
-        assert_eq!(
-            concurrency_setting(&env(&[(CONCURRENCY_ENV, "40")]), None, Some(true)).in_use,
-            40,
-            "the config's confirmation covers the variable"
-        );
+    fn the_default_is_the_ceiling_and_a_number_above_it_is_refused_not_clamped() {
+        let none = concurrency_setting(&env(&[]), None);
+        assert_eq!((none.requested, none.in_use, none.source, none.refusal.is_none()), (8, 8, "default", true));
+        assert_eq!(concurrency_setting(&env(&[]), Some(4)).in_use, 4);
+        assert_eq!(concurrency_setting(&env(&[]), Some(8)).refusal, None, "the ceiling itself is allowed");
+        // above the ceiling, from the config or the variable: refused with the cap and the reason, never lowered quietly
+        for (s, source) in
+            [(concurrency_setting(&env(&[]), Some(11)), "config"), (concurrency_setting(&env(&[(CONCURRENCY_ENV, "16")]), None), "environment")]
+        {
+            let m = s.refusal.clone().expect("refused");
+            assert!(m.contains("ceiling of 8") && m.contains("9 to 11 at once") && m.contains(source) && m.contains("sign-out"), "{m}");
+            let r = report(&RouteState::default(), &s, 1000);
+            assert_eq!(r["concurrency"]["refused"].as_str(), Some(m.as_str()));
+        }
         // the variable wins over the config, a value that is not a number is ignored, and the least is one
-        let from_env = concurrency_setting(&env(&[(CONCURRENCY_ENV, "3")]), Some(8), None);
+        let from_env = concurrency_setting(&env(&[(CONCURRENCY_ENV, "3")]), Some(8));
         assert_eq!((from_env.in_use, from_env.source), (3, "environment"));
-        assert_eq!(concurrency_setting(&env(&[(CONCURRENCY_ENV, "many")]), Some(8), None).in_use, 8);
-        assert_eq!(concurrency_setting(&env(&[(CONCURRENCY_ENV, "0")]), None, None).in_use, 1);
-        assert_eq!(configured_concurrency(&env(&[]), Some(30)), 11, "a caller with no project config cannot confirm");
+        assert_eq!(concurrency_setting(&env(&[(CONCURRENCY_ENV, "many")]), Some(6)).in_use, 6);
+        assert_eq!(concurrency_setting(&env(&[(CONCURRENCY_ENV, "0")]), None).in_use, 1);
     }
 
     #[test]
@@ -1673,51 +1927,42 @@ mod tests {
         assert_eq!((route.state().learned_limit(), route.state().step_down.as_ref().map(|d| d.sign_outs)), (Some(1), Some(14)));
         assert_eq!(route_at(&d, 10, t0).effective_concurrency(), 1);
         // the report says what is in use and why, and how to reset
-        let setting = concurrency_setting(&env(&[]), None, None);
+        let setting = concurrency_setting(&env(&[]), None);
         let r = report(&route.state(), &setting, t0 + 101 * 86_400);
-        assert_eq!((r["concurrency"]["effective"].as_u64(), r["concurrency"]["configured"].as_u64()), (Some(1), Some(11)));
+        assert_eq!((r["concurrency"]["effective"].as_u64(), r["concurrency"]["configured"].as_u64()), (Some(1), Some(8)));
         assert_eq!((r["concurrency"]["learned_limit"].as_u64(), r["concurrency"]["sign_outs_seen"].as_u64()), (Some(1), Some(14)));
         let why = r["concurrency"]["reason"].as_str().unwrap();
         assert!(why.contains("learned limit is 1") && why.contains("14 sign-outs") && why.contains(RESET_COMMAND), "{why}");
-        // the user's raise: the reset clears the learned limit, and a number above ten still needs the confirmation
+        // the user's raise: the reset clears the learned limit
         assert!(route.reset_concurrency().unwrap());
         assert_eq!(route_at(&d, 10, t0).effective_concurrency(), 10);
         assert!(!route.reset_concurrency().unwrap(), "nothing left to reset");
         assert!(report(&route.state(), &setting, t0)["concurrency"]["reason"].is_null());
-        let raised = concurrency_setting(&env(&[]), Some(14), None);
-        assert_eq!(route_at(&d, raised.in_use, t0).effective_concurrency(), 11, "fourteen unconfirmed is eleven");
-        let confirmed = concurrency_setting(&env(&[]), Some(14), Some(true));
-        assert_eq!(route_at(&d, confirmed.in_use, t0).effective_concurrency(), 14, "confirmed, the raise takes effect");
-        // and a sign-out from the raised number gives 13
-        let g = route_at(&d, confirmed.in_use, t0).acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
-        g.record_revoked(t0 + 200 * 86_400, 401, b"", "generation");
-        assert_eq!(route_at(&d, 14, t0).effective_concurrency(), 13);
     }
 
-    /// ZIN's setting: `concurrency = 16` and `concurrency_confirmed = true` under `[providers.chatgpt_login]` in the
-    /// project config. Sixteen are used, and each sign-out then lowers the learned limit by one: 15, 14 and so on.
+    /// The learned limit counts from the number in use at the sign-out, the budget included: a fresh machine at three
+    /// at once is signed out and goes on at two.
     #[test]
-    fn sixteen_confirmed_in_the_project_config_is_used_and_a_sign_out_gives_fifteen() {
-        let setting = concurrency_setting(&env(&[]), Some(16), Some(true));
-        assert_eq!((setting.requested, setting.in_use, setting.confirmed, setting.source), (16, 16, true, "config"));
+    fn a_sign_out_lowers_the_learned_limit_from_the_budget_in_use() {
         let d = work_dir();
         let t0 = 1_800_000_000;
-        let route = route_at(&d, setting.in_use, t0);
-        assert_eq!(route.effective_concurrency(), 16);
-        let g = route.acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
-        g.record_revoked(t0, 401, b"", "generation");
-        route.clear().unwrap();
-        assert_eq!(route_at(&d, setting.in_use, t0 + 60).effective_concurrency(), 15);
-        g.record_revoked(t0 + 120, 401, b"", "generation");
-        route.clear().unwrap();
-        assert_eq!(route_at(&d, setting.in_use, t0 + 180).effective_concurrency(), 14);
-        // the same number without the confirmation is eleven, and a sign-out then gives ten
-        let unconfirmed = concurrency_setting(&env(&[]), Some(16), None);
-        assert_eq!(unconfirmed.in_use, 11);
-        let d = work_dir();
-        let route = route_at(&d, unconfirmed.in_use, t0);
+        let route = fresh_route(&d, 8, t0);
+        assert_eq!(route.effective_concurrency(), 3);
         route.acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap().record_revoked(t0, 401, b"", "generation");
-        assert_eq!(route.effective_concurrency(), 10);
+        route.clear().unwrap();
+        assert_eq!((route.state().learned_limit(), route.effective_concurrency()), (Some(2), 2));
+        // a budget that widens later is still held to the learned limit
+        route.update(|s| s.budget = Some(Budget { at_once: 8, per_window: 60, clean_since: t0, halvings: 0, widenings: 5 })).unwrap();
+        assert_eq!(route.effective_concurrency(), 2);
+    }
+
+    /// A project config of 1.0.0 with `concurrency = 16` and `concurrency_confirmed = true` is refused with the message,
+    /// not lowered to the ceiling without a word.
+    #[test]
+    fn sixteen_from_an_older_config_is_refused_with_the_ceiling() {
+        let setting = concurrency_setting(&env(&[]), Some(16));
+        assert_eq!((setting.requested, setting.source), (16, "config"));
+        assert!(setting.refusal.unwrap().contains("16 ChatGPT-login requests at once were asked for"));
     }
 
     /// A state file as 0.4.6 wrote it after a sign-out, and one that was cleared by hand.
@@ -1964,31 +2209,29 @@ mod tests {
         assert_eq!(st.refused_efforts.len(), threads * each, "no write was lost");
         assert!(st.revoked.is_some(), "the revocation survived");
         assert_eq!(st.rate_limit.as_ref().map(|r| r.failures), Some(1), "the backoff survived");
-        assert_eq!(st.ramp.as_ref().map(|r| r.level), Some(1), "the ramp survived");
+        assert_eq!(st.budget.as_ref().map(|b| b.halvings), Some(1), "the halved budget survived");
         assert!(!d.path().join("route-state.json.tmp").exists());
     }
 
     #[test]
-    fn a_rate_limit_drops_every_new_caller_to_one_slot_with_a_clear_warning() {
+    fn a_rate_limit_halves_the_budget_for_every_new_caller() {
         let d = work_dir();
-        let route = route_at(&d, 3, 1000);
+        let route = fresh_route(&d, 8, 1000);
         let first = route.acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
         let mut second = route.acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
         assert_eq!(second.slot(), 1);
         let rl = second.record_limit(1000, 30, "http_429").unwrap();
         assert_eq!((rl.failures, rl.retry_after_epoch), (1, 1030));
 
-        // another process with its own handle sees the ramp and waits out the same retry time
-        let other = route_at(&d, 3, 1000);
+        // another process with its own handle sees the halved budget (three to one) and waits out the same retry time
+        let other = fresh_route(&d, 8, 1000);
         assert_eq!(other.effective_concurrency(), 1);
+        let b = other.state().budget(1000);
+        assert_eq!((b.at_once, b.per_window, b.halvings), (1, 12, 1));
         assert_eq!(first.next_allowed(1000), 1030);
         assert_eq!(read_hold(d.path()).and_then(|h| h.until_epoch), Some(1030));
         assert_eq!(first.hold_message(1000), None, "a short hold is waited out, not refused");
-        assert_eq!(
-            other.state().ramp.unwrap().message(),
-            "the ChatGPT-login route is climbing back after a rate limit (http_429) at 1970-01-01T00:16:40Z: 1 request(s) at once now, doubling after each clean batch; `hoi4-imagegen end-rate-limit` ends it now"
-        );
-        // slot 0 is busy, so a new caller waits rather than taking slot 2
+        // slot 0 is busy, so a new caller waits rather than taking slot 1
         let e = other.acquire_within(&CancelToken::new(), &CountingSleeper::default(), Duration::from_secs(1)).unwrap_err();
         assert!(e.message.contains("(1 request(s) at a time)"), "{}", e.message);
 
@@ -1998,10 +2241,12 @@ mod tests {
         drop(first);
         second.narrow_within(&CancelToken::new(), &CountingSleeper::default(), Duration::from_secs(1)).unwrap();
         assert_eq!(second.slot(), 0);
-        // one clean request after the hold: two at once, so slot 1 is free again
+        // a success right after the hold does not widen it; a clean ten minutes does
         second.record_success(1030).unwrap();
-        let third = route_at(&d, 3, 1030).acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
-        assert_eq!(third.slot(), 1);
+        assert_eq!(fresh_route(&d, 8, 1030).effective_concurrency(), 1);
+        second.record_success(1000 + BUDGET_WINDOW_SECS).unwrap();
+        let third = fresh_route(&d, 8, 1600).acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
+        assert_eq!(third.slot(), 1, "two at once again");
     }
 
     #[test]
@@ -2029,15 +2274,15 @@ mod tests {
         drop(g);
         // a six-hour fall back as 0.4.8 wrote it is ended too
         route.update(|s| s.record_fallback_for(1000, FALLBACK_RATE_LIMIT, "http_429", 21_600)).unwrap();
-        assert_eq!(route.effective_concurrency(), 1);
-        let reason = report(&route.state(), &concurrency_setting(&env(&[]), None, None), 1000)["concurrency"]["reason"].as_str().unwrap().to_string();
+        assert_eq!(route.effective_concurrency(), 10, "an old six-hour fall back holds nothing; the learned limit does");
+        let reason = report(&route.state(), &concurrency_setting(&env(&[]), None), 1000)["concurrency"]["reason"].as_str().unwrap().to_string();
         assert!(reason.contains(END_RATE_LIMIT_COMMAND), "status names the command: {reason}");
         assert!(route.end_rate_limit().unwrap());
         let st = route.state();
-        assert!(st.rate_limit.is_none() && st.ramp.is_none() && st.fallback.is_none());
+        assert!(st.rate_limit.is_none() && st.ramp.is_none() && st.fallback.is_none() && st.backoff.is_none());
         assert!(!d.path().join(HOLD_FILE).exists(), "the tool's own hold file is removed");
         assert!(st.revoked.is_some() && st.step_down.is_some(), "a sign-out keeps its own protection");
-        assert_eq!(route.effective_concurrency(), 10, "the configured eleven, less one for the sign-out");
+        assert_eq!(route.effective_concurrency(), 3, "the budget starts over at three, under the learned limit of ten");
         assert!(!route.end_rate_limit().unwrap(), "nothing left to end");
         // a hold a person wrote stays
         std::fs::write(d.path().join(HOLD_FILE), r#"{"reason":"checking the route"}"#).unwrap();
@@ -2046,57 +2291,133 @@ mod tests {
     }
 
     #[test]
-    fn after_the_hold_the_route_climbs_back_in_steps_and_a_new_limit_drops_one_step() {
+    fn the_budget_halves_on_a_429_to_its_floor_and_widens_after_each_clean_window_to_its_ceiling() {
         let mut st = RouteState::default();
+        let b = |st: &RouteState| (st.budget(0).at_once, st.budget(0).per_window);
+        assert_eq!((st.budget(0).at_once, st.budget(0).per_window, st.effective_concurrency(8, 0)), (3, 24, 3), "the start");
         st.record_limit(1000, 30, "http_429");
-        assert_eq!(st.effective_concurrency(11, 1000), 1);
-        // an answer that arrives during the hold does not climb, and a second limit then only moves the retry time
-        st.record_success(11, 1010);
+        assert_eq!(b(&st), (1, 12));
+        // an answer that arrives during the hold widens nothing, and a 429 of the same moment halves nothing more
+        st.record_success(8, 1010);
         assert_eq!(st.record_limit(1010, 40, "http_429").retry_after_epoch, 1050);
-        assert_eq!(st.effective_concurrency(11, 1010), 1);
-        // clean batches of 1, 2 and 4 requests: 2, 4, then 8 at once
+        assert_eq!(b(&st), (1, 12));
+        // the next 429 after the hold, within the hour, halves again (to the floor) and doubles its hold
+        assert_eq!(st.record_limit(1100, 30, "http_429").retry_after_epoch, 1160, "30 s doubled");
+        assert_eq!(b(&st), (1, 6));
+        assert_eq!(st.record_limit(1200, 30, "http_429").retry_after_epoch, 1320, "then four times");
+        assert_eq!(b(&st), (1, 6), "the floor");
+        // each clean window widens one step: +1 at once, +6 per window, up to the ceiling
         let mut seen = Vec::new();
-        for _ in 0..7 {
-            st.record_success(11, 2000);
-            seen.push(st.effective_concurrency(11, 2000));
-        }
-        assert_eq!(seen, [2, 2, 4, 4, 4, 4, 8]);
-        // a new limit during the ramp drops one step and holds for its own time only
-        assert_eq!(st.record_limit(3000, 45, "usage_limit").retry_after_epoch, 3045);
-        assert_eq!(st.effective_concurrency(11, 3000), 4);
-        // batches of 4 and 8 finish the climb, and the record goes away
+        let mut t = 1320;
         for _ in 0..12 {
-            st.record_success(11, 4000);
+            st.record_success(8, t + 1);
+            t += BUDGET_WINDOW_SECS;
+            st.record_success(8, t);
+            seen.push(b(&st));
         }
-        assert_eq!((st.effective_concurrency(11, 4000), st.ramp.is_none(), st.rate_limit.is_none()), (11, true, true));
+        assert_eq!(seen[..3], [(2, 12), (3, 18), (4, 24)]);
+        assert_eq!(*seen.last().unwrap(), (8, 60), "the ceiling");
+        assert_eq!(st.effective_concurrency(8, t), 8);
+        assert_eq!(st.effective_concurrency(4, t), 4, "a configured number below the budget holds it");
+        // a 429 more than an hour after the last one starts the hold from its own time again
+        assert_eq!(st.record_limit(t + 4000, 30, "http_429").retry_after_epoch, t + 4030);
+        assert_eq!(b(&st), (4, 30));
     }
 
     #[test]
-    fn the_report_shows_the_slots_and_the_fall_back() {
+    fn the_doubling_hold_stops_at_thirty_minutes() {
         let mut st = RouteState::default();
-        let three = ConcurrencySetting { requested: 3, source: "config", confirmed: false, in_use: 3 };
-        let r = report(&st, &three, 1000);
+        let mut t = 10_000;
+        let mut holds = Vec::new();
+        for _ in 0..8 {
+            let until = st.record_limit(t, 300, "http_429").retry_after_epoch;
+            holds.push(until - t);
+            t = until + 1;
+        }
+        assert_eq!(holds, [300, 600, 1200, 1800, 1800, 1800, 1800, 1800]);
+    }
+
+    /// Two processes with their own handles share one budget: 24 starts per 10 minutes in all, then the next one has a
+    /// turn when the oldest start leaves the window.
+    #[test]
+    fn two_processes_share_the_per_window_budget_and_the_eta_is_the_oldest_start_plus_ten_minutes() {
+        let d = work_dir();
+        let a = fresh_route(&d, 8, 0).acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
+        let b = fresh_route(&d, 8, 0).acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
+        let t0 = 50_000;
+        let mut granted = 0;
+        for i in 0..30 {
+            let g = if i % 2 == 0 { &a } else { &b };
+            if g.claim_start(t0 + i).unwrap().is_ok() {
+                granted += 1;
+            }
+        }
+        assert_eq!(granted, 24, "one budget for both processes");
+        assert_eq!(a.claim_start(t0 + 40).unwrap(), Err(t0 + BUDGET_WINDOW_SECS), "the first start leaves the window at t0 + 600");
+        let r = report(&a.state(), &setting(8), t0 + 40);
+        assert_eq!((r["budget"]["started_last_10_min"].as_u64(), r["budget"]["eta_secs"].as_i64()), (Some(24), Some(560)));
+        assert_eq!(r["next_slot_at"].as_str(), Some(rfc3339_utc(t0 + 600).as_str()));
+        assert_eq!(b.claim_start(t0 + 600).unwrap(), Ok(()), "its turn comes then");
+        // a 429 halves the window for both: 12 per 10 minutes, so the next turn is later
+        a.record_limit(t0 + 601, 30, "http_429").unwrap();
+        let st = b.state();
+        assert_eq!(st.budget(t0 + 601).per_window, 12);
+        assert!(st.next_start_at(t0 + 601) > t0 + 601, "23 starts in the window, the halved budget allows 12");
+    }
+
+    /// A clock that the sleeper moves on (tests never really wait).
+    struct Tick(Arc<std::sync::atomic::AtomicI64>);
+    impl Clock for Tick {
+        fn now_secs(&self) -> i64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+    impl Sleeper for Tick {
+        fn sleep(&self, d: Duration) {
+            self.0.fetch_add(d.as_secs() as i64, Ordering::SeqCst);
+        }
+    }
+
+    /// A caller waits its turn up to the bound; past the bound it gets a wait error with the time.
+    #[test]
+    fn a_turn_further_than_the_bound_answers_with_a_wait_error() {
+        let d = work_dir();
+        let g = fresh_route(&d, 8, 0).acquire(&CancelToken::new(), &CountingSleeper::default()).unwrap();
+        // a full window of starts made in the last second
+        g.update(|s| {
+            s.budget = Some(Budget { at_once: 3, per_window: 6, clean_since: 0, halvings: 0, widenings: 0 });
+            s.request_starts = vec![100_000; 6];
+        })
+        .unwrap();
+        // the turn comes in 599 s: waited, within the bound, on a clock the sleeper moves
+        let tick = Tick(Arc::new(std::sync::atomic::AtomicI64::new(100_001)));
+        g.take_turn(&tick, &CancelToken::new(), &tick).unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!(tick.now_secs(), 100_600, "it waited exactly for its turn");
+        // the window is full again; on a clock that never moves the wait cannot end, so it stops at the bound and answers
+        g.update(|s| s.request_starts = vec![100_600; 6]).unwrap();
+        let e = g.take_turn(&FixedClock(100_601), &CancelToken::new(), &CountingSleeper::default()).unwrap_err();
+        assert_eq!((e.kind, e.retry), (ErrorKind::RateLimited, RetryClass::WaitUntil));
+        assert_eq!((e.retry_after_secs(), e.resets_at()), (Some(599), Some(rfc3339_utc(101_200).as_str())));
+        assert!(e.message.contains("6 requests per 10 minutes") && e.message.contains("Nothing was sent"), "{}", e.message);
+    }
+
+    #[test]
+    fn the_report_shows_the_slots_and_the_budget() {
+        let mut st = RouteState::default();
+        let r = report(&st, &setting(8), 1000);
         let c = &r["concurrency"];
-        assert_eq!((c["configured"].as_u64(), c["effective"].as_u64(), c["learned_limit"].as_u64()), (Some(3), Some(3), None));
-        assert_eq!(
-            (c["default"].as_u64(), c["needs_confirmation_above"].as_u64(), c["min_gap_secs_per_slot"].as_u64()),
-            (Some(11), Some(11), Some(20))
-        );
-        assert!(c["reason"].is_null() && r["fallback"].is_null());
-        // a rate limit drops the route to one at a time, with the retry time and the ramp
+        assert_eq!((c["configured"].as_u64(), c["effective"].as_u64(), c["learned_limit"].as_u64()), (Some(8), Some(3), None));
+        assert_eq!((c["default"].as_u64(), c["ceiling"].as_u64(), c["min_gap_secs_per_slot"].as_u64()), (Some(8), Some(8), Some(20)));
+        assert!(c["reason"].is_null() && r["fallback"].is_null() && c["refused"].is_null());
+        assert_eq!((r["budget"]["at_once"].as_u64(), r["budget"]["per_10_min"].as_u64(), r["eta_secs"].as_i64()), (Some(3), Some(24), Some(0)));
+        // a rate limit halves the budget and the next slot is after the retry time
         st.record_limit(1000, 30, "http_429");
         st.slot_last_request.insert("2".into(), 990);
-        let r = report(&st, &three, 1000);
+        let r = report(&st, &setting(8), 1000);
         assert_eq!(r["concurrency"]["effective"], 1);
-        assert_eq!((r["rate_limit"]["wait_secs"].as_i64(), r["ramp"]["level"].as_u64()), (Some(30), Some(1)));
-        assert!(r["fallback"].is_null());
-        assert!(r["concurrency"]["reason"].as_str().unwrap().contains("climbing back after a rate limit"));
+        assert_eq!((r["rate_limit"]["wait_secs"].as_i64(), r["budget"]["halvings"].as_u64(), r["eta_secs"].as_i64()), (Some(30), Some(1), Some(30)));
+        assert!(r["fallback"].is_null() && r["ramp"].is_null());
         assert_eq!(r["last_request_ago_secs"], 10);
-        // more was asked for than is used: the report says why
-        let asked = ConcurrencySetting { requested: 20, source: "environment", confirmed: false, in_use: 10 };
-        let r = report(&RouteState::default(), &asked, 1000);
-        assert_eq!((r["concurrency"]["configured"].as_u64(), r["concurrency"]["effective"].as_u64()), (Some(20), Some(10)));
-        assert!(r["concurrency"]["reason"].as_str().unwrap().contains("concurrency_confirmed"));
     }
 
     #[test]
@@ -2161,20 +2482,14 @@ mod tests {
     #[test]
     fn the_report_shows_the_model_access_record_and_pauses() {
         let mut st = RouteState::default();
-        assert!(report(&st, &ConcurrencySetting { requested: 3, source: "config", confirmed: false, in_use: 3 }, 1000)["model_access_unverified"]
-            .is_null());
+        assert!(report(&st, &setting(3), 1000)["model_access_unverified"].is_null());
         st.record_model_access(2, 1000);
-        let r = report(&st, &ConcurrencySetting { requested: 3, source: "config", confirmed: false, in_use: 3 }, 1030);
+        let r = report(&st, &setting(3), 1030);
         let m = &r["model_access_unverified"];
         assert_eq!((m["count"].as_u64(), m["last_ago_secs"].as_i64()), (Some(1), Some(30)));
         assert_eq!(m["slot_pauses"], json!([{"slot": 2, "until": rfc3339_utc(1060), "remaining_secs": 30}]));
         assert_eq!((m["pause_secs"].as_i64(), m["window_secs"].as_i64(), m["hold_secs"].as_i64()), (Some(60), Some(900), Some(3600)));
-        assert_eq!(
-            report(&st, &ConcurrencySetting { requested: 3, source: "config", confirmed: false, in_use: 3 }, 1061)["model_access_unverified"]
-                ["slot_pauses"],
-            json!([]),
-            "an expired pause is not listed"
-        );
+        assert_eq!(report(&st, &setting(3), 1061)["model_access_unverified"]["slot_pauses"], json!([]), "an expired pause is not listed");
     }
 
     #[test]

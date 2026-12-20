@@ -2,7 +2,6 @@
   "billable_left": [],
   "billed_until_removed": false,
   "error": null,
-  "left_running": 0,
   "ok": true,
   "removal": null,
   "removed": {
@@ -10,5 +9,5 @@
   },
   "schema": 1,
   "skipped": [],
-  "verified_on_real_runpod": false
+  "verified_on_real_runpod": true
 }

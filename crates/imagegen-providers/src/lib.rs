@@ -34,5 +34,5 @@ pub use registry::ProviderRegistry;
 pub use transport::{FixtureTransport, HostPolicy, HttpTransport, UreqTransport};
 pub use types::{
     CallContext, CancelToken, CostEstimate, ErrorKind, Funding, ImageProvider, ImageRequest, JobRef, ProviderDescriptor, ProviderError,
-    ProviderOutput, Reconciled,
+    ProviderOutput, Reconciled, Wait,
 };

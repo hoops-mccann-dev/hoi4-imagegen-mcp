@@ -1,13 +1,12 @@
-//! Where ComfyUI runs for this user: a local server or RunPod serverless (the "route").
+//! Where ComfyUI runs for this user: a ComfyUI server of the user's own (the "route"), plus the RunPod records of the Pod route.
 //!
 //! The route is a per-user setting, kept outside every mod in `<data dir>/hoi4-imagegen/comfy/route.json` (the data
 //! dir is `%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or `~/.local/share`
-//! elsewhere, and `HOI4_IMAGEGEN_COMFY_DIR` names another folder). `hoi4-imagegen comfy use` writes it, and the MCP
+//! elsewhere, and `HOI4_IMAGEGEN_COMFY_DIR` names another folder). `hoi4-imagegen comfy use local` writes it, and the MCP
 //! server reads it when the project names no ComfyUI endpoint of its own. The file holds no key: the RunPod key comes
 //! from `RUNPOD_API_KEY` or HOI4 Agentic Setup's credential store.
 //!
-//! Beside it, `runpod-jobs.jsonl` records every RunPod job this tool starts and ends, one line per event, so
-//! `hoi4-imagegen comfy stop` can cancel every job still open.
+//! Beside it, `runpod-jobs.jsonl` records the spend of every Pod batch, one line per event, so the spend cap holds across runs.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -26,7 +25,7 @@ pub const DIR_ENV: &str = "HOI4_IMAGEGEN_COMFY_DIR";
 pub const DEFAULT_LOCAL_ENDPOINT: &str = "http://127.0.0.1:8188";
 /// The bundled template used when none is chosen.
 pub const DEFAULT_TEMPLATE: &str = "sdxl";
-/// The key variable of the remote route.
+/// The RunPod key variable of the Pod route.
 pub const RUNPOD_KEY_ENV: &str = "RUNPOD_API_KEY";
 /// Variable that sets the RunPod spend cap in USD. It wins over the route file.
 pub const MAX_USD_ENV: &str = "HOI4_IMAGEGEN_RUNPOD_MAX_USD";
@@ -59,27 +58,15 @@ pub struct LocalRoute {
     pub endpoint: Option<String>,
 }
 
-/// The remote part of the route. Written by `comfy setup`.
+/// The RunPod part of the route file: the spend cap and the Pods this tool created. Fields that release 1.0.0 wrote for the
+/// removed serverless route are ignored when the file is read.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct RemoteRoute {
-    /// RunPod endpoint id.
-    pub endpoint_id: Option<String>,
-    /// The worker image of that endpoint.
-    pub image: Option<String>,
-    /// GPU pools the endpoint may use.
-    pub pools: Vec<String>,
-    /// RunPod's catalogue price per GPU hour of the dearest chosen pool, when setup read it.
-    pub price_per_hour_usd: Option<f64>,
-    /// When setup read that price.
-    pub price_checked_at: Option<String>,
-    /// `creating`, `ready` or `error`, as setup left it.
-    pub state: Option<String>,
-    /// The last setup error, redacted.
-    pub last_error: Option<String>,
     /// The RunPod spend cap in USD, set by `comfy cap`. `HOI4_IMAGEGEN_RUNPOD_MAX_USD` wins over it.
     pub max_usd: Option<f64>,
-    /// Every endpoint id this tool created and that is not yet confirmed gone. Only these are ever stopped or deleted.
+    /// Every serverless endpoint id that release 1.0.0 created and that is not yet confirmed gone. Only these are ever deleted,
+    /// and only by `comfy remove`.
     pub owned_endpoints: Vec<String>,
     /// Every pod id this tool created and that is not yet confirmed gone. Only these are ever stopped or deleted. An id is
     /// an id: the same checks apply to an endpoint and to a pod.
@@ -102,7 +89,7 @@ pub struct Removal {
 pub struct RouteFile {
     /// Shape version.
     pub schema: u32,
-    /// `local` or `remote`; `None` when the user has not chosen.
+    /// `local` when the user chose a ComfyUI server; `None` when not. Release 1.0.0 also wrote `remote`, which is ignored.
     pub route: Option<String>,
     /// Bundled template name (`sdxl`...). The project's `providers.comfyui.workflow` wins when set.
     pub template: Option<String>,
@@ -131,13 +118,6 @@ impl RouteFile {
     /// True when this tool created the pod (its id is recorded).
     pub fn owns_pod(&self, id: &str) -> bool {
         !id.is_empty() && self.remote.owned_pods.iter().any(|o| o == id)
-    }
-
-    /// Record a created endpoint at the moment of creation.
-    pub fn own_endpoint(&mut self, id: &str) {
-        if !self.owns_endpoint(id) {
-            self.remote.owned_endpoints.push(id.to_string());
-        }
     }
 
     /// Record a created pod at the moment of creation.
@@ -415,9 +395,8 @@ pub fn route_dir(env: &dyn EnvSource) -> Option<PathBuf> {
 pub fn load(dir: &Path) -> Result<RouteFile, String> {
     let path = dir.join("route.json");
     match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
-            format!("the ComfyUI route file is not valid ({e}). Run `hoi4-imagegen comfy use local` or `comfy use remote` to write it again")
-        }),
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|e| format!("the ComfyUI route file is not valid ({e}). Run `hoi4-imagegen comfy use local` to write it again")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(RouteFile::default()),
         Err(e) => Err(format!("cannot read the ComfyUI route file: {e}")),
     }
@@ -442,21 +421,10 @@ fn now() -> String {
     rfc3339_utc(secs)
 }
 
-/// The local record of RunPod jobs this tool started.
+/// The local record of what Pod batches reserved and spent.
 #[derive(Debug, Clone)]
 pub struct JobLog {
     path: PathBuf,
-}
-
-/// A job that was started and has not ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenJob {
-    /// RunPod endpoint id.
-    pub endpoint: String,
-    /// Job id.
-    pub id: String,
-    /// When it started.
-    pub started_at: String,
 }
 
 impl JobLog {
@@ -466,7 +434,7 @@ impl JobLog {
     }
 
     fn append(&self, v: &Value) {
-        // best effort: a log that cannot be written must not stop a job, and `stop` also reads the endpoint's queue
+        // best effort: a log that cannot be written must not stop a job
         if let Some(parent) = self.path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -477,28 +445,13 @@ impl JobLog {
         }
     }
 
-    /// A job started.
-    pub fn started(&self, endpoint: &str, id: &str) {
-        self.append(&json!({"event": "start", "endpoint": endpoint, "id": id, "at": now()}));
-    }
-
-    /// A job started, and it is the one the reservation `key` was made for.
-    pub fn started_for(&self, endpoint: &str, id: &str, key: &str) {
-        self.append(&json!({"event": "start", "endpoint": endpoint, "id": id, "key": key, "at": now()}));
-    }
-
-    /// A Pod started for the reservation `key`. It is not an open job: `stop` and `remove` end Pods through the route file's
-    /// recorded Pod ids, never through the serverless cancel call. The line only ties the Pod's actual cost to its reservation.
+    /// A Pod started for the reservation `key`. `stop` and `remove` end Pods through the route file's recorded Pod ids. The
+    /// line only ties the Pod's actual cost to its reservation.
     pub fn pod_started(&self, pod: &str, key: &str) {
         self.append(&json!({"event": "pod_start", "id": pod, "key": key, "at": now()}));
     }
 
-    /// A job ended (finished, failed, cancelled or gone).
-    pub fn ended(&self, id: &str, outcome: &str) {
-        self.ended_with(id, outcome, None);
-    }
-
-    /// A job ended, with its actual cost in USD when RunPod's status gave the times.
+    /// A Pod ended, with its actual cost in USD.
     pub fn ended_with(&self, id: &str, outcome: &str, actual_usd: Option<f64>) {
         let mut v = json!({"event": "end", "id": id, "outcome": outcome, "at": now()});
         if let Some(a) = actual_usd {
@@ -517,7 +470,8 @@ impl JobLog {
         self.append(&json!({"event": "release", "key": key, "at": now()}));
     }
 
-    /// Total USD spent or reserved: for each job its actual cost when known, else its worst case.
+    /// Total USD spent or reserved: for each job its actual cost when known, else its worst case. Lines that release 1.0.0
+    /// wrote for serverless jobs are counted the same way.
     pub fn spent_usd(&self) -> f64 {
         let text = std::fs::read_to_string(&self.path).unwrap_or_default();
         // key -> (worst, actual)
@@ -543,79 +497,82 @@ impl JobLog {
         }
         jobs.iter().map(|j| j.2.unwrap_or(j.1)).sum::<f64>() + 0.0
     }
-
-    /// Jobs started and not ended, oldest first.
-    pub fn open(&self) -> Vec<OpenJob> {
-        let text = std::fs::read_to_string(&self.path).unwrap_or_default();
-        let mut open: Vec<OpenJob> = Vec::new();
-        for line in text.lines() {
-            let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-            let id = v["id"].as_str().unwrap_or_default().to_string();
-            match v["event"].as_str() {
-                Some("start") => open.push(OpenJob {
-                    endpoint: v["endpoint"].as_str().unwrap_or_default().to_string(),
-                    id,
-                    started_at: v["at"].as_str().unwrap_or_default().to_string(),
-                }),
-                Some("end") => open.retain(|j| j.id != id),
-                _ => {}
-            }
-        }
-        open
-    }
 }
 
 /// The next step for a stable error code, in one sentence a user can follow.
 pub fn next_step(code: &str) -> &'static str {
     match code {
-        "no_route" => "Choose where ComfyUI runs: `hoi4-imagegen comfy use local` or `hoi4-imagegen comfy use remote`.",
-        "missing_key" => "Paste your RunPod API key in HOI4 Agentic Setup (it is kept as runpod_api_key) or set RUNPOD_API_KEY, then test again. Make the key on RunPod's key page, https://console.runpod.io/user/settings. No RunPod account yet? Open one through a referral link: https://runpod.io/?ref=9t44ghaf",
-        "no_endpoint" => "Run `hoi4-imagegen comfy setup` to create the RunPod endpoint, then test again.",
+        "no_route" => {
+            "Choose a ComfyUI server of your own with `hoi4-imagegen comfy use local`. Portraits on RunPod need no choice: use `hoi4-imagegen comfy batch`."
+        }
+        "missing_key" => {
+            "Paste your RunPod API key in HOI4 Agentic Setup (it is kept as runpod_api_key) or set RUNPOD_API_KEY, then run the command again. Make the key on RunPod's key page, https://console.runpod.io/user/settings. No RunPod account yet? Open one through a referral link: https://runpod.io/?ref=9t44ghaf"
+        }
         "local_unreachable" => "Start ComfyUI on this computer, or set its address with `hoi4-imagegen comfy use local --endpoint <url>`.",
         "missing_models" => "Install the listed model files in ComfyUI's models folder, or choose a template whose models you have.",
         "missing_nodes" => "Install the listed custom nodes in ComfyUI, or choose another template.",
-        "auth_failed" => "Check the RunPod API key in HOI4 Agentic Setup or RUNPOD_API_KEY. It needs read and write access to serverless endpoints and read access to the catalogue.",
+        "auth_failed" => {
+            "Check the RunPod API key in HOI4 Agentic Setup or RUNPOD_API_KEY. It needs read and write access to pods and read access to the catalogue."
+        }
         "rate_limited" => "Wait the time RunPod named, then try again.",
         "runpod_unavailable" => "RunPod had a server error. Try again in a few minutes. Check status.runpod.io if it goes on.",
         "runpod_unreachable" => "Check the internet connection, then try again.",
         "runpod_rejected" => "RunPod refused the request. Read the message, fix the setting it names, then try again.",
-        "card_unavailable" => "RunPod has no free machine with the cards this run may use. Try again in a few minutes, or name another card with --card.",
-        "queue_timeout" => "No RunPod worker took the job in time, and it was cancelled so nothing is billed for it. Try again later, or run `hoi4-imagegen comfy setup` to widen the GPU pools.",
-        "run_timeout" => "The job ran longer than this tool waits, and it was cancelled. Use a smaller picture or a faster template.",
-        "job_failed" => "The workflow failed on the RunPod worker. Read the message. A missing model or node means the template does not fit the endpoint's image.",
-        "job_timed_out" => "RunPod stopped the job at the endpoint's execution timeout. Use a smaller picture or a faster template.",
-        "job_expired" => "RunPod no longer knows the job. Start it again.",
+        "card_unavailable" => {
+            "RunPod has no free machine with the cards this run may use. Try again in a few minutes, or name another card with --card."
+        }
         "cancelled" => "The job was cancelled. Nothing more runs for it.",
-        "endpoint_image_mismatch" => "The endpoint runs another model image than the template needs. Run `hoi4-imagegen comfy setup` to make an endpoint for this template.",
-        "spend_cap_reached" => "The RunPod spend cap is used up. Raise it with `hoi4-imagegen comfy cap <usd>` or set HOI4_IMAGEGEN_RUNPOD_MAX_USD, then try again.",
-        "input_too_large" => "Use fewer or smaller reference images.",
+        "spend_cap_reached" => {
+            "The RunPod spend cap is used up. Raise it with `hoi4-imagegen comfy cap <usd>` or set HOI4_IMAGEGEN_RUNPOD_MAX_USD, then try again."
+        }
         "workflow_rejected" => "ComfyUI refused the workflow. Read the message and fix the template.",
         "bad_output" => "The answer could not be read. Try again, and report it if it repeats.",
-        "key_scope_missing" => "Make a new RunPod API key whose permissions include the scope named in the message (serverless read and write, pods read and write, catalogue read, templates read), save it, then run `hoi4-imagegen comfy setup` again.",
-        "bad_setting" => "The settings are `setup-keychain` with the values `on` or `off`.",
-        "ownership_conflict" => "The id is on the RunPod account from before this tool created anything, so it is not ours and was left alone. Nothing was deleted.",
-        "removal_pending" => "RunPod still lists something this tool made. The next `hoi4-imagegen comfy` command finishes the removal.",
-        "list_invalid" => "Fix the list as the message says, then run `hoi4-imagegen comfy batch check <list>` again. `comfy batch check --example` shows a valid one.",
-        "source_missing" | "source_unreadable" | "source_too_small" | "prompt_missing" | "bad_name" | "bad_out" | "bad_mode" | "bad_role" | "bad_sizes" | "bad_candidates" | "duplicate_id" => {
-            "Fix this item in the list, then run `hoi4-imagegen comfy batch check <list>` again."
+        "key_scope_missing" => {
+            "Make a new RunPod API key whose permissions include the scope named in the message (pods read and write, catalogue read, templates read, serverless read), save it, then run the command again."
         }
+        "bad_setting" => "The settings are `setup-keychain` with the values `on` or `off`.",
+        "ownership_conflict" => {
+            "The id is on the RunPod account from before this tool created anything, so it is not ours and was left alone. Nothing was deleted."
+        }
+        "removal_pending" => "RunPod still lists something this tool made. The next `hoi4-imagegen comfy` command finishes the removal.",
+        "list_invalid" => {
+            "Fix the list as the message says, then run `hoi4-imagegen comfy batch check <list>` again. `comfy batch check --example` shows a valid one."
+        }
+        "source_missing" | "source_unreadable" | "source_too_small" | "prompt_missing" | "bad_name" | "bad_out" | "bad_mode" | "bad_role"
+        | "bad_sizes" | "bad_candidates" | "duplicate_id" => "Fix this item in the list, then run `hoi4-imagegen comfy batch check <list>` again.",
         "bad_variant_name" | "unknown_control" | "bad_value" | "variant_mode" => {
             "Fix the variant as the message says. `hoi4-imagegen comfy variant controls` lists the controls, and `comfy variant show <name>` shows a variant."
         }
-        "variant_missing" => "Make the variant with `hoi4-imagegen comfy variant set <name> <control>=<value>`, or name one that `comfy variant list` shows.",
-        "variant_invalid" => "The variant file under .hoi4-imagegen/variants is damaged. Remove it with `comfy variant remove <name>` and make it again.",
-        "variant_stale" => "The variant names a control that the pinned portrait workflow no longer has. Run `comfy variant reset <name>` or remove the stale change with `comfy variant unset <name> <control>`. The shipped workflow was not changed.",
-        "hf_token_missing" => "The fp8 model needs a Hugging Face read token (the vault field hf_token in HOI4 Agentic Setup, or HF_TOKEN) and the accepted licence at https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8. The model gguf-q8 needs no token: `\"model\": \"gguf-q8\"` in the list.",
+        "variant_missing" => {
+            "Make the variant with `hoi4-imagegen comfy variant set <name> <control>=<value>`, or name one that `comfy variant list` shows."
+        }
+        "variant_invalid" => {
+            "The variant file under .hoi4-imagegen/variants is damaged. Remove it with `comfy variant remove <name>` and make it again."
+        }
+        "variant_stale" => {
+            "The variant names a control that the pinned portrait workflow no longer has. Run `comfy variant reset <name>` or remove the stale change with `comfy variant unset <name> <control>`. The shipped workflow was not changed."
+        }
+        "hf_token_missing" => {
+            "The fp8 model needs a Hugging Face read token (the vault field hf_token in HOI4 Agentic Setup, or HF_TOKEN) and the accepted licence at https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8. The model gguf-q8 needs no token: `\"model\": \"gguf-q8\"` in the list."
+        }
         "card_unknown" => "RunPod's catalogue lists no price for that card. Read the card ids on RunPod's console, or leave --card out.",
         "file_exists" => "A file with that name is already in the mod. Choose another name, or pass --overwrite to replace it.",
-        "pod_create_failed" => "RunPod did not start the Pod. Read the message. Another GPU card (--card) or the SECURE cloud may have stock. Nothing is billed for a Pod that was not created.",
+        "pod_create_failed" => {
+            "RunPod did not start the Pod. Read the message. Another GPU card (--card) or the SECURE cloud may have stock. Nothing is billed for a Pod that was not created."
+        }
         "pod_boot_timeout" => "The Pod did not answer in time and was terminated. Try again, or choose another card with --card.",
         "pod_auth_failed" => "The Pod refused the password this tool sent. The Pod was terminated. Try again.",
-        "install_failed" => "The Pod did not finish preparing the portrait workflow (the message holds its last status line), and the Pod was terminated. Try again, and report it if it repeats.",
-        "max_minutes_reached" => "The run reached --max-minutes. The Pod was terminated and the items already fetched are kept. Raise --max-minutes for a longer list.",
+        "install_failed" => {
+            "The Pod did not finish preparing the portrait workflow (the message holds its last status line), and the Pod was terminated. Try again, and report it if it repeats."
+        }
+        "max_minutes_reached" => {
+            "The run reached --max-minutes. The Pod was terminated and the items already fetched are kept. Raise --max-minutes for a longer list."
+        }
         "workflow_pin_mismatch" => "The workflow file did not match the pinned release. Nothing was run. Update hoi4-imagegen.",
         "no_batch_running" => "No Pod batch of this tool is running.",
-        "not_cancellable" => "Only a job that this tool started can be cancelled. Wait for the task to start its job, or use `hoi4-imagegen comfy stop`.",
+        "not_cancellable" => {
+            "Only a job that this tool started can be cancelled. Wait for the task to start its job, or use `hoi4-imagegen comfy stop`."
+        }
         _ => "Read the message and try again.",
     }
 }
@@ -645,17 +602,14 @@ mod tests {
     use imagegen_core::config::MapEnv;
 
     #[test]
-    fn bundled_templates_parse_and_name_their_image() {
+    fn bundled_templates_parse_and_check_their_loaders() {
         for name in bundled_names() {
             let t = bundled(name).unwrap();
             assert_eq!(t.name, name);
-            let variant = t.runpod_image.clone().unwrap();
-            let carried = crate::runpod::image_models(&variant).unwrap();
             for m in &t.models {
-                assert!(carried.contains(&(m.folder.as_str(), m.file.as_str())), "{name}: {} is not in the {variant} image", m.file);
                 assert!(t.required_nodes.contains(&m.loader), "{name}: loader {} is checked", m.loader);
             }
-            assert!(!t.models.is_empty() && t.min_vram_gb.is_some());
+            assert!(!t.models.is_empty());
         }
         assert!(bundled("nope").is_none());
     }
@@ -665,18 +619,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()).unwrap(), RouteFile::default());
         let f = RouteFile {
-            route: Some("remote".into()),
-            remote: RemoteRoute { endpoint_id: Some("ep1".into()), ..Default::default() },
+            route: Some("local".into()),
+            remote: RemoteRoute { owned_pods: vec!["pod1".into()], ..Default::default() },
             ..Default::default()
         };
         save(dir.path(), &f).unwrap();
         let back = load(dir.path()).unwrap();
         assert_eq!(back.schema, 1);
-        assert_eq!(back.remote.endpoint_id.as_deref(), Some("ep1"));
+        assert_eq!(back.remote.owned_pods, vec!["pod1"]);
         assert_eq!(back.local_endpoint(), DEFAULT_LOCAL_ENDPOINT);
         assert_eq!(back.template_name(), DEFAULT_TEMPLATE);
         std::fs::write(dir.path().join("route.json"), "{broken").unwrap();
-        assert!(load(dir.path()).unwrap_err().contains("comfy use"));
+        assert!(load(dir.path()).unwrap_err().contains("comfy use local"));
     }
 
     #[test]
@@ -705,32 +659,27 @@ mod tests {
         let log = JobLog::in_dir(dir.path());
         assert_eq!(log.spent_usd(), 0.0);
         log.reserve("k1", 0.25);
-        log.started_for("ep", "a", "k1");
+        log.pod_started("a", "k1");
         log.reserve("k2", 0.25);
         log.release("k2");
         assert_eq!(log.spent_usd(), 0.25);
         log.ended_with("a", "completed", Some(0.01));
         assert_eq!(log.spent_usd(), 0.01);
         log.reserve("k3", 0.25);
-        log.started_for("ep", "b", "k3");
-        log.ended("b", "cancelled");
+        log.pod_started("b", "k3");
+        log.ended_with("b", "terminated", None);
         assert!((log.spent_usd() - 0.26).abs() < 1e-9, "no actual cost known: the worst case stays");
     }
 
     #[test]
-    fn the_job_log_keeps_only_open_jobs() {
+    fn a_route_file_of_release_1_0_0_still_loads_and_its_old_fields_are_ignored() {
         let dir = tempfile::tempdir().unwrap();
-        let log = JobLog::in_dir(dir.path());
-        assert!(log.open().is_empty());
-        log.started("ep1", "a");
-        log.started("ep1", "b");
-        log.started("ep2", "c");
-        log.ended("b", "completed");
-        let open: Vec<String> = log.open().into_iter().map(|j| j.id).collect();
-        assert_eq!(open, vec!["a", "c"]);
-        log.ended("a", "cancelled");
-        log.ended("c", "failed");
-        assert!(log.open().is_empty());
+        let old = r#"{"schema":1,"route":"remote","template":"sdxl","remote":{"endpoint_id":"ep9","image":"x","pools":["P"],"price_per_hour_usd":1.2,"state":"ready","max_usd":2.0,"owned_endpoints":["ep9"],"owned_pods":["pod2"]}}"#;
+        std::fs::write(dir.path().join("route.json"), old).unwrap();
+        let r = load(dir.path()).unwrap();
+        assert_eq!(r.remote.owned_endpoints, vec!["ep9"]);
+        assert_eq!(r.remote.owned_pods, vec!["pod2"]);
+        assert_eq!(r.remote.max_usd, Some(2.0));
     }
 
     #[test]
@@ -738,12 +687,9 @@ mod tests {
         for code in [
             "no_route",
             "missing_key",
-            "no_endpoint",
             "local_unreachable",
             "auth_failed",
             "rate_limited",
-            "queue_timeout",
-            "job_failed",
             "cancelled",
             "key_scope_missing",
             "ownership_conflict",
@@ -764,6 +710,6 @@ mod tests {
         let e = ProviderError::new(ErrorKind::Transport, imagegen_core::error::RetryClass::SafeSameInputs, "x");
         assert_eq!(error_code(&e, false), "local_unreachable");
         assert_eq!(error_code(&e, true), "runpod_unreachable");
-        assert_eq!(error_code(&e.with_code("queue_timeout"), true), "queue_timeout");
+        assert_eq!(error_code(&e.with_code("pod_boot_timeout"), true), "pod_boot_timeout");
     }
 }

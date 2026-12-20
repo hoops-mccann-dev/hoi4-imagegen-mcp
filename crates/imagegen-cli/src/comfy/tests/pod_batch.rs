@@ -261,7 +261,6 @@ fn a_run_fetches_each_file_writes_the_dds_and_terminates_the_pod() {
     assert!(root.join(".hoi4-imagegen/batch/gen_marshal_master.png").is_file());
     // the Pod is gone from the route file, and its cost is in the job log
     assert!(comfy_route::load(root).unwrap().remote.owned_pods.is_empty());
-    assert!(rig.log().open().is_empty(), "a Pod is never an open serverless job");
     // the order of the account calls: create, then terminate, then the list read back
     let calls: Vec<(Method, String)> =
         rig.fixture.requests().iter().filter(|r| r.url.contains("api.runpod.io")).map(|r| (r.method, r.url.clone())).collect();
@@ -406,7 +405,6 @@ fn a_pod_that_stays_listed_after_the_delete_is_not_reported_gone() {
 #[test]
 fn a_pod_left_behind_is_terminated_by_the_next_command() {
     let rig = Rig::new(true);
-    rig.remote_ready();
     rig.route(|r| r.own_pod("pod-left"));
     comfy_route::save_baseline(rig.dir.path(), &comfy_route::Baseline { saved_at: "x".into(), ..Default::default() }).unwrap();
     rig.fixture.respond(Method::Delete, "/v2/pods/pod-left", 204, &[], "");
@@ -421,7 +419,6 @@ fn a_pod_left_behind_is_terminated_by_the_next_command() {
 #[test]
 fn a_pod_that_was_on_the_account_before_is_never_terminated() {
     let rig = Rig::new(true);
-    rig.remote_ready();
     rig.route(|r| r.own_pod("pod-foreign"));
     comfy_route::save_baseline(
         rig.dir.path(),
@@ -437,7 +434,6 @@ fn a_pod_that_was_on_the_account_before_is_never_terminated() {
 #[test]
 fn nothing_is_terminated_while_a_batch_is_running() {
     let rig = Rig::new(true);
-    rig.remote_ready();
     rig.route(|r| r.own_pod(POD));
     let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
     p.stage("render");
@@ -453,7 +449,6 @@ fn nothing_is_terminated_while_a_batch_is_running() {
 #[test]
 fn cancel_terminates_the_pod_of_the_running_batch_and_only_that_one() {
     let rig = Rig::new(true);
-    rig.remote_ready();
     rig.route(|r| r.own_pod(POD));
     let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
     p.stage("render");
@@ -469,7 +464,6 @@ fn cancel_terminates_the_pod_of_the_running_batch_and_only_that_one() {
 #[test]
 fn cancel_refuses_a_pod_this_tool_did_not_create() {
     let rig = Rig::new(true);
-    rig.remote_ready();
     let p = ProgressWriter::new(rig.dir.path(), "batch", "remote");
     p.stage("render");
     p.job(None, "pod-not-ours");
@@ -481,7 +475,6 @@ fn cancel_refuses_a_pod_this_tool_did_not_create() {
 #[test]
 fn remove_ends_the_recorded_pods_too() {
     let rig = Rig::new(true);
-    rig.remote_ready();
     rig.route(|r| r.own_pod(POD));
     comfy_route::save_baseline(rig.dir.path(), &comfy_route::Baseline { saved_at: "x".into(), ..Default::default() }).unwrap();
     rig.fixture.respond(Method::Delete, "/v2/pods/pod1", 204, &[], "");

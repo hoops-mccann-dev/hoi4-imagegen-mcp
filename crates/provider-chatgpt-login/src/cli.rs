@@ -17,12 +17,13 @@ use imagegen_providers::types::{CallContext, CancelToken, RealSleeper};
 
 use crate::consent::{self, RISK_NOTE};
 use crate::oauth::{
-    account_id, authorize_url, bind_listener, exchange_request, expiry_ms, make_pkce, make_state, parse_tokens, wait_for_callback, Pkce,
+    account_id, authorize_url, bind_listener, exchange_request, expiry_ms, make_pkce, make_state, parse_tokens, wait_for_callback_then, Pkce,
 };
 use crate::provider::{describe, ChatGptLoginProvider, CheckOutcome};
 use crate::route::{self, Route};
 use crate::store::{CredentialStore, Credentials};
 use crate::{evaluate_gates, PluginMode, CALLBACK_PORT, HOSTS};
+use serde_json::{json, Value};
 
 /// How long a sign-in waits for the browser.
 pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -66,14 +67,21 @@ pub fn run_with(action: &str, env: &dyn EnvSource, clock: &dyn Clock) -> Result<
             Route::new(store.state_dir()).clear()?;
             Ok(if existed { format!("signed out; removed the tokens from the {}", store.location()) } else { "nothing to remove".to_string() })
         }
-        "login" => {
+        "login" | "login-force" => {
+            let route = Route::new(store.state_dir());
+            // a sign-in loop is impossible: signed in and merely held, or a page already open, opens nothing
+            if let Some(answer) = login_gate(&store, &route, clock.now_secs(), action == "login-force", SIGN_IN_TIMEOUT)? {
+                return Ok(answer["message"].as_str().unwrap_or("no sign-in page was opened").to_string());
+            }
+            let _listening = route.hold_sign_in_lock();
             if !consent::accepted(env) {
                 eprintln!("{RISK_NOTE}\nSigning in accepts this note. There is nothing to type: the browser opens now.\n");
             }
             let text = login(&store, &UreqTransport::new(), clock, CALLBACK_PORT, SIGN_IN_TIMEOUT, &mut |url| {
                 eprintln!("Sign in with your own ChatGPT account in the browser. If it does not open, visit:\n\n{url}\n");
                 open_browser(url);
-            })?;
+            })
+            .inspect_err(|e| end_sign_in(&route, e))?;
             consent::record(env, &clock.now_rfc3339())?;
             // macOS: the Keychain item of a 0.3.x sign-in is removed here, by the program that created it (issue #2)
             let note = if store.forget_old_keychain() { "\nremoved the Keychain item of an older sign-in" } else { "" };
@@ -83,20 +91,146 @@ pub fn run_with(action: &str, env: &dyn EnvSource, clock: &dyn Clock) -> Result<
     }
 }
 
+/// `hoi4-imagegen login [--force]` with `--json`: the answer that opens no page, as JSON, or `None` when a page would
+/// open (the caller then runs the sign-in itself). Making this check twice is harmless: a claim is kept for the
+/// sign-in that follows.
+pub fn login_precheck(env: &dyn EnvSource, clock: &dyn Clock, force: bool) -> Result<Option<Value>, String> {
+    evaluate_gates(PluginMode::Cli)?;
+    let store = CredentialStore::for_environment(env)?;
+    let route = Route::new(store.state_dir());
+    login_gate(&store, &route, clock.now_secs(), force, SIGN_IN_TIMEOUT)
+}
+
+/// Decide whether a sign-in call may open a page, so no caller can loop on sign-ins (1.0.1):
+/// * signed in with no recorded revocation: no page. The answer says so, with any hold in force and its end, because
+///   signing in again does not end a rate or plan limit;
+/// * a sign-in page is already open and waiting on this machine: no page;
+/// * after a revocation, one page per revocation: the first caller claims it under the state lock, every later call
+///   is told a page was already opened for it (`--force` opens a new one on purpose).
+///
+/// `None` means a page may open now (and, after a revocation, that this caller holds the claim). `force` skips the
+/// checks and takes the claim over.
+pub fn login_gate(store: &CredentialStore, route: &Route, now: i64, force: bool, window: Duration) -> Result<Option<Value>, String> {
+    let window = i64::try_from(window.as_secs()).unwrap_or(i64::MAX);
+    let pid = std::process::id();
+    if force {
+        // a deliberate new page takes the claim of the current revocation over, so callers still see one page open
+        route.update(|s| {
+            if s.revoked.is_some() {
+                s.sign_in = None;
+                s.claim_sign_in(now, pid, window);
+            }
+        })?;
+        return Ok(None);
+    }
+    let state = route.state();
+    if let Some(r) = &state.revoked {
+        if route.claim_sign_in(now, pid, window)? {
+            return Ok(None);
+        }
+        let state = route.state();
+        let pending = state.sign_in.as_ref().filter(|p| p.revoked_epoch == r.at_epoch);
+        let waiting = pending.is_some_and(|p| p.outcome.is_none() && now < p.expires_epoch) && route.sign_in_owner_alive();
+        let opened = pending.map_or_else(|| "earlier".to_string(), |p| p.started_at.clone());
+        let message = if waiting {
+            format!(
+                "a sign-in page for the sign-out of {} is already open (opened at {opened}) and waits for you; finish it in the browser. No new page was opened",
+                r.at
+            )
+        } else {
+            format!(
+                "a sign-in page was already opened for the sign-out of {} (at {opened}) and was not finished. No new page was opened: run `hoi4-imagegen login --force` to open a new one on purpose",
+                r.at
+            )
+        };
+        return Ok(Some(json!({
+            "status": if waiting { "sign_in_page_already_open" } else { "sign_in_page_already_opened" },
+            "already_signed_in": false,
+            "page_open": waiting,
+            "opened_at": pending.map(|p| p.started_at.clone()),
+            "waits_until": pending.map(|p| rfc3339_utc(p.expires_epoch)),
+            "message": message,
+        })));
+    }
+    if route.sign_in_owner_alive() {
+        return Ok(Some(json!({
+            "status": "sign_in_page_already_open",
+            "already_signed_in": false,
+            "page_open": true,
+            "message": "a sign-in page is already open on this machine and waits for you; finish it in the browser. No new page was opened",
+        })));
+    }
+    let Some(creds) = store.load()? else { return Ok(None) };
+    let wait = route.wait_info(now);
+    let (message, hold) = match &wait {
+        Some((why, until)) => {
+            let ends = until.map_or_else(|| "its hold file is removed".to_string(), rfc3339_utc);
+            (
+                format!("already signed in. The route is held until {ends} because {why}, so signing in again does not help. No page was opened"),
+                json!({
+                    "reason": why,
+                    "until": until.map(rfc3339_utc),
+                    "retry_after_secs": until.map(|u| (u - now).max(0)),
+                }),
+            )
+        }
+        None => (
+            "already signed in, and the server has not signed you out: no page was opened. `hoi4-imagegen login --force` signs in again on purpose"
+                .to_string(),
+            Value::Null,
+        ),
+    };
+    let until = wait.as_ref().and_then(|(_, u)| *u);
+    Ok(Some(json!({
+        "status": "already_signed_in",
+        "already_signed_in": true,
+        "state": describe(&creds),
+        "hold": hold,
+        "retry_after_secs": until.map(|u| (u - now).max(0)),
+        "resets_at": until.map(rfc3339_utc),
+        "message": message,
+    })))
+}
+
+fn end_sign_in(route: &Route, e: &str) {
+    let why = if e.starts_with("timed out") { "timed_out".to_string() } else { format!("failed: {e}") };
+    let _ = route.update(|s| s.end_sign_in(&why));
+}
+
 /// Start a sign-in from a long-running local host (the MCP server, which HOI4 Agentic Setup or an agent can ask): open
 /// the browser and return at once with the address, while a background thread waits for the callback, stores the
-/// tokens and records the note as accepted. A second start while one is waiting fails, because the callback port is
-/// taken. `open` opens the address (the default browser in production).
-pub fn start_login(env: &dyn EnvSource, mode: PluginMode, open: &mut dyn FnMut(&str)) -> Result<StartedLogin, String> {
+/// tokens and records the note as accepted. It goes through [`login_gate`] first, so a call while signed in, while a
+/// page is open, or after a page was already opened for the same sign-out opens nothing and answers instead.
+/// `open` opens the address (the default browser in production).
+pub fn start_login(env: &dyn EnvSource, mode: PluginMode, open: &mut dyn FnMut(&str)) -> Result<LoginStart, String> {
     evaluate_gates(mode)?;
     let store = CredentialStore::for_environment(env)?;
-    let pending = begin(CALLBACK_PORT)?;
+    let transport: Arc<dyn HttpTransport> = Arc::new(UreqTransport::new());
+    start_login_with(&store, consent::record_file(env), CALLBACK_PORT, SIGN_IN_TIMEOUT, transport, Arc::new(SystemClock), open)
+}
+
+/// [`start_login`] with every external part injected (tests).
+pub fn start_login_with(
+    store: &CredentialStore,
+    consent_file: Option<std::path::PathBuf>,
+    port: u16,
+    timeout: Duration,
+    transport: Arc<dyn HttpTransport>,
+    clock: Arc<dyn Clock>,
+    open: &mut dyn FnMut(&str),
+) -> Result<LoginStart, String> {
+    let route = Route::new(store.state_dir());
+    if let Some(answer) = login_gate(store, &route, clock.now_secs(), false, timeout)? {
+        return Ok(LoginStart::Answered(answer));
+    }
+    let pending = begin(port).inspect_err(|e| end_sign_in(&route, e))?;
+    let lock = route.hold_sign_in_lock();
     let url = pending.url.clone();
-    let consent_file = consent::record_file(env);
     open(&url);
+    let store = store.clone();
     std::thread::spawn(move || {
-        let clock = SystemClock;
-        match finish(pending, &store, &UreqTransport::new(), &clock, SIGN_IN_TIMEOUT) {
+        let _lock = lock;
+        match finish(pending, &store, &*transport, &*clock, timeout) {
             Ok(_) => {
                 if let Some(file) = consent_file {
                     if let Err(e) = consent::record_to(&file, &clock.now_rfc3339()) {
@@ -105,10 +239,22 @@ pub fn start_login(env: &dyn EnvSource, mode: PluginMode, open: &mut dyn FnMut(&
                 }
                 eprintln!("hoi4-imagegen: signed in to ChatGPT");
             }
-            Err(e) => eprintln!("hoi4-imagegen: the browser sign-in did not finish: {e}"),
+            Err(e) => {
+                end_sign_in(&route, &e);
+                eprintln!("hoi4-imagegen: the browser sign-in did not finish: {e}");
+            }
         }
     });
-    Ok(StartedLogin { url, timeout_secs: SIGN_IN_TIMEOUT.as_secs() })
+    Ok(LoginStart::Started(StartedLogin { url, timeout_secs: timeout.as_secs() }))
+}
+
+/// What [`start_login`] did.
+#[derive(Debug, Clone)]
+pub enum LoginStart {
+    /// A page was opened and a background thread waits for it.
+    Started(StartedLogin),
+    /// No page was opened (see [`login_gate`]); the JSON answer says why.
+    Answered(Value),
 }
 
 /// How the tool answers a revocation by itself (decision D-143): it opens the sign-in page once and waits for the user.
@@ -212,27 +358,29 @@ pub fn finish(
     clock: &dyn Clock,
     timeout: Duration,
 ) -> Result<String, String> {
-    let code = wait_for_callback(&p.listener, &p.state, timeout)?;
-    // The code exchange is a request to OpenAI like any other: it takes one of the route's slots. A successful
-    // sign-in also clears a recorded server revocation, so the route works again.
-    let route = Route::new(store.state_dir()).with_concurrency(route::configured_concurrency(&ProcessEnv, None));
-    let _guard = route.acquire(&CancelToken::new(), &RealSleeper).map_err(|e| e.message)?;
-    let resp = send(transport, &HostPolicy::api(&HOSTS), &exchange_request(&code, &p.pkce.verifier, p.port)).map_err(|e| e.message)?;
-    if resp.status != 200 {
-        return Err(format!("the code exchange failed with HTTP {}", resp.status));
-    }
-    let tokens = parse_tokens(&resp.body)?;
-    let now_ms = (clock.now_secs().max(0) as u64) * 1000;
-    let creds = Credentials {
-        account_id: account_id(&tokens.access),
-        expires_ms: tokens.expires_in.map(|s| now_ms + s * 1000).or_else(|| expiry_ms(&tokens.access)),
-        access: tokens.access,
-        refresh: tokens.refresh,
-        last_refresh: clock.now_rfc3339(),
-    };
-    store.save(&creds)?;
-    route.clear()?;
-    Ok(format!("{}\nstored in: {}", describe(&creds), store.location()))
+    // The browser gets its page only after the exchange and the save, so a failed exchange shows the failure page.
+    wait_for_callback_then(&p.listener, &p.state, timeout, |code| {
+        // The code exchange is a request to OpenAI like any other: it takes one of the route's slots. A successful
+        // sign-in also clears a recorded server revocation, so the route works again.
+        let route = Route::new(store.state_dir()).with_concurrency(route::configured_concurrency(&ProcessEnv, None));
+        let _guard = route.acquire(&CancelToken::new(), &RealSleeper).map_err(|e| e.message)?;
+        let resp = send(transport, &HostPolicy::api(&HOSTS), &exchange_request(code, &p.pkce.verifier, p.port)).map_err(|e| e.message)?;
+        if resp.status != 200 {
+            return Err(format!("the code exchange failed with HTTP {}", resp.status));
+        }
+        let tokens = parse_tokens(&resp.body)?;
+        let now_ms = (clock.now_secs().max(0) as u64) * 1000;
+        let creds = Credentials {
+            account_id: account_id(&tokens.access),
+            expires_ms: tokens.expires_in.map(|s| now_ms + s * 1000).or_else(|| expiry_ms(&tokens.access)),
+            access: tokens.access,
+            refresh: tokens.refresh,
+            last_refresh: clock.now_rfc3339(),
+        };
+        store.save(&creds)?;
+        route.clear()?;
+        Ok(format!("{}\nstored in: {}", describe(&creds), store.location()))
+    })
 }
 
 /// `login-status`: what is stored, and whether the server is known to have revoked it. Makes no network call.
@@ -432,8 +580,8 @@ mod tests {
     #[test]
     fn the_risk_note_warns_about_concurrent_use_and_says_what_the_tool_now_does() {
         assert!(RISK_NOTE.contains("revoke") && RISK_NOTE.contains("every Codex sign-in") && RISK_NOTE.contains("signs you out of Codex"));
-        assert!(RISK_NOTE.contains("up to eleven requests at a time") && RISK_NOTE.contains("HOI4_IMAGEGEN_CHATGPT_CONCURRENCY"));
-        assert!(RISK_NOTE.contains("climbs back from one request at a time in steps"));
+        assert!(RISK_NOTE.contains("starts at three requests at a time") && RISK_NOTE.contains("HOI4_IMAGEGEN_CHATGPT_CONCURRENCY"));
+        assert!(RISK_NOTE.contains("above eight is refused") && RISK_NOTE.contains("signing in again") && RISK_NOTE.contains("does not help"));
         assert!(RISK_NOTE.contains(&format!("{} seconds", crate::route::MIN_GAP_SECS)));
         let text = run_with("risk-note", &MapEnv::from_pairs(&[(crate::store::PATH_ENV, "x.json")]), &FixedClock(0)).unwrap();
         assert_eq!(text, RISK_NOTE, "`login-risk-note` prints the same note `login` shows");

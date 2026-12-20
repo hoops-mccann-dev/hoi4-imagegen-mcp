@@ -1,9 +1,7 @@
 {
   "name": "sd3",
   "version": 1,
-  "description": "Stable Diffusion 3 medium with its text encoders in one checkpoint, text to image. Runs locally or on RunPod with the worker-comfyui sd3 image. The weights follow the Stability Community License.",
-  "runpod_image": "sd3",
-  "min_vram_gb": 24,
+  "description": "Stable Diffusion 3 medium with its text encoders in one checkpoint, text to image. The weights follow the Stability Community License.",
   "models": [
     {"loader": "CheckpointLoaderSimple", "input": "ckpt_name", "folder": "checkpoints", "file": "sd3_medium_incl_clips_t5xxlfp8.safetensors"}
   ],

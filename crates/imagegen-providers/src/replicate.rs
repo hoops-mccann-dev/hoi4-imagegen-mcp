@@ -55,7 +55,13 @@ pub struct ReplicateProvider {
 enum Step {
     Done(Box<ProviderOutput>),
     Pending,
-    Failed(ProviderError),
+    Failed(Box<ProviderError>),
+}
+
+impl Step {
+    fn fail(e: ProviderError) -> Self {
+        Step::Failed(Box::new(e))
+    }
 }
 
 impl ReplicateProvider {
@@ -191,7 +197,7 @@ impl ReplicateProvider {
                     } else {
                         "the prediction succeeded without an output URL"
                     };
-                    return Ok(Step::Failed(ProviderError::new(ErrorKind::MalformedResponse, RetryClass::Terminal, why).with_job(job.clone())));
+                    return Ok(Step::fail(ProviderError::new(ErrorKind::MalformedResponse, RetryClass::Terminal, why).with_job(job.clone())));
                 };
                 let (mime, bytes) = self.download(&url, job)?;
                 Ok(Step::Done(Box::new(ProviderOutput {
@@ -216,12 +222,12 @@ impl ReplicateProvider {
                 } else {
                     (ErrorKind::ServerError, RetryClass::ReconcileFirst)
                 };
-                Ok(Step::Failed(ProviderError::new(kind, retry, format!("Replicate reported a failed prediction: {text}")).with_job(job.clone())))
+                Ok(Step::fail(ProviderError::new(kind, retry, format!("Replicate reported a failed prediction: {text}")).with_job(job.clone())))
             }
             "canceled" => {
-                Ok(Step::Failed(ProviderError::new(ErrorKind::Cancelled, RetryClass::Terminal, "the prediction was canceled").with_job(job.clone())))
+                Ok(Step::fail(ProviderError::new(ErrorKind::Cancelled, RetryClass::Terminal, "the prediction was canceled").with_job(job.clone())))
             }
-            other => Ok(Step::Failed(
+            other => Ok(Step::fail(
                 ProviderError::new(
                     ErrorKind::MalformedResponse,
                     RetryClass::ReconcileFirst,
@@ -265,7 +271,7 @@ impl ReplicateProvider {
         for _ in 0..=self.max_polls {
             match self.step(&current, &job, est)? {
                 Step::Done(out) => return Ok(*out),
-                Step::Failed(e) => return Err(e),
+                Step::Failed(e) => return Err(*e),
                 Step::Pending => {}
             }
             if ctx.cancel.is_cancelled() {

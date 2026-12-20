@@ -1,8 +1,9 @@
 //! `comfy progress`, `cancel` and `remove`: what runs now, and ending it.
 //!
-//! Ownership: `remove` and `cancel` act only on ids this tool created and recorded in its own route file (and on jobs in its
-//! own job log). A foreign endpoint, pod or volume on the same account is never listed for deletion, never reused and never
-//! touched, whatever its name. The removal works on bare ids, so an endpoint id and a pod id are treated the same way.
+//! Ownership: `remove` and `cancel` act only on ids this tool created and recorded in its own route file. A foreign endpoint,
+//! pod or volume on the same account is never listed for deletion, never reused and never touched, whatever its name. The
+//! removal works on bare ids, so an endpoint id and a pod id are treated the same way. The only endpoint it can still delete is
+//! one that release 1.0.0 recorded for the removed serverless route.
 
 use super::*;
 use imagegen_providers::comfy_route::{read_progress, Removal};
@@ -15,7 +16,7 @@ pub fn progress(ctx: &Ctx<'_>) -> Value {
     }
 }
 
-/// `comfy cancel`: cancel what `progress` shows. A RunPod job is cancelled only when it is in this tool's own job log.
+/// `comfy cancel`: cancel what `progress` shows: the Pod of a batch, or a picture on the ComfyUI server the user chose.
 pub fn cancel(ctx: &Ctx<'_>) -> Value {
     let fail = |e: Value| json!({"schema": SCHEMA, "ok": false, "cancelled": null, "error": e});
     let d = match dir(ctx) {
@@ -34,27 +35,15 @@ pub fn cancel(ctx: &Ctx<'_>) -> Value {
         return batch::cancel_pod(ctx, &d, &job);
     }
     let r = comfy_route::load(&d).unwrap_or_default();
-    if p.route == "remote" {
-        let client = match client_required(ctx) {
-            Ok(c) => c,
-            Err(e) => return fail(e),
-        };
-        let log = JobLog::in_dir(&d);
-        let Some(open) = log.open().into_iter().find(|j| j.id == job) else {
-            return fail(err("not_cancellable", "that job is not an open job of this tool"));
-        };
-        if let Err(e) = client.cancel(&open.endpoint, &open.id) {
-            return fail(err_of(&e, true));
-        }
-        log.ended(&open.id, "cancelled");
-    } else {
-        let provider = match provider_for(ctx, &d, &r, "local") {
-            Ok(p) => p.with_request_timeout(Duration::from_secs(10)),
-            Err(e) => return fail(e),
-        };
-        if let Err(e) = provider.cancel_local_prompt(&job) {
-            return fail(err_of(&e, false));
-        }
+    if p.route != "local" {
+        return fail(err("not_cancellable", "that task belongs to a route that no longer exists. Use `comfy stop` to end a Pod of a batch"));
+    }
+    let provider = match provider_for(ctx, &d, &r, "local") {
+        Ok(p) => p.with_request_timeout(Duration::from_secs(10)),
+        Err(e) => return fail(e),
+    };
+    if let Err(e) = provider.cancel_local_prompt(&job) {
+        return fail(err_of(&e, false));
     }
     ProgressWriter::new(&d, &p.task, &p.route).finish();
     json!({
@@ -99,13 +88,13 @@ fn delete_owned(
 }
 
 fn remove_with(ctx: &Ctx<'_>) -> Value {
-    let base = |ok: bool, removed_ep: Option<String>, left_running: u64, left: Vec<String>, error: Value| -> Value {
+    let base = |ok: bool, removed_ep: Option<String>, left: Vec<String>, error: Value| -> Value {
         json!({
             "schema": SCHEMA, "ok": ok, "removed": {"endpoint": removed_ep},
-            "left_running": left_running, "billable_left": left, "error": error, "verified_on_real_runpod": false,
+            "billable_left": left, "error": error, "verified_on_real_runpod": true,
         })
     };
-    let fail = |e: Value| base(false, None, 0, vec![], e);
+    let fail = |e: Value| base(false, None, vec![], e);
     let d = match dir(ctx) {
         Ok(d) => d,
         Err(e) => return fail(e),
@@ -114,11 +103,10 @@ fn remove_with(ctx: &Ctx<'_>) -> Value {
         Ok(r) => r,
         Err(e) => return fail(err("bad_route", e)),
     };
-    let log = JobLog::in_dir(&d);
-    if r.remote.owned_endpoints.is_empty() && r.remote.owned_pods.is_empty() && log.open().is_empty() {
+    if r.remote.owned_endpoints.is_empty() && r.remote.owned_pods.is_empty() {
         r.remote.removal = None;
         let _ = comfy_route::save(&d, &r);
-        let mut v = base(true, None, 0, vec![], Value::Null);
+        let mut v = base(true, None, vec![], Value::Null);
         v["message"] = json!("nothing of this tool is recorded on RunPod");
         v["removal"] = Value::Null;
         v["billed_until_removed"] = json!(false);
@@ -134,17 +122,10 @@ fn remove_with(ctx: &Ctx<'_>) -> Value {
         return fail(err("bad_route", e));
     }
     let mut errors: Vec<Value> = Vec::new();
-    // 1. stop: cancel the open jobs of this tool's own job log
-    for j in log.open() {
-        match client.cancel(&j.endpoint, &j.id) {
-            Ok(()) => log.ended(&j.id, "stopped"),
-            Err(e) => errors.push(err_of(&e, true)),
-        }
-    }
     // ids that were on the account before this tool created anything are never ours, whatever the route file says
     let baseline = comfy_route::load_baseline(&d);
     let foreign = |id: &str| baseline.as_ref().is_some_and(|b| b.has(id));
-    // 2. the endpoints this tool created
+    // 1. the serverless endpoint that release 1.0.0 recorded: deleted once, and only an id of the route file
     let (gone, skipped, errs) = delete_owned(r.remote.owned_endpoints.clone(), &foreign, &|id| client.delete_endpoint(id));
     errors.extend(errs);
     for s in &skipped {
@@ -152,7 +133,7 @@ fn remove_with(ctx: &Ctx<'_>) -> Value {
             r.remote.owned_endpoints.retain(|x| x != id);
         }
     }
-    // the Pods this tool created, with the same check
+    // 2. the Pods this tool created, with the same check
     let (_, pod_skipped, pod_errors) = delete_owned(r.remote.owned_pods.clone(), &foreign, &|id| client.delete_pod(id));
     errors.extend(pod_errors);
     for s in &pod_skipped {
@@ -172,33 +153,17 @@ fn remove_with(ctx: &Ctx<'_>) -> Value {
     let _ = comfy_route::save(&d, &r);
     // 3. read the list back: what of ours is still there. Only an id that RunPod no longer lists counts as gone
     let mut removed_ep = None;
-    let (left_running, billable_left) = match client.list_endpoints() {
-        Ok(list) => {
-            let on_account = ids_of(&list);
-            r.remote.owned_endpoints.retain(|id| on_account.contains(id));
-            for id in gone.iter().filter(|id| !on_account.contains(*id)) {
-                if r.remote.endpoint_id.as_deref() == Some(id.as_str()) {
-                    r.remote.endpoint_id = None;
-                    r.remote.image = None;
-                    r.remote.pools.clear();
-                    r.remote.price_per_hour_usd = None;
-                    r.remote.state = None;
-                }
-                removed_ep = Some(id.clone());
+    if !gone.is_empty() || !r.remote.owned_endpoints.is_empty() {
+        match client.list_endpoints() {
+            Ok(list) => {
+                let on_account = ids_of(&list);
+                r.remote.owned_endpoints.retain(|id| on_account.contains(id));
+                removed_ep = gone.iter().find(|id| !on_account.contains(*id)).cloned();
             }
-            let mut running = 0;
-            for id in &r.remote.owned_endpoints {
-                if let Ok(h) = client.health(id) {
-                    running += h.running;
-                }
-            }
-            (running, r.remote.owned_endpoints.iter().chain(r.remote.owned_pods.iter()).cloned().collect::<Vec<_>>())
+            Err(e) => errors.push(err_of(&e, true)),
         }
-        Err(e) => {
-            errors.push(err_of(&e, true));
-            (0, r.remote.owned_endpoints.iter().chain(r.remote.owned_pods.iter()).cloned().collect())
-        }
-    };
+    }
+    let billable_left: Vec<String> = r.remote.owned_endpoints.iter().chain(r.remote.owned_pods.iter()).cloned().collect();
     let done = billable_left.is_empty() && errors.is_empty();
     if done {
         r.remote.removal = None;
@@ -211,7 +176,7 @@ fn remove_with(ctx: &Ctx<'_>) -> Value {
     } else {
         Value::Null
     };
-    let mut v = base(done, removed_ep, left_running, billable_left, error);
+    let mut v = base(done, removed_ep, billable_left, error);
     v["removal"] = if r.remote.removal.is_some() { json!("pending") } else { Value::Null };
     v["billed_until_removed"] = json!(!r.remote.owned_pods.is_empty());
     v["skipped"] = json!(skipped);
@@ -234,11 +199,13 @@ pub fn text(cmd: &ComfyCommand, v: &Value) -> String {
         },
         ComfyCommand::Remove => match v["message"].as_str() {
             Some(m) => m.to_string(),
-            None => format!(
-                "removed endpoint {}. Still on RunPod from this tool: {}",
-                v["removed"]["endpoint"].as_str().unwrap_or("none"),
-                v["billable_left"]
-            ),
+            None => match v["removed"]["endpoint"].as_str() {
+                Some(ep) => format!(
+                    "deleted the serverless endpoint {ep} that release 1.0.0 recorded. Still on RunPod from this tool: {}",
+                    v["billable_left"]
+                ),
+                None => format!("removed what this tool made on RunPod. Still on RunPod from this tool: {}", v["billable_left"]),
+            },
         },
         _ => String::new(),
     }

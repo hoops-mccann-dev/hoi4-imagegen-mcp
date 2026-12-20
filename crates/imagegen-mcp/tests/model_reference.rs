@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 fn request(extra: Value) -> imagegen_core::plan::PlanRequest {
     let mut v = json!({
-        "family": "model_reference", "feature_slug": "zin", "asset": "knight", "brief": "an armoured knight with a tower shield", "provider": "openai", "quality": "low"
+        "family": "model_reference", "feature_slug": "knights", "asset": "knight", "brief": "an armoured knight with a tower shield", "provider": "openai", "quality": "low"
     });
     v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     serde_json::from_value(v).unwrap()
@@ -35,7 +35,7 @@ fn import(h: &common::Harness, name: &str, img: &Rgba) -> Value {
     let p = h.root().join(&rel);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, encode_png(img).unwrap()).unwrap();
-    let params = json!({"import": {"path": rel, "family": "model_reference", "feature_slug": "zin", "asset": name}, "canvas": [512, 768]});
+    let params = json!({"import": {"path": rel, "family": "model_reference", "feature_slug": "knights", "asset": name}, "canvas": [512, 768]});
     h.engine.process(serde_json::from_value(params).unwrap()).unwrap()
 }
 
@@ -91,7 +91,7 @@ fn import_with(h: &common::Harness, name: &str, img: &Rgba, backdrop: &str) -> R
     let p = h.root().join(&rel);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, encode_png(img).unwrap()).unwrap();
-    let params = json!({"import": {"path": rel, "family": "model_reference", "feature_slug": "zin", "asset": name, "backdrop": backdrop}, "canvas": [512, 768]});
+    let params = json!({"import": {"path": rel, "family": "model_reference", "feature_slug": "knights", "asset": name, "backdrop": backdrop}, "canvas": [512, 768]});
     h.engine.process(serde_json::from_value(params).unwrap())
 }
 
@@ -141,7 +141,7 @@ fn a_transparent_backdrop_asks_for_alpha_and_carries_through_processing_and_vali
     assert!(!grey.generation.transparent && grey.profile.backdrop.is_none() && grey.profile.hash == plain.profile.hash);
     // backdrop is only for model references, and transparent is not how a model reference asks
     let focus =
-        json!({"family": "focus", "feature_slug": "zin", "asset": "wall", "brief": "a wall", "provider": "openai", "backdrop": "transparent"});
+        json!({"family": "focus", "feature_slug": "knights", "asset": "wall", "brief": "a wall", "provider": "openai", "backdrop": "transparent"});
     assert!(h.engine.plan(serde_json::from_value(focus).unwrap()).unwrap_err().message.contains("backdrop is for model_reference"));
     assert!(h.engine.plan(request(json!({"canvas": [1024, 1536], "transparent": true}))).is_err());
 

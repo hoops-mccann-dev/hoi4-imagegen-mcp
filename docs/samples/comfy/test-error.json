@@ -1,18 +1,16 @@
 {
   "cost_estimate": {
-    "basis": "the test did not finish. RunPod bills any worker time a started job used at its published price. A started job is cancelled, so nothing more runs",
-    "price_per_hour_usd": 1.1,
-    "usd_high": null,
-    "usd_low": null
+    "basis": "local compute: no provider fee",
+    "usd_high": 0.0,
+    "usd_low": 0.0
   },
   "error": {
-    "code": "auth_failed",
-    "message": "RunPod refused the API key (HTTP 401): Unauthorized",
-    "next_step": "Check the RunPod API key in HOI4 Agentic Setup or RUNPOD_API_KEY. It needs read and write access to serverless endpoints and read access to the catalogue."
+    "code": "local_unreachable",
+    "message": "could not reach the provider: io: <the operating system's connection-refused message>",
+    "next_step": "Start ComfyUI on this computer, or set its address with `hoi4-imagegen comfy use local --endpoint <url>`."
   },
   "ok": false,
-  "route": "remote",
+  "route": "local",
   "schema": 1,
-  "seconds": 1.0,
-  "verified_on_real_runpod": false
+  "seconds": 1.0
 }

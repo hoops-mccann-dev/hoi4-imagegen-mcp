@@ -49,7 +49,13 @@ pub struct BflProvider {
 enum Step {
     Done(Box<ProviderOutput>),
     Pending,
-    Failed(ProviderError),
+    Failed(Box<ProviderError>),
+}
+
+impl Step {
+    fn fail(e: ProviderError) -> Self {
+        Step::Failed(Box::new(e))
+    }
 }
 
 impl BflProvider {
@@ -147,7 +153,7 @@ impl BflProvider {
             "Pending" | "Reasoning" | "Generating" => Ok(Step::Pending),
             // right after a submit the id may not be visible yet, but a restarted reconcile finding nothing means it expired
             "Task not found" if !reconciling => Ok(Step::Pending),
-            "Task not found" => Ok(Step::Failed(
+            "Task not found" => Ok(Step::fail(
                 ProviderError::new(ErrorKind::ServerError, RetryClass::Terminal, "BFL no longer knows this task (results expire quickly)")
                     .with_job(job.clone()),
             )),
@@ -178,13 +184,13 @@ impl BflProvider {
                     job: Some(job.clone()),
                 })))
             }
-            "Request Moderated" | "Content Moderated" => Ok(Step::Failed(
+            "Request Moderated" | "Content Moderated" => Ok(Step::fail(
                 ProviderError::new(ErrorKind::ModerationBlocked, RetryClass::Terminal, format!("BFL moderation refused the request ({status})"))
                     .with_job(job.clone()),
             )),
             "Error" | "Failed" | "No Card Generated" => {
                 let detail = v.get("details").map(|d| redact(&d.to_string(), &self.secrets())).unwrap_or_default();
-                Ok(Step::Failed(
+                Ok(Step::fail(
                     ProviderError::new(
                         ErrorKind::ServerError,
                         RetryClass::ReconcileFirst,
@@ -193,7 +199,7 @@ impl BflProvider {
                     .with_job(job.clone()),
                 ))
             }
-            other => Ok(Step::Failed(
+            other => Ok(Step::fail(
                 ProviderError::new(ErrorKind::MalformedResponse, RetryClass::ReconcileFirst, format!("the job reported unknown status '{other}'"))
                     .with_job(job.clone()),
             )),
@@ -245,7 +251,7 @@ impl BflProvider {
             let st = self.poll_status(&status_url).map_err(|e| e.with_job(job.clone()))?;
             match self.step(&st, &job, est, false)? {
                 Step::Done(out) => return Ok(*out),
-                Step::Failed(e) => return Err(e),
+                Step::Failed(e) => return Err(*e),
                 Step::Pending => ctx.sleeper.sleep(self.poll_interval),
             }
         }

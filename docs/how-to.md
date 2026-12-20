@@ -13,7 +13,7 @@ This is the short practical guide. The [reference](reference.md) has the full de
 * [5. Make a style pack for a mod with its own look](#5-make-a-style-pack-for-a-mod-with-its-own-look)
 * [6. Review a batch of pictures on a page](#6-review-a-batch-of-pictures-on-a-page)
 * [7. Before you publish a mod](#7-before-you-publish-a-mod)
-* [8. ComfyUI, local or RunPod](#8-comfyui-local-or-runpod)
+* [8. ComfyUI, on RunPod or on your own computer](#8-comfyui-on-runpod-or-on-your-own-computer)
 
 ## 1. Sign in (ChatGPT login)
 
@@ -118,18 +118,20 @@ The family's rules already describe vanilla's form, so the brief only names the 
 |---|---|
 | `not signed in: run hoi4-imagegen login` | There are no stored tokens. Run `hoi4-imagegen login`, or use another provider |
 | `the backend rejected the token (401): sign in again`, or the access token expired with no refresh token | The sign-in is no longer valid. Run `hoi4-imagegen login` again |
-| `rate limited by the ChatGPT plan (429)` | The server asked the route to wait, and it still refused after three more tries. Every request on your machine waits for the server's retry time. Retry with the same `idempotency_key`, or use an API provider |
+| `rate limited by the ChatGPT plan (429)` | The server asked the route to wait. Nothing more is sent from your machine until the time in `resets_at` (`retry_after_secs` seconds), and the budget is halved. Wait that long, then retry with the same `idempotency_key`. Signing in again does not help |
 | `ChatGPT plan limit reached` or `ChatGPT weekly limit reached` | A usage window of your plan is used up. Every request waits until the reset the message names. Wait, run `hoi4-imagegen end-rate-limit` to try sooner, or use an API provider |
-| `warning: the ChatGPT-login route is climbing back after a rate limit` | Nothing to do: after the server's retry time the route goes 1, 2, 4, 8 and back to your number, one step per clean batch |
+| `warning: a 429 ... halved the ChatGPT-login budget` | Nothing to do: the budget widens again by one step after each clean 10 minutes |
+| `already signed in. The route is held until ...` | `hoi4-imagegen login` opened no page because a wait is not a sign-out. Wait until the time it names. `--force` signs in again on purpose |
+| `the ChatGPT-login budget ... is used up; the next request may start at ...` | The machine's budget of requests per 10 minutes is full. Call again at the time it names |
 | `warning: the ChatGPT-login route dropped to one request at a time` | The backend twice could not verify model access. It goes back to several at a time on its own, at the time the warning names |
-| `every ChatGPT-login slot on this machine is in use` | Other hoi4-imagegen requests used every slot for 10 minutes. Try again shortly. `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` (default 11, more than 11 needs `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY_CONFIRMED=1`) sets how many requests may run at once |
+| `every ChatGPT-login slot on this machine is in use` | Other hoi4-imagegen requests used every slot for 10 minutes. Try again shortly. `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` (1 to 8, default 8, the budget starts at 3) caps how many requests may run at once |
 | `the provider's safety system refused this image` (a moderation block) | The brief or a reference was refused. Change the brief or the references and plan again. |
 | The backend ran another model, another effort, or did not say what it ran | The image was refused and not used. The route accepts only `gpt-6-luna`, at the effort it asked for (or the backend's default after the named efforts were refused). Retry later. If it keeps happening, the backend may have changed, so report it |
 | A plan that names a different model for the ChatGPT login | Refused at plan time. Leave `model` out |
 | The image looks low quality or has an odd size | The route cannot force image quality. The backend's image tool chooses quality and size. Regenerate, or use an API provider where you set `quality` |
 | `retry class reconcile_first` after an error | A call may have gone through. Run `hoi4.image_cancel` with `reconcile: true` before retrying |
 | `uncertain_previous_attempt` for an idempotency key | An earlier attempt with that key was cut off and may have been charged. Check the provider's usage page, then retire the key with `hoi4.image_cancel` and `{idempotency_key, abandon: true}`, or use a new key. The ledger records the abandonment |
-| The ChatGPT route keeps failing | `doctor` shows the route's recorded state without making a request: a revoked sign-in, how many requests may run at once and any hold, climb or fall back to fewer, the reasoning efforts the backend refused and when they are tried again, the last request and any rate-limit wait |
+| The ChatGPT route keeps failing | `doctor` shows the route's recorded state without making a request: a revoked sign-in, how many requests may run at once and any hold, the budget or a fall back to fewer, the reasoning efforts the backend refused and when they are tried again, the last request and any rate-limit wait |
 | A provider is missing from `doctor` | For an API provider, the key variable is not set and Setup's credential store has none (on macOS Setup's store is not read unless `HOI4_IMAGEGEN_SETUP_KEYCHAIN=1`). Set the variable in the environment that starts your AI client |
 
 ### Processing and validation
@@ -170,7 +172,7 @@ The family's rules already describe vanilla's form, so the brief only names the 
 * Project state is in `.hoi4-imagegen/`: `config.toml`, `styles/`, style packs in `packs/`, plans, `ledger.jsonl` and records. The ledger is an append-only list of every reference, setting, hash, reviewer and output. `hoi4.image_ledger` reads it.
 * Working files are in `docs/assets/<feature>/`: source, processed images, prompts, contact sheets and `gfx_handoff.md`.
 * The server writes no log file. Its standard error carries messages for a person, and your AI client shows them in its MCP log.
-* `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` sets how many ChatGPT-login requests run at once on the machine (default 11, and a number above 11 needs a confirmation, see docs/chatgpt-login.md). `hoi4-imagegen reset-concurrency` clears the learned limit that sign-outs by the server set, and `hoi4-imagegen end-rate-limit` ends the hold and the climb after a rate limit. The slot locks and `route-state.json` are in your user data folder, next to the sign-in.
+* `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` caps how many ChatGPT-login requests run at once on the machine (1 to 8, default 8, and the shared budget starts at 3, see docs/chatgpt-login.md). A number above 8 is refused. `hoi4-imagegen reset-concurrency` clears the learned limit that sign-outs by the server set, and `hoi4-imagegen end-rate-limit` ends the hold after a rate limit and starts the budget over. The slot locks and `route-state.json` are in your user data folder, next to the sign-in.
 * `HOI4_IMAGEGEN_RECORD_RESPONSES=<folder>` saves each raw ChatGPT-backend response. Use it only to make a fixture, and read the files before sharing them.
 * Your sign-in and risk-note record are in your user data folder, never in the project.
 
@@ -311,26 +313,25 @@ Give every call of one round the same `batch` name, for example `"batch": "gate_
 * Do not make likenesses of real people without thinking about personal rights. Prefer stylised or fictional portraits. Portrait and advisor prompts ask for an invented person who resembles no real historical figure, because the ChatGPT backend refuses a brief it reads as a likeness, such as a nation's president in the 1930s.
 * Read [rules and terms](rules-and-terms.md).
 
-## 8. ComfyUI, local or RunPod
+## 8. ComfyUI, on RunPod or on your own computer
 
-There are three ComfyUI routes.
+There are two ComfyUI routes.
 
-* `comfy batch` makes portraits on a RunPod Pod. It is verified on real RunPod. See [Portraits for a whole list](#portraits-for-a-whole-list).
+* `comfy batch` makes portraits on one RunPod Pod per batch. This is the RunPod route. It is verified on real RunPod. See [Portraits for a whole list](#portraits-for-a-whole-list).
 * A ComfyUI server of your own runs the workflow templates after you pick it with `comfy use local`. The tool never looks for one and never chooses one on its own.
-* RunPod serverless runs the workflow templates on a serverless endpoint. It is not verified on real RunPod and will be removed in 1.0.1.
 
-The tools see one provider, `comfyui`, on every route. A RunPod failure is reported with its reason and never falls back to a local server.
+A RunPod failure is reported with its reason and never falls back to a local server.
 
 **Spend cap.** RunPod work may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. `comfy batch run --max-usd` sets the cap for one run. Before paid work the tool adds its worst case to what it has already spent. It refuses with `spend_cap_reached` when the sum passes the cap. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>`.
 
 ### Your RunPod key
 
-1. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). Then make an API key on RunPod's [key page](https://console.runpod.io/user/settings). The key needs these permissions: pods read and write, serverless read and write, catalogue read and templates read. A call that RunPod refuses for a missing permission fails with `key_scope_missing`, and the message names the permission.
-2. Paste the key in HOI4 Agentic Setup (it is kept as `runpod_api_key`), or set `RUNPOD_API_KEY`. The key is sent only to `api.runpod.ai` and `api.runpod.io`, over https, and is never printed or written to a file.
+1. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). Then make an API key on RunPod's [key page](https://console.runpod.io/user/settings). The key needs these permissions: pods read and write, catalogue read, templates read and serverless read. The tool lists your pods, templates and endpoints once, before it makes anything, so it knows what was already on your account. A key from 1.0.0 that also has serverless write can delete the one endpoint that release recorded. A call that RunPod refuses for a missing permission fails with `key_scope_missing`, and the message names the permission.
+2. Paste the key in HOI4 Agentic Setup (it is kept as `runpod_api_key`), or set `RUNPOD_API_KEY`. The key is sent only to `api.runpod.io`, over https, and is never printed or written to a file.
 
 ### Portraits for a whole list
 
-`comfy batch` makes the portraits of a list on one Pod and terminates the Pod at the end. It needs only the key from "Your RunPod key". It needs no `comfy use remote` and no `comfy setup`. It has run on real RunPod: on 18 and 19 December 2026 several runs in a row made 3 of 3 portraits each for about USD 0.04 to 0.05 per run, and each Pod was terminated and read back as gone by its id. Every answer says `"verified_on_real_runpod": true`.
+`comfy batch` makes the portraits of a list on one Pod and terminates the Pod at the end. It needs only the key from "Your RunPod key" and no other setup. It has run on real RunPod: on 18 and 19 December 2026 several runs in a row made 3 of 3 portraits each for about USD 0.04 to 0.05 per run, and each Pod was terminated and read back as gone by its id. Every answer says `"verified_on_real_runpod": true`.
 
 The portraits are made with FLUX.2 Klein, which is under the FLUX Non-Commercial License. Check that it fits your use before you publish a mod with its pictures.
 
@@ -352,17 +353,12 @@ The portraits are made with FLUX.2 Klein, which is under the FLUX Non-Commercial
 4. `hoi4-imagegen comfy batch run portraits.json --max-usd 1.00 --max-minutes 60` runs it. The Pod bills by the second until it is terminated, and the tool terminates it at the end. `hoi4-imagegen comfy progress` shows the stage and the dollars so far, and `hoi4-imagegen comfy cancel` ends the Pod early.
 5. Every run that renders at least one item also writes a contact sheet to `.hoi4-imagegen/batch/contact-sheet.png`, and the answer names it in `sheet`. It has one row per item with its name, variant, seed, mode, role, render time, prompt and any error. A photo row shows the processed input, the restored stage and then one final portrait per style candidate, each captioned `final, seed <seed>` (one candidate unless you ask for more, see below). A text row shows only the final one. The text is Noto Sans, drawn anti-aliased, and a header or label value is never split across two lines. A picture that is missing is an outlined empty box that says why. If the sheet cannot be written, `sheet` is null and `sheet_error` says why, and the run does not fail.
 
-### RunPod serverless (not verified, removed in 1.0.1)
+### Progress, cancel and stop
 
-**The serverless route is built from RunPod's documentation. It is not verified on real RunPod.** Every answer of its commands (`comfy use remote`, `setup`, `test`, `status`, `progress`, `cancel`, `stop` and `remove`) says so with `"verified_on_real_runpod": false`. The serverless answers in the tests are synthetic, written from the documentation, except three read-only list answers that were recorded on 17 December and are marked so in the tests. Set up the key as in "Your RunPod key" first.
-
-1. `hoi4-imagegen comfy use remote`.
-2. `hoi4-imagegen comfy setup` makes a serverless endpoint from the `runpod/worker-comfyui` image that carries the template's model. The endpoint keeps no worker running (minimum 0, at most 1) and stops an idle worker after 5 seconds. Setup starts no paid work.
-3. `hoi4-imagegen comfy test` runs one small job. The text output says at once that the test has started. A first start can take a minute or two. Its answer shows the seconds the job waited and ran and a cost range from RunPod's catalogue price.
-4. `hoi4-imagegen comfy progress` shows what runs now: the task, its stage and the elapsed time. It reads one small file, makes no network call, costs nothing, and always exits 0. On RunPod it shows the stage and the elapsed time only, because the worker sends no step counts, so `done`, `total` and `percent` are `null`.
-5. `hoi4-imagegen comfy cancel` cancels what `progress` shows. It cancels only a job that is in this tool's own job log.
-6. `hoi4-imagegen comfy stop` cancels every RunPod job this tool started that has not ended, and shows the workers still up.
-7. `hoi4-imagegen comfy remove` deletes what this tool made on RunPod. See "Taking it all away".
+* `hoi4-imagegen comfy progress` shows what runs now: the task, its stage, the elapsed time and, for a batch, the dollars so far. It reads one small file, makes no network call, costs nothing, and always exits 0.
+* `hoi4-imagegen comfy cancel` ends the Pod of the batch that runs. It acts only on a Pod that this tool created and recorded.
+* `hoi4-imagegen comfy stop` terminates every Pod this tool recorded and did not end.
+* `hoi4-imagegen comfy remove` deletes what this tool made on RunPod. See "Taking it all away".
 
 ### Change the look with a variant
 
@@ -399,17 +395,19 @@ The [portrait workflow's guide](https://github.com/klimPaskov/comfyui-hoi4-portr
 
 Other programs may own endpoints and pods on the same RunPod account. This tool acts only on ids it made itself.
 
-* Before it creates anything, `comfy setup` lists your endpoints, templates and pods and saves their ids (ids only, no names or settings) in `baseline.json` in the route folder.
+* Before it creates anything, `comfy batch run` lists your endpoints, templates and pods and saves their ids (ids only, no names or settings) in `baseline.json` in the route folder.
 * Every id this tool creates is written to the route file at the moment of creation, before anything else happens.
-* `stop`, `cancel`, `remove` and every recovery act only on those recorded ids. Never on a name, a name prefix or "all". An endpoint or a pod of another program stays untouched even when its name looks like ours.
+* `stop`, `cancel`, `remove` and every recovery act only on those recorded ids. Never on a name, a name prefix or "all". A Pod, endpoint or volume of another program stays untouched even when its name looks like ours.
 * An id in the route file that is also in the baseline is treated as not ours and is left alone (`ownership_conflict`).
 * Spend is counted from this tool's own job log, never from your account balance.
 
 ### Taking it all away
 
-`hoi4-imagegen comfy remove` stops this tool's open jobs and then deletes the endpoints it made. It asks no question. It reads the list back and shows `billable_left`, the ids of ours that are still on the account.
+`hoi4-imagegen comfy remove` terminates the Pods this tool made. It asks no question. It reads the list back and shows `billable_left`, the ids of ours that are still on the account.
 
-If RunPod still lists something of ours after the delete, `comfy status` shows `remote.removal` as `pending`. A marker in the route file makes the next `comfy` command finish the removal.
+If you used the serverless route of release 1.0.0, that release recorded an endpoint id, and the route file still holds it. `comfy remove` deletes that one recorded endpoint once and says so (`removed.endpoint`). `comfy status` lists it under `runpod.legacy_serverless_endpoints` until then. The other fields that release wrote are ignored.
+
+If RunPod still lists something of ours after the delete, `comfy status` shows `runpod.removal` as `pending`. A marker in the route file makes the next `comfy` command finish the removal.
 
 ### On your own computer
 
@@ -418,26 +416,26 @@ A local ComfyUI is optional and only for people who already run one.
 1. Start ComfyUI. Its usual address is `http://127.0.0.1:8188`.
 2. `hoi4-imagegen comfy use local` (add `--endpoint <url>` for another address). Until you run this, `comfy status` does not look at your computer at all.
 3. `hoi4-imagegen comfy status` lists the model files ComfyUI offers and the ones the template needs but lacks.
-4. `hoi4-imagegen comfy test` makes one small picture and keeps it as `last-test.png` in the route folder.
+4. `hoi4-imagegen comfy test` makes one small picture on that server, for free, and keeps it as `last-test.png` in the route folder.
 
 This tool installs no models and no nodes on your computer. Install them in ComfyUI itself. `comfy stop` stops nothing on this route. ComfyUI runs on your computer and this tool never starts or stops it. `comfy cancel` cancels the picture that is being made. The sdxl template ran on a graphics card with 12 GB of memory. On Windows with an AMD card, use ComfyUI's official AMD portable build. The sdxl template ran on an AMD card with 12 GB of memory with it.
 
 ### Templates
 
-One template runs on both routes. Choose it with `--template` on `comfy use`:
+The bundled templates run on a ComfyUI server of your own. Choose one with `--template` on `comfy use local`:
 
-| Template | Model | worker-comfyui image | Smallest RunPod GPU chosen |
-|---|---|---|---|
-| `sdxl` (the default) | Stable Diffusion XL base 1.0 | `5.11.0-sdxl` | 16 GB |
-| `sd3` | Stable Diffusion 3 medium | `5.11.0-sd3` | 24 GB |
-| `flux1-schnell` | FLUX.1 schnell, 4 steps | `5.11.0-flux1-schnell` | 24 GB |
-| `flux1-dev` | FLUX.1 dev, 20 steps (non-commercial weights) | `5.11.0-flux1-dev` | 24 GB |
+| Template | Model |
+|---|---|
+| `sdxl` (the default) | Stable Diffusion XL base 1.0 |
+| `sd3` | Stable Diffusion 3 medium |
+| `flux1-schnell` | FLUX.1 schnell, 4 steps |
+| `flux1-dev` | FLUX.1 dev, 20 steps (non-commercial weights) |
 
 A project can use its own workflow file with `workflow` under `[providers.comfyui]` in `.hoi4-imagegen/config.toml`, or a bundled one with `workflow = "builtin:flux1-schnell"`. A project that sets its own `endpoint` there keeps using that server and ignores the route.
 
 ### What RunPod costs
 
-RunPod bills each second a worker runs, at its published price for the endpoint's GPU pool. Setup reads that price per GPU hour from RunPod's catalogue and chooses the cheapest pools with enough memory. A worker's first start (a cold start) is billed too. The estimate is an upper bound: the longest wait plus the longest run on one worker at the dearest chosen pool. The bill on RunPod is the real cost.
+A Pod bills each second until it is terminated, at the price RunPod lists for its card. `comfy batch check` prices the run from RunPod's catalogue, and `comfy batch run` refuses when the worst case would pass the spend cap. The bill on RunPod is the real cost.
 
 ### When something fails
 
@@ -445,21 +443,21 @@ Every failure has a code and a next step:
 
 | Code | What to do |
 |---|---|
-| `no_route` | Run `comfy use local` or `comfy use remote` |
+| `no_route` | Run `comfy use local`, or use `comfy batch` for RunPod |
 | `missing_key` | Paste the RunPod key in Setup, or set `RUNPOD_API_KEY` |
 | `key_scope_missing` | Make a key with the permission the message names |
-| `no_endpoint` | Run `comfy setup` (`comfy test` does it for you) |
 | `local_unreachable` | Start ComfyUI, or set its address with `comfy use local --endpoint <url>` |
 | `missing_models` | Install the listed model files, or choose another template |
 | `auth_failed` | Check the key |
 | `rate_limited` | Wait the time RunPod named |
-| `queue_timeout` | No worker took the job within 10 minutes. It was cancelled. Try later, or run `comfy setup` again |
-| `job_failed` | The workflow failed on the worker. The message says why |
+| `pod_create_failed` | RunPod refused to create the Pod. The message says why |
+| `card_unavailable` | No card tried had a free machine. Raise `--max-usd`, lower `--max-minutes` or try later |
+| `job_failed` | The workflow failed on your ComfyUI server. The message says why |
 | `runpod_unavailable` | RunPod had a server error. Try again later |
 | `removal_pending` | RunPod still lists something this tool made. The next `comfy` command finishes the removal |
 | `bad_setting` | The only setting is `setup-keychain` with the values `on` or `off` |
 
-After a run, a cancel or an error, no job of this tool stays queued: the tool cancels the job itself. Every job it starts and ends is recorded in `runpod-jobs.jsonl` beside the route file, which is how `comfy stop` finds them.
+After a run, a cancel or an error, no Pod of this tool stays up: the tool terminates it itself, and the next `comfy` command ends a Pod that a crash left behind. The spend of every batch is recorded in `runpod-jobs.jsonl` beside the route file, and the Pod ids in the route file.
 
 ### Where the files are
 
