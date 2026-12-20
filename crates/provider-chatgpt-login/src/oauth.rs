@@ -215,7 +215,7 @@ const PAGE_CSS: &str = r#"
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg) radial-gradient(900px 420px at 50% 0,var(--glow),transparent) no-repeat;color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{width:100%;max-width:30rem;padding:36px 32px 28px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px var(--shadow)}
 .brand{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--soft);font-weight:600;letter-spacing:.02em}
-.brand svg{width:34px;height:34px}
+.brand img{width:34px;height:34px;display:block}
 .status{display:flex;justify-content:center;margin:26px 0 8px}
 .status svg{width:56px;height:56px}
 h1{margin:0 0 10px;font-size:28px;line-height:1.15;letter-spacing:-.015em}
@@ -231,7 +231,8 @@ button[disabled]{cursor:default;color:var(--muted);background:var(--code);border
 "#;
 
 /// The mark: a rounded picture frame holding a hill and a sun, in the site's blue to violet gradient.
-const MARK_SVG: &str = r##"<svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f7bff"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs><rect x="3" y="3" width="34" height="34" rx="9" fill="url(#g)"/><rect x="9" y="9" width="22" height="22" rx="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="25" cy="16" r="2.6" fill="#fff"/><path d="M10 29l7-8 5 5 3-3 6 6z" fill="#fff"/></svg>"##;
+/// The official HOI4 Imagegen logo (docs/images/logo.png at 68 px), inlined so the page loads nothing from outside.
+const LOGO_B64: &str = include_str!("../assets/logo-68.png.b64");
 
 const OK_SVG: &str = r##"<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="none" stroke="var(--ok)" stroke-width="3"/><path d="M17 29l8 8 14-16" fill="none" stroke="var(--ok)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
 
@@ -260,7 +261,7 @@ fn html_escape(s: &str) -> String {
 
 fn page(title: &str, status_svg: &str, body: &str) -> String {
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{PAGE_CSS}</style></head><body><main><div class=\"brand\">{MARK_SVG}<span>HOI4 Imagegen</span></div><div class=\"status\">{status_svg}</div>{body}</main>{CLOSE_SCRIPT}</body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{PAGE_CSS}</style></head><body><main><div class=\"brand\"><img src=\"data:image/png;base64,{LOGO_B64}\" width=\"34\" height=\"34\" alt=\"HOI4 Imagegen logo\"><span>HOI4 Imagegen</span></div><div class=\"status\">{status_svg}</div>{body}</main>{CLOSE_SCRIPT}</body></html>"
     )
 }
 
@@ -517,10 +518,11 @@ mod tests {
     #[test]
     fn the_pages_load_nothing_from_outside() {
         for html in [success_page(), failure_page("example reason")] {
-            for bad in ["src=\"http", "href=\"http", "url(http", "@import", "<link", "<img", "<iframe", "http://", "https://"] {
+            for bad in ["src=\"http", "href=\"http", "url(http", "@import", "<link", "<iframe", "http://", "https://"] {
                 assert!(!html.contains(bad), "page contains {bad}");
             }
             assert!(html.contains("prefers-color-scheme:dark") && html.contains("<svg"));
+            assert_eq!(html.matches("<img").count(), html.matches("<img src=\"data:image/png;base64,").count(), "every picture is inline");
         }
         let ok = success_page();
         assert!(ok.contains("You are signed in") && ok.contains("Close this tab") && ok.contains("window.close()"));
