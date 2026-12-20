@@ -5,6 +5,7 @@ Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mc
 ## 1.0.1 (unreleased)
 
 - The RunPod serverless route is removed (`comfy use remote`, `comfy setup`, `comfy test` on RunPod). Portraits on RunPod run on one Pod per batch with `comfy batch`, the route verified on real RunPod. A serverless endpoint that 1.0.0 recorded is still deleted by `comfy remove`.
+- The browser page after the ChatGPT sign-in is a designed page, light and dark, with what to do next, and a failed or cancelled sign-in gets the same page with the reason and the next step.
 
 ## 1.0.0 (2026-12-19)
 
@@ -17,7 +18,7 @@ Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mc
 - Upgrading on Windows: stop any 0.4.4 server before you start 1.0.0. While both run on one project, a 0.4.4 append can fail with "file in use" for the instant 1.0.0 removes the lock marker. Nothing is written by that append, so the ledger stays whole, and trying again works.
 - For HOI4 Agentic Setup: `hoi4-imagegen status --json` reports the sign-in, pacing and any fallback, and `hoi4-imagegen fallback end --json` ends a rate-limit hold.
 - 26 tools in all.
-- ComfyUI on RunPod serverless, still not verified on real RunPod: `comfy progress`, `comfy cancel` and `comfy remove`. The tool acts only on RunPod ids it created and recorded, so other programs on the same account are never touched. A refused call names the key permission it needs (`key_scope_missing`).
+- ComfyUI on RunPod serverless (never verified on real RunPod, removed in 1.0.1): `comfy progress`, `comfy cancel` and `comfy remove`. The tool acts only on RunPod ids it created and recorded, so other programs on the same account are never touched. A refused call names the key permission it needs (`key_scope_missing`).
 - ComfyUI route fixes: a local server is looked at only after `comfy use local`, `comfy stop` says it stops nothing on the local route, and `comfy test` prints a start line in text mode.
 - `comfy batch check` and `comfy batch run`: portraits for a list on one RunPod Pod that is terminated at the end, with a dollar cap checked before the Pod is made, a watchdog inside the Pod, and recovery of a recorded Pod by the next command. The Pod starts from RunPod's own ComfyUI image, fetches the portrait workflow's RunPod archive (release v1.0.4, checked by its SHA-256) and runs its start command, which installs the nodes and workflows before ComfyUI starts and fetches the model files in the background. The run waits for the image's status file to end in `READY`, reads the workflows the image has on the Pod and takes the output files from ComfyUI's history.
 - The Pod route is verified on real RunPod. On 18 and 19 December 2026 three clean runs in a row made 3 of 3 portraits each for about USD 0.04 to 0.05 per run, and each Pod was terminated and read back as gone by its id. A GPU out-of-memory between photo items was found and fixed by freeing ComfyUI's memory before each item. A public RunPod template, "HOI4 Portraits ComfyUI", runs the same workflows by hand.
