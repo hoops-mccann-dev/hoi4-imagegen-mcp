@@ -18,6 +18,7 @@ Every example below was made by the tool itself on the [ChatGPT login](chatgpt-l
 ## Contents
 
 * [Coverage](#coverage): every kind of game art and its family
+* [What the families cover](#what-the-families-cover): the vanilla survey against the families, and the gaps
 * [Icons](#icons) (`hoi4.image_icon`): [`agency_upgrade`](#agency_upgrade), [`bop_side`](#bop_side), [`commander_trait`](#commander_trait), [`decision`](#decision), [`decision_category_icon`](#decision_category_icon), [`doctrine`](#doctrine), [`equipment_module_icon`](#equipment_module_icon), [`focus`](#focus), [`game_rule_icon`](#game_rule_icon), [`idea_concern`](#idea_concern), [`idea_spirit`](#idea_spirit), [`ideology_icon`](#ideology_icon), [`medal`](#medal), [`mio_department`](#mio_department), [`mio_policy`](#mio_policy), [`mio_trait`](#mio_trait), [`officer_corps_spirit`](#officer_corps_spirit), [`operation_icon`](#operation_icon), [`personal_trait`](#personal_trait), [`raid`](#raid), [`special_project_icon`](#special_project_icon), [`state_modifier`](#state_modifier), [`texticon`](#texticon)
 * [Pictures](#pictures) (`hoi4.image_picture`): [`achievement`](#achievement), [`airframe_blueprint`](#airframe_blueprint), [`decision_category_picture`](#decision_category_picture), [`equipment_archetype`](#equipment_archetype), [`loading_screen`](#loading_screen), [`news_event`](#news_event), [`operation_picture`](#operation_picture), [`report_event`](#report_event), [`ship_hull_topview`](#ship_hull_topview), [`ship_module_piece`](#ship_module_piece), [`tank_blueprint`](#tank_blueprint), [`technology`](#technology)
 * [Portraits](#portraits) (`hoi4.image_portrait`): [`ace_portrait`](#ace_portrait), [`advisor_card`](#advisor_card), [`commander_portrait`](#commander_portrait), [`leader_portrait`](#leader_portrait), [`operative_portrait`](#operative_portrait), [`scientist_portrait`](#scientist_portrait)
@@ -87,7 +88,7 @@ The tool has 57 families (56 for game art and `model_reference`). Each one is fi
 
 Some surveyed entries have no family of their own, and some kinds were never surveyed.
 
-* **Surveyed, no family.** Special project UI pieces other than the icons (20x20, 41 files), officer corps UI pieces other than the spirits (22x22, 65 files), faction pictures other than the logos (48x33, 82 files), the two event pictures that are neither report nor news, and 2,780 unit model textures (`diffuse`, `_spec` and `_normal`, 512x512). The `_shine` sprite of a focus icon is not a family either. The install writes it for a focus icon from a recipe.
+* **Surveyed, no family.** Special project UI pieces other than the icons (41 files in many sizes, most often 20x20), officer corps UI pieces other than the spirits (65 files, most often 22x22), faction pictures other than the logos (82 files, most often 48x33), the two other event pictures of the survey (the `super_event` family covers super events on the mod's own canvas), and 2,780 unit model textures (`diffuse`, `_spec` and `_normal`, most often 512x512). The `_shine` sprite of a focus icon is not a family either. The install writes it for a focus icon from a recipe.
 * **Not surveyed, no family.** Map textures, terrain, fonts, mouse cursors, map arrows and other map overlays. The engine draws them from other data or they are not flat pictures. `model_reference` makes a picture to feed an image-to-3D tool, not a model or its texture.
 * **Everything else in a mod's gfx folders** has no family unless the table lists it. A picture of another kind can be made as a plain image, but no canvas, format or sprite registration of vanilla is applied to it.
 
@@ -1606,8 +1607,8 @@ Writing the brief:
 * Keep the brief under the 4000-character limit. The plan refuses a longer one.
 
 ```sh
-hoi4-imagegen call hoi4.image_interface '{"family": "model_reference", "feature_slug": "zin", "asset": "knight", "brief": "an armoured knight with a tower shield", "canvas": [1024, 1536]}'
-hoi4-imagegen call hoi4.image_interface '{"family": "model_reference", "feature_slug": "zin", "asset": "knight", "brief": "an armoured knight with a tower shield", "canvas": [1024, 1536], "backdrop": "transparent"}'
+hoi4-imagegen call hoi4.image_interface '{"family": "model_reference", "feature_slug": "knights", "asset": "knight", "brief": "an armoured knight with a tower shield", "canvas": [1024, 1536]}'
+hoi4-imagegen call hoi4.image_interface '{"family": "model_reference", "feature_slug": "knights", "asset": "knight", "brief": "an armoured knight with a tower shield", "canvas": [1024, 1536], "backdrop": "transparent"}'
 ```
 
 ## Animated sprites

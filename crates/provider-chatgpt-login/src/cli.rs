@@ -17,7 +17,7 @@ use imagegen_providers::types::{CallContext, CancelToken, RealSleeper};
 
 use crate::consent::{self, RISK_NOTE};
 use crate::oauth::{
-    account_id, authorize_url, bind_listener, exchange_request, expiry_ms, make_pkce, make_state, parse_tokens, wait_for_callback, Pkce,
+    account_id, authorize_url, bind_listener, exchange_request, expiry_ms, make_pkce, make_state, parse_tokens, wait_for_callback_then, Pkce,
 };
 use crate::provider::{describe, ChatGptLoginProvider, CheckOutcome};
 use crate::route::{self, Route};
@@ -358,27 +358,29 @@ pub fn finish(
     clock: &dyn Clock,
     timeout: Duration,
 ) -> Result<String, String> {
-    let code = wait_for_callback(&p.listener, &p.state, timeout)?;
-    // The code exchange is a request to OpenAI like any other: it takes one of the route's slots. A successful
-    // sign-in also clears a recorded server revocation, so the route works again.
-    let route = Route::new(store.state_dir()).with_concurrency(route::configured_concurrency(&ProcessEnv, None));
-    let _guard = route.acquire(&CancelToken::new(), &RealSleeper).map_err(|e| e.message)?;
-    let resp = send(transport, &HostPolicy::api(&HOSTS), &exchange_request(&code, &p.pkce.verifier, p.port)).map_err(|e| e.message)?;
-    if resp.status != 200 {
-        return Err(format!("the code exchange failed with HTTP {}", resp.status));
-    }
-    let tokens = parse_tokens(&resp.body)?;
-    let now_ms = (clock.now_secs().max(0) as u64) * 1000;
-    let creds = Credentials {
-        account_id: account_id(&tokens.access),
-        expires_ms: tokens.expires_in.map(|s| now_ms + s * 1000).or_else(|| expiry_ms(&tokens.access)),
-        access: tokens.access,
-        refresh: tokens.refresh,
-        last_refresh: clock.now_rfc3339(),
-    };
-    store.save(&creds)?;
-    route.clear()?;
-    Ok(format!("{}\nstored in: {}", describe(&creds), store.location()))
+    // The browser gets its page only after the exchange and the save, so a failed exchange shows the failure page.
+    wait_for_callback_then(&p.listener, &p.state, timeout, |code| {
+        // The code exchange is a request to OpenAI like any other: it takes one of the route's slots. A successful
+        // sign-in also clears a recorded server revocation, so the route works again.
+        let route = Route::new(store.state_dir()).with_concurrency(route::configured_concurrency(&ProcessEnv, None));
+        let _guard = route.acquire(&CancelToken::new(), &RealSleeper).map_err(|e| e.message)?;
+        let resp = send(transport, &HostPolicy::api(&HOSTS), &exchange_request(code, &p.pkce.verifier, p.port)).map_err(|e| e.message)?;
+        if resp.status != 200 {
+            return Err(format!("the code exchange failed with HTTP {}", resp.status));
+        }
+        let tokens = parse_tokens(&resp.body)?;
+        let now_ms = (clock.now_secs().max(0) as u64) * 1000;
+        let creds = Credentials {
+            account_id: account_id(&tokens.access),
+            expires_ms: tokens.expires_in.map(|s| now_ms + s * 1000).or_else(|| expiry_ms(&tokens.access)),
+            access: tokens.access,
+            refresh: tokens.refresh,
+            last_refresh: clock.now_rfc3339(),
+        };
+        store.save(&creds)?;
+        route.clear()?;
+        Ok(format!("{}\nstored in: {}", describe(&creds), store.location()))
+    })
 }
 
 /// `login-status`: what is stored, and whether the server is known to have revoked it. Makes no network call.

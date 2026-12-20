@@ -131,7 +131,7 @@ The family's rules already describe vanilla's form, so the brief only names the 
 | The image looks low quality or has an odd size | The route cannot force image quality. The backend's image tool chooses quality and size. Regenerate, or use an API provider where you set `quality` |
 | `retry class reconcile_first` after an error | A call may have gone through. Run `hoi4.image_cancel` with `reconcile: true` before retrying |
 | `uncertain_previous_attempt` for an idempotency key | An earlier attempt with that key was cut off and may have been charged. Check the provider's usage page, then retire the key with `hoi4.image_cancel` and `{idempotency_key, abandon: true}`, or use a new key. The ledger records the abandonment |
-| The ChatGPT route keeps failing | `doctor` shows the route's recorded state without making a request: a revoked sign-in, how many requests may run at once and any hold, climb or fall back to fewer, the reasoning efforts the backend refused and when they are tried again, the last request and any rate-limit wait |
+| The ChatGPT route keeps failing | `doctor` shows the route's recorded state without making a request: a revoked sign-in, how many requests may run at once and any hold, the budget or a fall back to fewer, the reasoning efforts the backend refused and when they are tried again, the last request and any rate-limit wait |
 | A provider is missing from `doctor` | For an API provider, the key variable is not set and Setup's credential store has none (on macOS Setup's store is not read unless `HOI4_IMAGEGEN_SETUP_KEYCHAIN=1`). Set the variable in the environment that starts your AI client |
 
 ### Processing and validation
@@ -172,7 +172,7 @@ The family's rules already describe vanilla's form, so the brief only names the 
 * Project state is in `.hoi4-imagegen/`: `config.toml`, `styles/`, style packs in `packs/`, plans, `ledger.jsonl` and records. The ledger is an append-only list of every reference, setting, hash, reviewer and output. `hoi4.image_ledger` reads it.
 * Working files are in `docs/assets/<feature>/`: source, processed images, prompts, contact sheets and `gfx_handoff.md`.
 * The server writes no log file. Its standard error carries messages for a person, and your AI client shows them in its MCP log.
-* `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` sets how many ChatGPT-login requests run at once on the machine (default 11, and a number above 11 needs a confirmation, see docs/chatgpt-login.md). `hoi4-imagegen reset-concurrency` clears the learned limit that sign-outs by the server set, and `hoi4-imagegen end-rate-limit` ends the hold and the climb after a rate limit. The slot locks and `route-state.json` are in your user data folder, next to the sign-in.
+* `HOI4_IMAGEGEN_CHATGPT_CONCURRENCY` caps how many ChatGPT-login requests run at once on the machine (1 to 8, default 8, and the shared budget starts at 3, see docs/chatgpt-login.md). A number above 8 is refused. `hoi4-imagegen reset-concurrency` clears the learned limit that sign-outs by the server set, and `hoi4-imagegen end-rate-limit` ends the hold after a rate limit and starts the budget over. The slot locks and `route-state.json` are in your user data folder, next to the sign-in.
 * `HOI4_IMAGEGEN_RECORD_RESPONSES=<folder>` saves each raw ChatGPT-backend response. Use it only to make a fixture, and read the files before sharing them.
 * Your sign-in and risk-note record are in your user data folder, never in the project.
 
@@ -326,7 +326,7 @@ A RunPod failure is reported with its reason and never falls back to a local ser
 
 ### Your RunPod key
 
-1. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). Then make an API key on RunPod's [key page](https://console.runpod.io/user/settings). The key needs these permissions: pods read and write, catalogue read, templates read and serverless read (the last two lists are read once, so the tool knows what was on your account before it made anything). A key from 1.0.0 that also has serverless write can delete the one endpoint that release recorded. A call that RunPod refuses for a missing permission fails with `key_scope_missing`, and the message names the permission.
+1. No RunPod account yet? Open one through [a referral link](https://runpod.io/?ref=9t44ghaf). Then make an API key on RunPod's [key page](https://console.runpod.io/user/settings). The key needs these permissions: pods read and write, catalogue read, templates read and serverless read. The tool lists your pods, templates and endpoints once, before it makes anything, so it knows what was already on your account. A key from 1.0.0 that also has serverless write can delete the one endpoint that release recorded. A call that RunPod refuses for a missing permission fails with `key_scope_missing`, and the message names the permission.
 2. Paste the key in HOI4 Agentic Setup (it is kept as `runpod_api_key`), or set `RUNPOD_API_KEY`. The key is sent only to `api.runpod.io`, over https, and is never printed or written to a file.
 
 ### Portraits for a whole list
@@ -450,7 +450,9 @@ Every failure has a code and a next step:
 | `missing_models` | Install the listed model files, or choose another template |
 | `auth_failed` | Check the key |
 | `rate_limited` | Wait the time RunPod named |
-| `pod_create_failed` | RunPod did not start the Pod. Another card with `--card` may have stock |
+| `pod_create_failed` | RunPod refused to create the Pod. The message says why |
+| `card_unavailable` | No card tried had a free machine. Raise `--max-usd`, lower `--max-minutes` or try later |
+| `job_failed` | The workflow failed on your ComfyUI server. The message says why |
 | `runpod_unavailable` | RunPod had a server error. Try again later |
 | `removal_pending` | RunPod still lists something this tool made. The next `comfy` command finishes the removal |
 | `bad_setting` | The only setting is `setup-keychain` with the values `on` or `off` |
