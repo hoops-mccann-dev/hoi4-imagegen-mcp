@@ -170,6 +170,12 @@ fn normalize(v: &mut Value) {
                 rest = &after[digits..];
             }
             out.push_str(rest);
+            // The refused-connection text is the operating system's own and differs on Windows, Linux and macOS.
+            const IO: &str = "could not reach the provider: io: ";
+            if let Some(i) = out.find(IO) {
+                out.truncate(i + IO.len());
+                out.push_str("<the operating system's connection-refused message>");
+            }
             *s = out;
         }
         Value::Object(m) => {

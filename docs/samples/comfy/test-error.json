@@ -6,7 +6,7 @@
   },
   "error": {
     "code": "local_unreachable",
-    "message": "could not reach the provider: io: No connection could be made because the target machine actively refused it. (os error 10061)",
+    "message": "could not reach the provider: io: <the operating system's connection-refused message>",
     "next_step": "Start ComfyUI on this computer, or set its address with `hoi4-imagegen comfy use local --endpoint <url>`."
   },
   "ok": false,
