@@ -1,4 +1,4 @@
-//! One RunPod Pod that runs the HOI4 portrait workflow (`klimPaskov/comfyui-hoi4-portraits`, pinned to one release).
+//! One RunPod Pod that runs the HOI4 portrait workflow (`hoops-mccann-dev/comfyui-hoi4-portraits`, pinned to one release).
 //!
 //! Built from RunPod's and the workflow's public documentation. Most answers in the tests are synthetic, and the Pod route has
 //! also run against a real RunPod account on 18 and 19 December 2026.
@@ -30,7 +30,7 @@ pub const POD_IMAGE: &str = "runpod/comfyui:4.0.0-comfyuiv0.45.0-cuda12.8";
 /// How the list names the workflow.
 pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.4";
 /// The workflow's RunPod archive for that release.
-pub const RELEASE_URL: &str = "https://github.com/klimPaskov/comfyui-hoi4-portraits/releases/download/v1.0.4/HOI4-Portrait-RunPod.tar.gz";
+pub const RELEASE_URL: &str = "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits/releases/download/v1.0.4/HOI4-Portrait-RunPod.tar.gz";
 /// The archive's SHA-256. The Pod refuses an archive with any other hash.
 pub const RELEASE_SHA256: &str = "34217b4f07236c7d9b630c7a6b534a18576b28242567f380a85314227ff28bfd";
 /// Where the Pod unpacks the archive.

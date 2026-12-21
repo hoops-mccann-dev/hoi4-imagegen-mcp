@@ -1052,7 +1052,7 @@ dependencies = [
 [[package]]
 name = "hoi4-engine"
 version = "0.1.0"
-source = "git+https://github.com/klimPaskov/hoi4-agent-tools?rev=313c2aa100d01f0d393664ad558f92b17bae1727#313c2aa100d01f0d393664ad558f92b17bae1727"
+source = "git+https://github.com/hoops-mccann-dev/hoi4-agent-tools?rev=313c2aa100d01f0d393664ad558f92b17bae1727#313c2aa100d01f0d393664ad558f92b17bae1727"
 dependencies = [
  "hoi4-syntax",
  "rayon",
@@ -1064,7 +1064,7 @@ dependencies = [
 [[package]]
 name = "hoi4-syntax"
 version = "0.1.0"
-source = "git+https://github.com/klimPaskov/hoi4-agent-tools?rev=313c2aa100d01f0d393664ad558f92b17bae1727#313c2aa100d01f0d393664ad558f92b17bae1727"
+source = "git+https://github.com/hoops-mccann-dev/hoi4-agent-tools?rev=313c2aa100d01f0d393664ad558f92b17bae1727#313c2aa100d01f0d393664ad558f92b17bae1727"
 dependencies = [
  "serde",
 ]

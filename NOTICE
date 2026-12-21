@@ -1,5 +1,5 @@
 hoi4-imagegen-mcp
-Copyright (c) 2026 klimPaskov and hoi4-imagegen-mcp contributors
+Copyright (c) 2026 hoops-mccann-dev and hoi4-imagegen-mcp contributors
 Released under the MIT License (see LICENSE).
 
 This project is a derivative work of gptimage by Connected-Mate:
@@ -16,9 +16,9 @@ src/codex.js to Rust and carry a header saying so.
 
 The sprite audit and the lossless `.gfx` registration link two crates of the shared HOI4 engine:
 
-  klimPaskov/hoi4-agent-tools  https://github.com/klimPaskov/hoi4-agent-tools
+  hoops-mccann-dev/hoi4-agent-tools  https://github.com/hoops-mccann-dev/hoi4-agent-tools
   crates hoi4-syntax and hoi4-engine (engine/crates/syntax, engine/crates/engine)
-  Copyright (c) 2026 klimPaskov and hoi4-agent-tools contributors
+  Copyright (c) 2026 hoops-mccann-dev and hoi4-agent-tools contributors
   Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
   Used as an unmodified Git dependency pinned in the workspace Cargo.toml. Linked into the
   binaries, it stays under the Apache License 2.0; this repository's own code stays MIT.

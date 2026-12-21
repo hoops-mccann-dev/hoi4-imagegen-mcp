@@ -1,6 +1,6 @@
 # Changelog
 
-Each release on [GitHub Releases](https://github.com/klimPaskov/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
+Each release on [GitHub Releases](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
 
 ## 1.0.1 (2026-12-20)
 
