@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/hoops-mccann-dev/hoi4-imagegen-mcp/main/docs/images/logo.png" width="96" height="96" alt="HOI4 Imagegen">
+  <img src="https://raw.githubusercontent.com/hoopsmc/hoi4-imagegen-mcp/main/docs/images/logo.png" width="96" height="96" alt="HOI4 Imagegen">
 </p>
 
 <h1 align="center">HOI4 Imagegen</h1>
@@ -10,12 +10,12 @@
 
 <p align="center">
   <a href="https://hoi4factory.app"><img alt="Website" src="https://img.shields.io/badge/Website-hoi4factory.app-1f6feb"></a>
-  <a href="https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/hoops-mccann-dev/hoi4-imagegen-mcp?label=Release&logo=github&color=2ea44f"></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/hoops-mccann-dev/hoi4-imagegen-mcp"></a>
+  <a href="https://github.com/hoopsmc/hoi4-imagegen-mcp/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/hoopsmc/hoi4-imagegen-mcp?label=Release&logo=github&color=2ea44f"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/hoopsmc/hoi4-imagegen-mcp"></a>
   <a href="https://discord.gg/rAXesGcT2t"><img alt="Discord" src="https://img.shields.io/badge/Discord-Join%20Community-7289da?logo=discord&logoColor=white"></a>
   <a href="https://www.youtube.com/@ChaosRedux"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-Chaos%20Redux-ff0000?logo=youtube&logoColor=white"></a>
   <a href="https://ko-fi.com/hoopsmccann"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20the%20Project-ff5e5b?logo=kofi&logoColor=white"></a>
-  <a href="https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/issues"><img alt="Issues" src="https://img.shields.io/badge/Bugs%20%26%20Ideas-Issues-24292f?logo=github&logoColor=white"></a>
+  <a href="https://github.com/hoopsmc/hoi4-imagegen-mcp/issues"><img alt="Issues" src="https://img.shields.io/badge/Bugs%20%26%20Ideas-Issues-24292f?logo=github&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -40,11 +40,11 @@ Ask your coding agent for a focus icon, an event picture, a portrait, a flag or 
 
 > ### Part of the Agentic HOI4 Modding workflow
 >
-> HOI4 Imagegen is one piece of **[Agentic HOI4 Modding](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding)**, the full workflow for building HOI4 mods with a coding agent.
+> HOI4 Imagegen is one piece of **[Agentic HOI4 Modding](https://github.com/hoopsmc/Agentic-HOI4-Modding)**, the full workflow for building HOI4 mods with a coding agent.
 >
-> * **[HOI4 Agentic Setup](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest)** installs HOI4 Imagegen into each mod project, writes the MCP entries for your coding tools and offers the ChatGPT sign-in.
-> * **[Agentic HOI4 Modding](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding)**, the kit of skills, agents and an offline wiki, drives it: its art skills and agents plan the assets and call the `hoi4.image_*` tools.
-> * **[HOI4 Agent Tools](https://github.com/hoops-mccann-dev/hoi4-agent-tools)** works beside it: the same agent writes focus trees, events and maps there, and HOI4 Imagegen's audit uses its engine to trace every sprite.
+> * **[HOI4 Agentic Setup](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest)** installs HOI4 Imagegen into each mod project, writes the MCP entries for your coding tools and offers the ChatGPT sign-in.
+> * **[Agentic HOI4 Modding](https://github.com/hoopsmc/Agentic-HOI4-Modding)**, the kit of skills, agents and an offline wiki, drives it: its art skills and agents plan the assets and call the `hoi4.image_*` tools.
+> * **[HOI4 Agent Tools](https://github.com/hoopsmc/hoi4-agent-tools)** works beside it: the same agent writes focus trees, events and maps there, and HOI4 Imagegen's audit uses its engine to trace every sprite.
 
 ## What it does
 
@@ -74,7 +74,7 @@ See many more in the [gallery](docs/gallery/big/README.md): every family beside 
 
 Downloads and docs for all HOI4 Factory tools are on [hoi4factory.app](https://hoi4factory.app) ([docs.hoi4factory.app](https://docs.hoi4factory.app)).
 
-1. **Install it.** The easy way is [HOI4 Agentic Setup](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest) 0.9.2 or later: tick **Install hoi4-imagegen** on the image step. Setup downloads the [latest release](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/latest) (<!-- latest-release -->v1.0.1<!-- /latest-release -->) for your computer, checks its SHA-256, installs it in your mod and then opens the ChatGPT sign-in in your browser by itself. Other backends are under **Use another backend**. To install by hand, download the archive for your platform from the [releases](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases) (Windows, macOS and Linux, `SHA256SUMS` included) and follow the [by-hand steps](docs/reference.md#by-hand) to unpack it and add it to your `PATH`.
+1. **Install it.** The easy way is [HOI4 Agentic Setup](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest) 0.9.2 or later: tick **Install hoi4-imagegen** on the image step. Setup downloads the [latest release](https://github.com/hoopsmc/hoi4-imagegen-mcp/releases/latest) (<!-- latest-release -->v1.0.1<!-- /latest-release -->) for your computer, checks its SHA-256, installs it in your mod and then opens the ChatGPT sign-in in your browser by itself. Other backends are under **Use another backend**. To install by hand, download the archive for your platform from the [releases](https://github.com/hoopsmc/hoi4-imagegen-mcp/releases) (Windows, macOS and Linux, `SHA256SUMS` included) and follow the [by-hand steps](docs/reference.md#by-hand) to unpack it and add it to your `PATH`.
 2. **Sign in once** with your ChatGPT account, and no API key is needed. Setup does this step for you. By hand it is one command, which opens the browser, with nothing to type or confirm:
 
    ```sh
@@ -102,7 +102,7 @@ Downloads and docs for all HOI4 Factory tools are on [hoi4factory.app](https://h
 
 5. **Ask for an image**, for example "make a 156x210 portrait for the Atlantis focus". The tools are named `hoi4.image_*`. The [how-to](docs/how-to.md) walks through one asset from the plan to the install, and the [recipes](examples/recipes.md) cover sets, flags, report pictures and buildings with a ruined frame.
 
-The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn. Check a download with `SHA256SUMS` and `gh attestation verify`, as the [reference](docs/reference.md#install) describes. On macOS, clear the browser's quarantine mark afterwards (`xattr -d com.apple.quarantine hoi4-imagegen hoi4-imagegen-mcp`), or Gatekeeper stops both programs with `killed`. The macOS sign-in storage changed in 0.4.0 (a private file instead of the Keychain) and has not yet been run on a Mac, so if the MCP server asks for the login keychain password there, please [open an issue](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/issues).
+The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn. Check a download with `SHA256SUMS` and `gh attestation verify`, as the [reference](docs/reference.md#install) describes. On macOS, clear the browser's quarantine mark afterwards (`xattr -d com.apple.quarantine hoi4-imagegen hoi4-imagegen-mcp`), or Gatekeeper stops both programs with `killed`. The macOS sign-in storage changed in 0.4.0 (a private file instead of the Keychain) and has not yet been run on a Mac, so if the MCP server asks for the login keychain password there, please [open an issue](https://github.com/hoopsmc/hoi4-imagegen-mcp/issues).
 
 ## Tools
 
@@ -159,6 +159,6 @@ AI-generated art in a mod: disclosing it is recommended, the ledger records prov
 
 ## Upstream and license
 
-`hoi4-imagegen-mcp` is a Rust rewrite of [Connected-Mate/gptimage](https://github.com/Connected-Mate/gptimage) (MIT). See [UPSTREAM.md](UPSTREAM.md) and [NOTICE](NOTICE). The sprite audit and `.gfx` registration link the shared HOI4 engine of [hoi4-agent-tools](https://github.com/hoops-mccann-dev/hoi4-agent-tools) (Apache License 2.0).
+`hoi4-imagegen-mcp` is a Rust rewrite of [Connected-Mate/gptimage](https://github.com/Connected-Mate/gptimage) (MIT). See [UPSTREAM.md](UPSTREAM.md) and [NOTICE](NOTICE). The sprite audit and `.gfx` registration link the shared HOI4 engine of [hoi4-agent-tools](https://github.com/hoopsmc/hoi4-agent-tools) (Apache License 2.0).
 
 MIT. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [UPSTREAM.md](UPSTREAM.md).

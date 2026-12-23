@@ -704,7 +704,7 @@ Any command other than `status`, `progress` and `remove` first finishes a remova
 
 ### `comfy batch`: portraits for a list, on one Pod
 
-`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from RunPod's own ComfyUI image, fetches the workflow's RunPod archive at the pinned release, checks its SHA-256 and runs its start command, which installs the nodes and workflows before ComfyUI starts and fetches the model files in the background. This tool waits for the status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has run on real RunPod** (see [testing](testing.md)), and every answer says `"verified_on_real_runpod": true`.
+`comfy batch` makes the portraits of a list on one RunPod Pod and terminates the Pod when the list is done. It runs the workflow [comfyui-hoi4-portraits](https://github.com/hoopsmc/comfyui-hoi4-portraits) at the release this tool pins (`workflow` in every answer). The Pod starts from RunPod's own ComfyUI image, fetches the workflow's RunPod archive at the pinned release, checks its SHA-256 and runs its start command, which installs the nodes and workflows before ComfyUI starts and fetches the model files in the background. This tool waits for the status file (`hoi4_portraits_status.log`, read through ComfyUI) to end in `READY`, saves its text as `pod-status.log` in the state folder, reads the API workflows the image has on the Pod, sets only the picture, prompt, seed and name, and takes the saved files from ComfyUI's own history. It never edits the model loader. **It has run on real RunPod** (see [testing](testing.md)), and every answer says `"verified_on_real_runpod": true`.
 
 The list is a JSON file: `{"schema": 1, "workflow": "<pinned release>", "model": "gguf-q8", "items": [...]}`. `model` is `gguf-q8` (default), `gguf-q5` or `fp8` (needs a Hugging Face token and the accepted FLUX.2 Klein licence). An item has `id`, `mode` (`source`, `text_to_image` or `processing_only`), `source` (for the first and last mode), `prompt`, `seed`, `name`, `out` (the folder of the DDS), and optionally `character`, `role`, `sizes`, `variant`, `candidates` (1, 2 or 3, a source item only) and `attribution`. `role` is `country_leader`, `army`, `navy`, `advisor`, `operative` or `scientist`. `sizes` defaults to the large portrait for a country leader and to large and small for any other role. `character` and `attribution` are passed through to the result unchanged. `comfy batch check --example --json` prints the answer for the workflow's own example prompt.
 
@@ -729,7 +729,7 @@ How the Pod route keeps to its own ids: before the first create, `comfy batch ru
 
 ## Install
 
-The releases are on GitHub: <https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases>. Each release has one archive per platform:
+The releases are on GitHub: <https://github.com/hoopsmc/hoi4-imagegen-mcp/releases>. Each release has one archive per platform:
 
 | Platform | Archive |
 |---|---|
@@ -743,7 +743,7 @@ Each archive holds both programs, `LICENSE`, `NOTICE`, `README.md` and `UPSTREAM
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify <archive> --repo hoops-mccann-dev/hoi4-imagegen-mcp
+gh attestation verify <archive> --repo hoopsmc/hoi4-imagegen-mcp
 ```
 
 On macOS a browser marks the download as quarantined, and `tar` passes the mark on to the two programs. Gatekeeper then stops them without a dialog: the shell prints `killed` (exit code 137). After checking the download, clear the mark:
@@ -756,7 +756,7 @@ HOI4 Agentic Setup downloads the archive itself, so its copy has no mark.
 
 ### With HOI4 Agentic Setup
 
-[HOI4 Agentic Setup](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup) installs the release per project and writes the project-level MCP entries for your coding tools, under the server id `hoi4_imagegen`. From Setup 0.9.2 the image step is one **Install hoi4-imagegen** checkbox, other backends sit under **Use another backend**, and after setup the Ready screen opens the ChatGPT sign-in by itself. It keeps API keys in the credential store.
+[HOI4 Agentic Setup](https://github.com/hoopsmc/HOI4-Mod-Setup) installs the release per project and writes the project-level MCP entries for your coding tools, under the server id `hoi4_imagegen`. From Setup 0.9.2 the image step is one **Install hoi4-imagegen** checkbox, other backends sit under **Use another backend**, and after setup the Ready screen opens the ChatGPT sign-in by itself. It keeps API keys in the credential store.
 
 ### By hand
 

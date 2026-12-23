@@ -389,7 +389,7 @@ To make portraits in ComfyUI yourself, without this tool, deploy the public temp
 3. Open **Workflows**, then **hoi4_portraits**, and generate.
 4. Download your results, then terminate the Pod.
 
-The [portrait workflow's guide](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits#runpod) has the details.
+The [portrait workflow's guide](https://github.com/hoopsmc/comfyui-hoi4-portraits#runpod) has the details.
 
 ### Your RunPod account may be shared
 
