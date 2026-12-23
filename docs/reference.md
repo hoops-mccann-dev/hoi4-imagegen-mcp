@@ -746,6 +746,8 @@ sha256sum -c SHA256SUMS --ignore-missing
 gh attestation verify <archive> --repo hoopsmc/hoi4-imagegen-mcp
 ```
 
+The second command works for releases after 1.0.1. Version 1.0.1 and earlier were attested under an earlier GitHub account name, so check those with `SHA256SUMS`.
+
 On macOS a browser marks the download as quarantined, and `tar` passes the mark on to the two programs. Gatekeeper then stops them without a dialog: the shell prints `killed` (exit code 137). After checking the download, clear the mark:
 
 ```sh
