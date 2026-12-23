@@ -165,7 +165,7 @@ The family's rules already describe vanilla's form, so the brief only names the 
 * On macOS the sign-in is a private file, so the MCP server never asks for the Keychain password. `HOI4_IMAGEGEN_CHATGPT_STORE=keychain` brings the Keychain back, with its password dialog on each start of `hoi4-imagegen-mcp`.
 * Sign-in uses port 1455 on `127.0.0.1`. If another program holds that port, close it and try again.
 * The browser does not open on a remote or headless machine. Open the printed address on a machine that can reach it, or use an API key.
-* macOS and Windows may warn that the binary is unsigned. Verify it with `SHA256SUMS` and `gh attestation verify`, then allow it.
+* macOS and Windows may warn that the binary is unsigned. Verify it with `SHA256SUMS`, and releases after 1.0.1 also with `gh attestation verify`, then allow it.
 
 ### Where things are
 
@@ -389,7 +389,7 @@ To make portraits in ComfyUI yourself, without this tool, deploy the public temp
 3. Open **Workflows**, then **hoi4_portraits**, and generate.
 4. Download your results, then terminate the Pod.
 
-The [portrait workflow's guide](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits#runpod) has the details.
+The [portrait workflow's guide](https://github.com/hoopsmc/comfyui-hoi4-portraits#runpod) has the details.
 
 ### Your RunPod account may be shared
 

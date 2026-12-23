@@ -21,8 +21,8 @@ version = "1.0.1"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
-repository = "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp"
-authors = ["hoops-mccann-dev and hoi4-imagegen-mcp contributors"]
+repository = "https://github.com/hoopsmc/hoi4-imagegen-mcp"
+authors = ["hoopsmc and hoi4-imagegen-mcp contributors"]
 
 [workspace.dependencies]
 ab_glyph = "0.2.33"
@@ -41,10 +41,10 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-
 toml = "1"
 ureq = { version = "3", default-features = true }
 
-# The shared HOI4 engine (hoops-mccann-dev/hoi4-agent-tools, Apache-2.0, publish = false). One pin for both crates: the
+# The shared HOI4 engine (hoopsmc/hoi4-agent-tools, Apache-2.0, publish = false). One pin for both crates: the
 # merge commit of hoi4-agent-tools PR #73 (sprite index, trace and audit) on main.
-hoi4-syntax = { git = "https://github.com/hoops-mccann-dev/hoi4-agent-tools", rev = "313c2aa100d01f0d393664ad558f92b17bae1727", package = "hoi4-syntax" }
-hoi4-engine = { git = "https://github.com/hoops-mccann-dev/hoi4-agent-tools", rev = "313c2aa100d01f0d393664ad558f92b17bae1727", package = "hoi4-engine" }
+hoi4-syntax = { git = "https://github.com/hoopsmc/hoi4-agent-tools", rev = "313c2aa100d01f0d393664ad558f92b17bae1727", package = "hoi4-syntax" }
+hoi4-engine = { git = "https://github.com/hoopsmc/hoi4-agent-tools", rev = "313c2aa100d01f0d393664ad558f92b17bae1727", package = "hoi4-engine" }
 
 imagegen-core = { path = "crates/imagegen-core" }
 imagegen-providers = { path = "crates/imagegen-providers" }

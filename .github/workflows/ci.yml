@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: hoops-mccann-dev/Agentic-HOI4-Modding
+          repository: hoopsmc/Agentic-HOI4-Modding
           path: kit
       - uses: actions/setup-python@v5
         with:
