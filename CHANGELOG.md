@@ -2,7 +2,7 @@
 
 Each release on [GitHub Releases](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
 
-## Unreleased
+## 1.0.2 (2026-12-24)
 
 - An access token that the server calls expired (`401 token_expired`) before its saved date is renewed, and the same picture request is sent once more. Before, the tool took this answer for a sign-out, so no picture could be made until the user signed in again.
 - One process on the machine renews the access token at a time, and the others take the new one. A refresh token works once, so several pictures started together with an old token could end the sign-in.
