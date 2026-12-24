@@ -52,6 +52,18 @@ pub struct ChatGptLoginProvider {
     concurrency_refusal: Option<String>,
 }
 
+/// One generation request signed with these credentials.
+fn generation_request(creds: &Credentials, body: &Value) -> HttpRequest {
+    let http = HttpRequest::post_json(BACKEND_URL, body)
+        .header("Authorization", &format!("Bearer {}", creds.access))
+        .header("originator", ORIGINATOR)
+        .header("Accept", "text/event-stream");
+    match &creds.account_id {
+        Some(id) => http.header("chatgpt-account-id", id),
+        None => http,
+    }
+}
+
 /// What `login-status --check` found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CheckOutcome {
@@ -276,10 +288,25 @@ impl ChatGptLoginProvider {
             .load()
             .map_err(|e| ProviderError::new(ErrorKind::NotConfigured, RetryClass::RequiresAuthorization, e))?
             .ok_or_else(|| ProviderError::not_configured("not signed in: run `hoi4-imagegen login`"))?;
-        let now_ms = (self.now_secs().max(0) as u64) * 1000;
         if !self.near_expiry(&creds) {
             return Ok(creds);
         }
+        self.renew(guard, &creds.access, during)
+    }
+
+    /// New tokens in place of `stale`. One caller on the machine renews at a time: a refresh token works once, and a
+    /// second use of it can end the sign-in. Who comes second finds the new tokens saved and takes them.
+    fn renew(&self, guard: &RouteGuard, stale: &str, during: &str) -> Result<Credentials, ProviderError> {
+        let _turn = self.route.hold_refresh_lock();
+        let creds = self
+            .store
+            .load()
+            .map_err(|e| ProviderError::new(ErrorKind::NotConfigured, RetryClass::RequiresAuthorization, e))?
+            .ok_or_else(|| ProviderError::not_configured("not signed in: run `hoi4-imagegen login`"))?;
+        if creds.access != stale && !self.near_expiry(&creds) {
+            return Ok(creds);
+        }
+        let now_ms = (self.now_secs().max(0) as u64) * 1000;
         let refresh = creds.refresh.clone().ok_or_else(|| {
             ProviderError::new(
                 ErrorKind::Auth,
@@ -437,18 +464,18 @@ impl ChatGptLoginProvider {
         if again > wait_until {
             guard.wait_until(self.now_secs(), again, &ctx.cancel, &*ctx.sleeper)?;
         }
-        let creds = self.credentials(guard, "token refresh")?;
+        let mut creds = self.credentials(guard, "token refresh")?;
         let body = self.build_body(req, size, effort);
-        let mut http = HttpRequest::post_json(BACKEND_URL, &body)
-            .header("Authorization", &format!("Bearer {}", creds.access))
-            .header("originator", ORIGINATOR)
-            .header("Accept", "text/event-stream");
-        if let Some(id) = &creds.account_id {
-            http = http.header("chatgpt-account-id", id);
-        }
         // Stamp before sending, so a request that dies mid-flight still spaces out the next one.
         guard.stamp_request(self.now_secs())?;
-        let resp = send(&*self.transport, &self.policy, &http)?;
+        let mut resp = send(&*self.transport, &self.policy, &generation_request(&creds, &body))?;
+        // The server can end an access token before the date saved with it. That is no sign-out: renew it and send the
+        // same request once more. A second refusal is a sign-out.
+        if route::is_expired_token(resp.status, &resp.body) && creds.refresh.is_some() {
+            creds = self.renew(guard, &creds.access, "token refresh")?;
+            guard.stamp_request(self.now_secs())?;
+            resp = send(&*self.transport, &self.policy, &generation_request(&creds, &body))?;
+        }
         let now = self.now_secs();
         let usage = route::plan_usage(&|name: &str| resp.header(name).map(str::to_string), now);
         if let Some(u) = usage.clone() {
@@ -1151,6 +1178,48 @@ data: {\"type\":\"error\",\"error\":{\"message\":\"Invalid prompt.\"}}
         let saved = CredentialStore::at(d.path().join("auth.json")).load().unwrap().unwrap();
         assert_eq!((saved.access.as_str(), saved.refresh.as_deref()), ("access-synthetic-2", Some("refresh-synthetic-2")));
         assert_eq!(saved.expires_ms, Some(1_793_404_800_000 + 3_600_000));
+    }
+
+    const EXPIRED: &str = r#"{"error":{"message":"Provided authentication token is expired.","code":"token_expired"}}"#;
+
+    #[test]
+    fn a_token_the_server_calls_expired_is_renewed_and_the_picture_is_made() {
+        let d = dir();
+        let fixture = Arc::new(FixtureTransport::new());
+        fixture.respond(Method::Post, "/backend-api/codex/responses", 401, &[], EXPIRED);
+        fixture.respond(Method::Post, "/oauth/token", 200, &[], br#"{"access_token":"access-synthetic-2","expires_in":3600}"#.to_vec());
+        fixture.respond(Method::Post, "/backend-api/codex/responses", 200, &[], sse("QUJD"));
+        // by the saved date the token is still good for years
+        let p = provider(&d, fixture.clone(), Some(creds(Some(4_000_000_000_000))), 1_793_404_800);
+        assert_eq!(p.generate(&request(), &CallContext::new()).unwrap().image, b"ABC");
+        let reqs = fixture.requests();
+        let sent: Vec<_> = reqs.iter().map(|r| r.headers.iter().find(|(k, _)| k == "Authorization").map(|(_, v)| v.as_str())).collect();
+        assert_eq!(sent, [Some("Bearer access-synthetic-1"), None, Some("Bearer access-synthetic-2")]);
+        assert!(p.revocation_notice().is_none(), "nothing asks the user to sign in");
+    }
+
+    #[test]
+    fn a_renewed_token_that_is_refused_too_is_a_sign_out() {
+        let d = dir();
+        let fixture = Arc::new(FixtureTransport::new());
+        fixture.respond(Method::Post, "/backend-api/codex/responses", 401, &[], EXPIRED);
+        fixture.respond(Method::Post, "/oauth/token", 200, &[], br#"{"access_token":"access-synthetic-2","expires_in":3600}"#.to_vec());
+        fixture.respond(Method::Post, "/backend-api/codex/responses", 401, &[], EXPIRED);
+        let p = provider(&d, fixture.clone(), Some(creds(Some(4_000_000_000_000))), 1_793_404_800);
+        assert_eq!(p.generate(&request(), &CallContext::new()).unwrap_err().retry, RetryClass::RequiresAuthorization);
+        assert_eq!(fixture.requests().len(), 3, "one renewal, one second try, no loop");
+        assert!(p.revocation_notice().is_some());
+    }
+
+    #[test]
+    fn who_comes_second_takes_the_renewed_token_and_does_not_use_the_old_refresh_token() {
+        let d = dir();
+        let fixture = Arc::new(FixtureTransport::new());
+        let p = provider(&d, fixture.clone(), Some(creds(Some(4_000_000_000_000))), 1_793_404_800);
+        let guard = p.route.acquire(&imagegen_providers::types::CancelToken::new(), &crate::route::CountingSleeper::default()).unwrap();
+        let taken = p.renew(&guard, "access-synthetic-0", "token refresh").unwrap();
+        assert_eq!(taken.access, "access-synthetic-1");
+        assert!(fixture.requests().is_empty());
     }
 
     #[test]

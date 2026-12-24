@@ -139,6 +139,7 @@ const SLEEP_SLICE: Duration = Duration::from_secs(1);
 const LOCK_FILE: &str = "route.lock";
 const STATE_LOCK_FILE: &str = "route-state.lock";
 const SIGN_IN_LOCK_FILE: &str = "route-signin.lock";
+const REFRESH_LOCK_FILE: &str = "route-refresh.lock";
 const STATE_FILE: &str = "route-state.json";
 const STATE_VERSION: u32 = 2;
 const HOLD_FILE: &str = "route-hold.json";
@@ -936,6 +937,11 @@ pub fn is_revocation(status: u16, body: &[u8]) -> bool {
     lower.contains("token_revoked") || lower.contains("invalidated oauth token")
 }
 
+/// Whether a 401 only says that the access token ran out (`token_expired`). The sign-in itself can still be alive.
+pub fn is_expired_token(status: u16, body: &[u8]) -> bool {
+    status == 401 && error_code(status, body) == "token_expired"
+}
+
 /// Whether a backend message is the plan's usage limit ("You've hit your usage limit", `usage_limit_reached`).
 pub fn is_usage_limit(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
@@ -1244,6 +1250,15 @@ impl Route {
         fs::create_dir_all(dir).ok()?;
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join(SIGN_IN_LOCK_FILE)).ok()?;
         file.try_lock().ok()?;
+        Some(file)
+    }
+
+    /// Wait for the turn to renew the access token. Dropping the file ends the turn. `None` without a state folder.
+    pub fn hold_refresh_lock(&self) -> Option<File> {
+        let dir = self.dir.as_deref()?;
+        fs::create_dir_all(dir).ok()?;
+        let file = open_lock(&dir.join(REFRESH_LOCK_FILE)).ok()?;
+        file.lock().ok()?;
         Some(file)
     }
 
