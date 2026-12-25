@@ -118,7 +118,7 @@ impl Harness {
     pub fn plan_focus(&self, asset: &str) -> Value {
         let req = serde_json::from_value(json!({
             "family": "focus", "feature_slug": "iron_pact", "asset": asset,
-            "brief": "a riveted steel gate under a red banner", "provider": "openai", "quality": "low"
+            "brief": "a riveted steel gate under a red banner", "provider": "openai", "quality": "low", "made_by": "test maker"
         }))
         .unwrap();
         serde_json::to_value(self.engine.plan(req).unwrap()).unwrap()

@@ -171,7 +171,7 @@ impl ImageServer {
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
     )]
     async fn generate(&self, Parameters(p): Parameters<GenerateParams>) -> Result<CallToolResult, ErrorData> {
-        self.run(move |e| e.generate(p)).await
+        self.run(move |e| e.generate_planned(p)).await
     }
 
     #[tool(

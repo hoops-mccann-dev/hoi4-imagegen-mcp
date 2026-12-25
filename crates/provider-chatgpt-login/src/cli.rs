@@ -62,6 +62,9 @@ pub fn run_with(action: &str, env: &dyn EnvSource, clock: &dyn Clock) -> Result<
             })
         }
         "logout" => {
+            let route = Route::new(store.state_dir());
+            // a renewal that is running would save its tokens again after the delete; a stuck one does not stop the logout
+            let _turn = route.hold_refresh_lock().ok();
             let existed = store.delete()?;
             // signing out also forgets the server-revoked record: there is nothing left for it to describe
             Route::new(store.state_dir()).clear()?;
@@ -160,7 +163,11 @@ pub fn login_gate(store: &CredentialStore, route: &Route, now: i64, force: bool,
             "message": "a sign-in page is already open on this machine and waits for you; finish it in the browser. No new page was opened",
         })));
     }
-    let Some(creds) = store.load()? else { return Ok(None) };
+    let stored = {
+        let _turn = route.hold_refresh_lock().ok();
+        store.load()?
+    };
+    let Some(creds) = stored else { return Ok(None) };
     let wait = route.wait_info(now);
     let (message, hold) = match &wait {
         Some((why, until)) => {
@@ -377,6 +384,8 @@ pub fn finish(
             refresh: tokens.refresh,
             last_refresh: clock.now_rfc3339(),
         };
+        // after a renewal that is running, so it cannot put its own tokens over the new sign-in
+        let _turn = route.hold_refresh_lock().ok();
         store.save(&creds)?;
         route.clear()?;
         Ok(format!("{}\nstored in: {}", describe(&creds), store.location()))
@@ -390,8 +399,12 @@ pub fn status_text(store: &CredentialStore) -> Result<String, String> {
 
 /// [`status_text`] at a given time, which decides whether a fall back to one request at a time still holds.
 pub fn status_text_at(store: &CredentialStore, now: i64) -> Result<String, String> {
-    let route = Route::new(store.state_dir()).state();
-    let stored = store.load()?;
+    let route = Route::new(store.state_dir());
+    let stored = {
+        let _turn = route.hold_refresh_lock().ok();
+        store.load()?
+    };
+    let route = route.state();
     let lowered = match route.step_down.as_ref() {
         Some(d) => format!(
             "\nnote: the learned limit is {} requests at once, lowered by one at each of the {} sign-outs by the server (the last at {}). `{}` clears it",

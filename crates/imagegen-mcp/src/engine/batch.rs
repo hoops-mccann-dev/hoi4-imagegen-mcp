@@ -592,6 +592,8 @@ impl Engine {
         })?;
         let old = self.load_plan(&plan_id)?;
         let mut req = old.request.clone();
+        // a plan from before made_by was required takes the name of whoever asks for the new candidate
+        req.made_by = req.made_by.take().or_else(|| p.made_by.clone());
         let brief = format!("{}\n\nCorrection after {replaced}: {reason}", req.brief.trim());
         if brief.chars().count() > BRIEF_MAX {
             return Err(EngineError::invalid(format!(

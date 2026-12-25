@@ -761,3 +761,14 @@ fn a_logout_waits_for_a_running_renewal_so_the_sign_in_does_not_come_back() {
     });
     assert!(!auth.exists());
 }
+
+#[test]
+fn the_wait_for_the_refresh_lock_has_an_end() {
+    let rig = Rig::new(None);
+    let route = rig.route();
+    let turn = route.hold_refresh_lock().unwrap();
+    let e = route.hold_refresh_lock_within(Duration::from_millis(200)).unwrap_err();
+    assert_eq!(e.retry, RetryClass::SafeSameInputs, "{}", e.message);
+    drop(turn);
+    assert!(route.hold_refresh_lock_within(Duration::from_millis(200)).unwrap().is_some());
+}

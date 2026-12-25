@@ -135,3 +135,26 @@ fn an_unknown_maker_cannot_be_approved_without_an_override_reason() {
     assert_eq!(err.code, "review_maker_unknown", "{}", err.message);
     assert!(err.message.contains("made_by") && err.message.contains("override_reason"), "{}", err.message);
 }
+
+#[test]
+fn a_stored_plan_without_made_by_and_a_set_without_it_generate_nothing() {
+    let h = openai_harness();
+    h.queue_generation(&synthetic_icon_png());
+    let plan = serde_json::to_value(
+        h.engine
+            .plan(
+                serde_json::from_value(json!({
+                    "family": "focus", "feature_slug": "iron_pact", "asset": "steel_gate", "brief": "a gate",
+                    "provider": "openai", "quality": "low"
+                }))
+                .unwrap(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let call = serde_json::from_value(json!({"plan_id": plan["plan_id"], "idempotency_key": "k-stored"})).unwrap();
+    assert_eq!(h.engine.generate_planned(call).unwrap_err().code, "made_by_required");
+    let skin = serde_json::from_value(json!({"style_brief": "dark walnut plates", "generate": true, "idempotency_key": "k-skin"})).unwrap();
+    assert_eq!(h.engine.reskin(skin).unwrap_err().code, "made_by_required");
+    assert!(h.fixture.requests().is_empty(), "nothing was spent");
+}

@@ -36,7 +36,7 @@ fn make_piece(h: &Harness, piece: &str, art: &Rgba, key: &str) -> String {
     h.queue_generation(&encode_png(art).unwrap());
     let out = reskin(
         h,
-        json!({"style_brief": "dark walnut plates with a thin brass line", "pieces": [piece], "provider": "openai", "quality": "low", "generate": true, "idempotency_key": key}),
+        json!({"style_brief": "dark walnut plates with a thin brass line", "pieces": [piece], "provider": "openai", "quality": "low", "generate": true, "idempotency_key": key, "made_by": "test maker"}),
     );
     assert_eq!(out["generated"], 1, "{out:#}");
     let cand = out["pieces"][0]["generated"][0]["candidate_id"].as_str().unwrap().to_string();

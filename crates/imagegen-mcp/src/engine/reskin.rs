@@ -63,6 +63,9 @@ impl Engine {
         if generate && key.is_empty() {
             return Err(EngineError::invalid("generate needs an idempotency_key; each piece uses <idempotency_key>-<piece>"));
         }
+        if generate {
+            super::plan::require_maker(p.made_by.as_deref())?;
+        }
         let chosen: Vec<&'static SkinPiece> = match &p.pieces {
             None => reskin::PIECES.iter().collect(),
             Some(ids) if ids.is_empty() => return Err(EngineError::invalid("pieces is empty; omit it to plan every piece")),
@@ -102,7 +105,10 @@ impl Engine {
                 "brief": piece_brief(style, piece),
                 "references": anchors,
             });
-            for (k, v) in [("provider", &p.provider), ("model", &p.model), ("quality", &p.quality), ("style_pack", &p.style_pack)] {
+            let made_by = p.made_by.as_ref().map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+            for (k, v) in
+                [("provider", &p.provider), ("model", &p.model), ("quality", &p.quality), ("style_pack", &p.style_pack), ("made_by", &made_by)]
+            {
                 if let Some(v) = v {
                     req[k] = json!(v);
                 }

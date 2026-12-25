@@ -322,7 +322,7 @@ There are two ComfyUI routes.
 
 A RunPod failure is reported with its reason and never falls back to a local server.
 
-**Spend cap.** RunPod work may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. `comfy batch run --max-usd` sets the cap for one run. Before paid work the tool adds its worst case to what it has already spent. It refuses with `spend_cap_reached` when the sum passes the cap. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>`.
+**Spend cap.** RunPod work may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. `comfy batch run --max-usd` caps one run and does not raise the saved cap. Before paid work the tool refuses with `spend_cap_reached` when the worst case of the run passes its own cap, or when it passes the saved cap together with what was already spent. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>`.
 
 ### Your RunPod key
 

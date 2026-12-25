@@ -353,8 +353,10 @@ fn the_whole_loop_runs_over_stdio() {
     let mut c = Client::start(dir.path(), mock.port);
     c.initialize();
 
-    let plan =
-        c.ok("hoi4.image_icon", json!({"family": "focus", "feature_slug": "iron_pact", "asset": "steel_gate", "brief": "a riveted steel gate"}));
+    let plan = c.ok(
+        "hoi4.image_icon",
+        json!({"family": "focus", "feature_slug": "iron_pact", "asset": "steel_gate", "brief": "a riveted steel gate", "made_by": "test maker"}),
+    );
     assert_eq!(plan["generated"], false);
     assert_eq!(plan["plan"]["model"], "gpt-image-2.6-flare");
     let plan_id = plan["plan_id"].as_str().unwrap().to_string();
@@ -418,7 +420,7 @@ fn a_running_generation_can_be_cancelled_from_a_second_request() {
     let dir = project(mock.port);
     let mut c = Client::start(dir.path(), mock.port);
     c.initialize();
-    let plan = c.ok("hoi4.image_icon", json!({"family": "focus", "feature_slug": "f", "asset": "a", "brief": "x"}));
+    let plan = c.ok("hoi4.image_icon", json!({"family": "focus", "feature_slug": "f", "asset": "a", "brief": "x", "made_by": "test maker"}));
     let gen_id =
         c.send_request("tools/call", json!({"name": "hoi4.image_generate", "arguments": {"plan_id": plan["plan_id"], "idempotency_key": "slow-1"}}));
     std::thread::sleep(Duration::from_millis(600));

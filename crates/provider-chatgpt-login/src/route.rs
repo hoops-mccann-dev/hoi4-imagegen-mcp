@@ -140,6 +140,8 @@ const LOCK_FILE: &str = "route.lock";
 const STATE_LOCK_FILE: &str = "route-state.lock";
 const SIGN_IN_LOCK_FILE: &str = "route-signin.lock";
 const REFRESH_LOCK_FILE: &str = "route-refresh.lock";
+/// The longest wait for the turn at the stored sign-in. A renewal is one small request.
+const REFRESH_LOCK_WAIT: Duration = Duration::from_secs(120);
 const STATE_FILE: &str = "route-state.json";
 const STATE_VERSION: u32 = 2;
 const HOLD_FILE: &str = "route-hold.json";
@@ -937,6 +939,12 @@ pub fn is_revocation(status: u16, body: &[u8]) -> bool {
     lower.contains("token_revoked") || lower.contains("invalidated oauth token")
 }
 
+/// Whether the token endpoint's answer to a renewal means the refresh token is dead: a revocation, or
+/// `400 invalid_grant`, which OAuth sends for a refresh token that no longer works.
+pub fn is_dead_refresh(status: u16, body: &[u8]) -> bool {
+    is_revocation(status, body) || (status == 400 && error_code(status, body) == "invalid_grant")
+}
+
 /// Whether a 401 only says that the access token ran out (`token_expired`). The sign-in itself can still be alive.
 pub fn is_expired_token(status: u16, body: &[u8]) -> bool {
     status == 401 && error_code(status, body) == "token_expired"
@@ -1253,13 +1261,35 @@ impl Route {
         Some(file)
     }
 
-    /// Wait for the turn to renew the access token. Dropping the file ends the turn. `None` without a state folder.
-    pub fn hold_refresh_lock(&self) -> Option<File> {
-        let dir = self.dir.as_deref()?;
-        fs::create_dir_all(dir).ok()?;
-        let file = open_lock(&dir.join(REFRESH_LOCK_FILE)).ok()?;
-        file.lock().ok()?;
-        Some(file)
+    /// Wait for the turn at the stored sign-in: to read, renew, replace or remove it. Dropping the file ends the turn.
+    /// `Ok(None)` without a state folder.
+    pub fn hold_refresh_lock(&self) -> Result<Option<File>, ProviderError> {
+        self.hold_refresh_lock_within(REFRESH_LOCK_WAIT)
+    }
+
+    /// [`Route::hold_refresh_lock`] with an explicit bound (tests).
+    pub fn hold_refresh_lock_within(&self, max_wait: Duration) -> Result<Option<File>, ProviderError> {
+        let Some(dir) = self.dir.as_deref() else { return Ok(None) };
+        fs::create_dir_all(dir)
+            .map_err(|e| ProviderError::new(ErrorKind::Transport, RetryClass::Terminal, format!("cannot create {}: {e}", dir.display())))?;
+        let file = open_lock(&dir.join(REFRESH_LOCK_FILE))?;
+        let deadline = std::time::Instant::now() + max_wait;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(file)),
+                Err(TryLockError::WouldBlock) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+                Err(_) => {
+                    return Err(ProviderError::new(
+                        ErrorKind::Transport,
+                        RetryClass::SafeSameInputs,
+                        format!(
+                            "another process has held the ChatGPT sign-in for more than {} s, so nothing was sent; try again, or end the stuck hoi4-imagegen process",
+                            max_wait.as_secs()
+                        ),
+                    ))
+                }
+            }
+        }
     }
 
     /// Whether a process holds [`Route::hold_sign_in_lock`].

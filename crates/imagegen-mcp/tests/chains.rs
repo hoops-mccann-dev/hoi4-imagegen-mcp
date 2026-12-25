@@ -106,7 +106,7 @@ fn generate(h: &Harness, family: &str, asset: &str, png: &[u8], key: &str) -> St
     h.queue_generation(png);
     let fam: Family = family.parse().unwrap();
     let req: PlanRequest = serde_json::from_value(json!({
-        "family": family, "feature_slug": "iron_pact", "asset": asset, "brief": "a test subject", "provider": "openai", "quality": "low"
+        "family": family, "feature_slug": "iron_pact", "asset": asset, "brief": "a test subject", "provider": "openai", "quality": "low", "made_by": "test maker"
     }))
     .unwrap();
     let follow = GroupFollowUp { approve: true, idempotency_key: Some(key.into()), approve_cost: false, batch: None };
