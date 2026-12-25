@@ -930,7 +930,8 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
             progress.finish();
             let names: Vec<String> =
                 tried.iter().map(|t| format!("{} ({})", t["id"].as_str().unwrap_or(""), t["cloud"].as_str().unwrap_or(""))).collect();
-            let mut message = format!("RunPod has no free machine with CUDA {} or newer among the cards tried: {}.", pod::POD_MIN_CUDA, names.join(", "));
+            let mut message =
+                format!("RunPod has no free machine with CUDA {} or newer among the cards tried: {}.", pod::POD_MIN_CUDA, names.join(", "));
             if !over_cap.is_empty() {
                 message.push_str(&format!(
                     " Not tried, because their worst case would pass the cap of USD {cap:.2} (USD {spent_before:.2} already spent): {}. Raise --max-usd or lower --max-minutes to allow them.",
