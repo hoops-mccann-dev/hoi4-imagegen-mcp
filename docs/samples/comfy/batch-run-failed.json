@@ -37,7 +37,7 @@
     "create_s": 20.0,
     "render_s_per_item": []
   },
-  "usd_spent": 0.08,
+  "usd_spent": 0.04,
   "variant": null,
   "verified_on_real_runpod": true,
   "workflow": "comfyui-hoi4-portraits@v1.0.4"

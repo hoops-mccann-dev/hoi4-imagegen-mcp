@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use super::*;
 
 /// How many boot polls, 10 seconds apart, before the Pod is given up on.
-const MAX_BOOT_POLLS: u32 = 180;
+const MAX_BOOT_POLLS: u32 = 90;
 /// How many status polls, 5 seconds apart, before the preparation is given up on.
 const MAX_PREPARE_POLLS: u32 = 480;
 /// How many render polls, 5 seconds apart, before one item is given up on.

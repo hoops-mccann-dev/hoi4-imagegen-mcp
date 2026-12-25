@@ -27,6 +27,9 @@ use crate::types::{ErrorKind, ProviderError};
 
 /// The Pod image: RunPod's own ComfyUI image, the one the workflow's RunPod steps start from.
 pub const POD_IMAGE: &str = "runpod/comfyui:4.0.0-comfyuiv0.45.0-cuda12.8";
+/// The lowest CUDA version the host must offer: the one [`POD_IMAGE`] is built for. On an older host the container never
+/// starts, and the Pod is billed while it waits.
+pub const POD_MIN_CUDA: &str = "12.8";
 /// How the list names the workflow.
 pub const WORKFLOW_ID: &str = "comfyui-hoi4-portraits@v1.0.4";
 /// The workflow's RunPod archive for that release.
@@ -214,7 +217,7 @@ pub fn create_body(spec: &PodSpec) -> Result<Value, String> {
     Ok(json!({
         "name": spec.name,
         "image": POD_IMAGE,
-        "gpu": {"id": spec.card, "count": 1},
+        "gpu": {"id": spec.card, "count": 1, "minCudaVersion": POD_MIN_CUDA},
         "cloud": spec.cloud,
         "disk": CONTAINER_DISK_GB,
         "ports": [format!("{PROXY_PORT}/http")],
@@ -480,7 +483,8 @@ mod tests {
     fn the_create_body_has_no_volume_one_port_and_the_password_but_no_token_for_a_gguf_model() {
         let b = create_body(&spec("gguf-q8")).unwrap();
         assert_eq!(b["image"], POD_IMAGE);
-        assert_eq!(b["gpu"], json!({"id": "NVIDIA RTX A5000", "count": 1}));
+        assert_eq!(b["gpu"], json!({"id": "NVIDIA RTX A5000", "count": 1, "minCudaVersion": "12.8"}));
+        assert!(POD_IMAGE.ends_with(&format!("-cuda{POD_MIN_CUDA}")), "a new image brings its own CUDA version");
         assert_eq!(b["cloud"], "COMMUNITY");
         assert_eq!(b["ports"], json!(["8188/http"]));
         assert!(b.get("mounts").is_none(), "container disk only, no volume");

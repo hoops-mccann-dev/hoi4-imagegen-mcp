@@ -1,6 +1,11 @@
 # Changelog
 
-Each release on [GitHub Releases](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
+Each release on [GitHub Releases](https://github.com/hoopsmc/hoi4-imagegen-mcp/releases) has the full notes, the binaries and their checksums. This file lists the main changes from 0.4.4 on.
+
+## 1.0.3 (2026-12-25)
+
+- Portraits on RunPod: the tool asks for a host with CUDA 12.8 or newer, which its image needs. RunPod could pick an older host before. The Pod then never started, and it was billed until the tool gave up.
+- A Pod that has not started after 15 minutes is ended. It was 30 minutes before, and a normal start takes one to three minutes.
 
 ## 1.0.2 (2026-12-24)
 
