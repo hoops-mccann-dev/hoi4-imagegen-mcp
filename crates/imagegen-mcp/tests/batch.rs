@@ -280,6 +280,7 @@ fn a_picks_file_is_applied_once_and_a_stale_entry_refuses_it() {
 fn approve_as(h: &Harness, candidate: &str, reviewer: &str) -> Result<Value, imagegen_mcp::EngineError> {
     let id = h.engine.process(serde_json::from_value(json!({"candidate_id": candidate})).unwrap()).unwrap()["artifact_id"].clone();
     h.validate(id.as_str().unwrap());
+    h.preview(id.as_str().unwrap());
     let answers: serde_json::Map<String, Value> =
         imagegen_core::rubric::questions("icon_v3").iter().map(|(k, _)| (k.to_string(), json!(true))).collect();
     h.engine.review(
