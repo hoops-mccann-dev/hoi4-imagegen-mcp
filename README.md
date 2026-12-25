@@ -100,7 +100,7 @@ Downloads and docs for all HOI4 Factory tools are on [hoi4factory.app](https://h
    }
    ```
 
-5. **Ask for an image**, for example "make a 156x210 portrait for the Atlantis focus". The tools are named `hoi4.image_*`. The [how-to](docs/how-to.md) walks through one asset from the plan to the install, and the [recipes](examples/recipes.md) cover sets, flags, report pictures and buildings with a ruined frame.
+5. **Ask for an image**, for example "make a 156x210 portrait for the Atlantis focus". Your agent names itself in `made_by` when it generates, and another agent or you approve the picture. The tools are named `hoi4.image_*`. The [how-to](docs/how-to.md) walks through one asset from the plan to the install, and the [recipes](examples/recipes.md) cover sets, flags, report pictures and buildings with a ruined frame.
 
 The binaries are unsigned, so Windows SmartScreen and macOS Gatekeeper may warn. Check a download with `SHA256SUMS`, and releases after 1.0.1 also with `gh attestation verify`, as the [reference](docs/reference.md#install) describes. On macOS, clear the browser's quarantine mark afterwards (`xattr -d com.apple.quarantine hoi4-imagegen hoi4-imagegen-mcp`), or Gatekeeper stops both programs with `killed`. The macOS sign-in storage changed in 0.4.0 (a private file instead of the Keychain) and has not yet been run on a Mac, so if the MCP server asks for the login keychain password there, please [open an issue](https://github.com/hoopsmc/hoi4-imagegen-mcp/issues).
 

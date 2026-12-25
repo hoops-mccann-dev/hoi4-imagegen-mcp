@@ -358,6 +358,9 @@ pub struct BatchParams {
     /// With `apply_picks`: confirm calls above the per-call cost limit for the regenerations.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// With `apply_picks`: your own name. Required when the file asks for a regeneration: you are recorded as the maker of the new candidate, never the picker.
+    #[serde(default)]
+    pub made_by: Option<String>,
 }
 
 /// `hoi4.image_pick`
@@ -387,7 +390,7 @@ pub struct RegenerateParams {
     pub reason: String,
     /// Your own key for this request. Repeating it returns the stored candidate instead of paying again.
     pub idempotency_key: String,
-    /// Who or what asked for the new candidate (a name), recorded in the ledger.
+    /// Who makes the new candidate: your own name. Required. It is recorded as the maker, so another agent or a person reviews it.
     #[serde(default)]
     pub made_by: Option<String>,
     /// Confirm that a call costing more than the project's per-call limit is intended.

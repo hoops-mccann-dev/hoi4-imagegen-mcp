@@ -230,7 +230,7 @@ def standin(family, asset, brief, canvas, suffix, key, kind="gen", parent=None, 
     """Make one counter or emblem frame with the tool's provider through gui_texture at the exact canvas."""
     feature = family
     if kind == "gen":
-        r = call("hoi4.image_interface", {"family": "gui_texture", "feature_slug": feature, "asset": f"{asset}_{suffix}", "brief": brief, "canvas": canvas, "approve": True, "idempotency_key": key})
+        r = call("hoi4.image_interface", {"family": "gui_texture", "feature_slug": feature, "asset": f"{asset}_{suffix}", "brief": brief, "canvas": canvas, "approve": True, "made_by": "make_gallery_big.py", "idempotency_key": key})
         cand = first_candidate(r)
     else:
         r = call("hoi4.image_edit", {"candidate_id": parent, "instruction": instruction, "idempotency_key": key})
@@ -312,7 +312,7 @@ def make_standard(job, attempt):
     family, asset, brief, style = job["family"], job["asset"], job["brief"], job.get("style")
     tool = tool_of(family)
     rec = {"family": family, "tool": tool, "asset": asset, "brief": brief, "style": style, "kind": "generate", "attempt": attempt, "started_at": now(), "tool_version": tool_version()}
-    req = {"family": family, "feature_slug": family, "asset": asset, "brief": brief, "approve": True, "idempotency_key": f"big-{family}-{asset}-{attempt}"}
+    req = {"family": family, "feature_slug": family, "asset": asset, "brief": brief, "approve": True, "made_by": "make_gallery_big.py", "idempotency_key": f"big-{family}-{asset}-{attempt}"}
     if family in MOD_CANVAS:
         req["canvas"] = MOD_CANVAS[family]
     if job.get("references"):
@@ -617,7 +617,7 @@ def cmd_anchors(args):
             if os.path.exists(dest):
                 continue
             asset = f"{name}_{letter}"
-            r = call("hoi4.image_interface", {"family": "super_event", "feature_slug": "styleanchors", "asset": asset, "brief": look.format(s=subject), "canvas": [768, 512], "approve": True, "idempotency_key": f"anchor-{asset}"})
+            r = call("hoi4.image_interface", {"family": "super_event", "feature_slug": "styleanchors", "asset": asset, "brief": look.format(s=subject), "canvas": [768, 512], "approve": True, "made_by": "make_gallery_big.py", "idempotency_key": f"anchor-{asset}"})
             cand = first_candidate(r)
             if not cand:
                 sys.exit("anchor failed: " + json.dumps(r)[:300])
@@ -642,7 +642,7 @@ def cmd_extra(args):
             continue
         tool = tool_of(job["family"])
         req = {k: v for k, v in job.items() if k not in ("id", "tool")}
-        req.update({"approve": True, "idempotency_key": f"extra-{job['id']}"})
+        req.update({"approve": True, "made_by": "make_gallery_big.py", "idempotency_key": f"extra-{job['id']}"})
         try:
             r = call(tool, req)
         except Blocked as e:

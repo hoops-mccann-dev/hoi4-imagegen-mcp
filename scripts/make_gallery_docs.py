@@ -386,7 +386,7 @@ def docs():
                 for t in man["prompt"] if isinstance(man["prompt"], list) else [man["prompt"]]:
                     w(f"> {t}\n")
             else:
-                req = {"family": name, "feature_slug": "gallery", "asset": rec["asset"], "brief": rec["brief"], "approve": True, "idempotency_key": f"gallery-{name}-1", **rec.get("extra", {})}
+                req = {"family": name, "feature_slug": "gallery", "asset": rec["asset"], "brief": rec["brief"], "approve": True, "made_by": "your name", "idempotency_key": f"gallery-{name}-1", **rec.get("extra", {})}
                 w("```sh")
                 w(f"hoi4-imagegen call {fam['tool']} '{json.dumps(req, ensure_ascii=False)}'")
                 w("```\n")

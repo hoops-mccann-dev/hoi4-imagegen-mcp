@@ -27,7 +27,7 @@ def main(asset, brief, instruction, handback, refs=None):
     out = os.path.join(handback, asset)
     os.makedirs(out, exist_ok=True)
     key = f"pair-{asset}"
-    req = {"family": "building", "feature_slug": "gallery", "asset": asset, "brief": brief, "approve": True, "idempotency_key": key}
+    req = {"family": "building", "feature_slug": "gallery", "asset": asset, "brief": brief, "approve": True, "made_by": "make_building_pair.py", "idempotency_key": key}
     if refs:
         # explicit style anchors (project-relative paths), for example vanilla landmark icons from the mod's shelf copy
         req["references"] = [{"path": p, "role": "style_anchor"} for p in refs.split(",")]

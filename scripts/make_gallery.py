@@ -141,7 +141,7 @@ def gen(family):
     asset, brief, extra = JOBS[family]
     tool, fam = tool_of(family)
     rec = {"family": family, "tool": tool, "asset": asset, "brief": brief, "extra": extra}
-    req = {"family": family, "feature_slug": SLUG, "asset": asset, "brief": brief, "approve": True, "idempotency_key": f"{SLUG}-{family}-1", **extra}
+    req = {"family": family, "feature_slug": SLUG, "asset": asset, "brief": brief, "approve": True, "made_by": "make_gallery.py", "idempotency_key": f"{SLUG}-{family}-1", **extra}
     started = datetime.datetime.now(datetime.timezone.utc)
     r = call(tool, req)
     rec["generate"] = r
