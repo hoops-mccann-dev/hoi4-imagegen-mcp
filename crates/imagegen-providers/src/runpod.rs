@@ -101,7 +101,7 @@ impl RunPodClient {
                 ErrorKind::BadRequest,
                 RetryClass::Terminal,
                 "card_unavailable",
-                format!("RunPod has no free machine with this card right now (HTTP {status}): {msg}"),
+                format!("RunPod has no free machine right now with this card and the CUDA version asked for (HTTP {status}): {msg}"),
             ),
             _ => (ErrorKind::BadRequest, RetryClass::Terminal, "runpod_rejected", format!("RunPod rejected the request (HTTP {status}): {msg}")),
         };
@@ -273,6 +273,8 @@ mod tests {
         assert_eq!(c.error_for(&r(422, "{}", vec![])).code, Some("runpod_rejected"));
         let gone = r#"{"error":"There are no longer any instances available with the requested specifications. Please refresh and try again."}"#;
         assert_eq!(c.error_for(&r(400, gone, vec![])).code, Some("card_unavailable"), "the real answer of 18 Dec");
+        let old_hosts = r#"{"detail":"There are no longer any instances available with the requested specifications. Please refresh and try again.","status":400,"title":"Bad Request"}"#;
+        assert_eq!(c.error_for(&r(400, old_hosts, vec![])).code, Some("card_unavailable"), "the real answer of 25 Dec to a CUDA version no host has");
         f.fail(Method::Get, "/v2/pods", crate::transport::TransportError::NotSent("dns".into()));
         assert_eq!(c.list_pods().unwrap_err().code, Some("runpod_unreachable"));
     }

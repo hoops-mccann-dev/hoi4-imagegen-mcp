@@ -5,7 +5,7 @@ Each release on [GitHub Releases](https://github.com/hoopsmc/hoi4-imagegen-mcp/r
 ## 1.0.3 (2026-12-25)
 
 - Portraits on RunPod: the tool asks for a host with CUDA 12.8 or newer, which its image needs. RunPod could pick an older host before. The Pod then never started, and it was billed until the tool gave up.
-- A Pod that has not started after 15 minutes is ended. It was 30 minutes before, and a normal start takes one to three minutes.
+- A Pod that has not started after 15 minutes is ended. It was 30 minutes before. Most starts take one to four minutes, and the slowest one measured took nine.
 
 ## 1.0.2 (2026-12-24)
 

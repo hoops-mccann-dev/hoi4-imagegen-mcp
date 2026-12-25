@@ -519,7 +519,7 @@ pub fn next_step(code: &str) -> &'static str {
         "runpod_unreachable" => "Check the internet connection, then try again.",
         "runpod_rejected" => "RunPod refused the request. Read the message, fix the setting it names, then try again.",
         "card_unavailable" => {
-            "RunPod has no free machine with the cards this run may use. Try again in a few minutes, or name another card with --card."
+            "RunPod has no free machine with the cards this run may use, or only machines whose CUDA is too old. Try again in a few minutes, or name another card with --card."
         }
         "cancelled" => "The job was cancelled. Nothing more runs for it.",
         "spend_cap_reached" => {

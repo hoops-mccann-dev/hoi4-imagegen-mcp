@@ -30,8 +30,8 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-/// How many boot polls, 10 seconds apart, before the Pod is given up on.
-const MAX_BOOT_POLLS: u32 = 90;
+/// Seconds before a Pod that does not answer is given up on. The slowest good start measured took 522 s.
+const MAX_BOOT_SECS: f64 = 900.0;
 /// How many status polls, 5 seconds apart, before the preparation is given up on.
 const MAX_PREPARE_POLLS: u32 = 480;
 /// How many render polls, 5 seconds apart, before one item is given up on.
@@ -358,7 +358,7 @@ impl Run<'_, '_> {
     fn wait_boot(&mut self) -> Result<f64, Value> {
         self.progress.stage("boot");
         let from = self.timer.elapsed();
-        for _ in 0..MAX_BOOT_POLLS {
+        while self.timer.elapsed() - from < MAX_BOOT_SECS {
             self.tick()?;
             match self.proxy.up() {
                 Ok(true) => return Ok(self.timer.elapsed() - from),
@@ -930,7 +930,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
             progress.finish();
             let names: Vec<String> =
                 tried.iter().map(|t| format!("{} ({})", t["id"].as_str().unwrap_or(""), t["cloud"].as_str().unwrap_or(""))).collect();
-            let mut message = format!("RunPod has no free machine with the cards tried: {}.", names.join(", "));
+            let mut message = format!("RunPod has no free machine with CUDA {} or newer among the cards tried: {}.", pod::POD_MIN_CUDA, names.join(", "));
             if !over_cap.is_empty() {
                 message.push_str(&format!(
                     " Not tried, because their worst case would pass the cap of USD {cap:.2} (USD {spent_before:.2} already spent): {}. Raise --max-usd or lower --max-minutes to allow them.",
