@@ -41,6 +41,9 @@ impl Engine {
         if generate && key.is_empty() {
             return Err(EngineError::invalid("generate needs an idempotency_key; each icon uses <idempotency_key>-<asset>"));
         }
+        if generate {
+            super::plan::require_maker(p.made_by.as_deref())?;
+        }
         let only_missing = p.only_missing.unwrap_or(true);
         let chosen: Vec<&set::SetIcon> = tree.icons.iter().filter(|i| !only_missing || i.missing()).collect();
         if chosen.is_empty() {
@@ -83,7 +86,10 @@ impl Engine {
                 "brief": brief,
                 "references": anchors,
             });
-            for (k, v) in [("provider", &p.provider), ("model", &p.model), ("quality", &p.quality), ("style_pack", &p.style_pack)] {
+            let made_by = p.made_by.as_ref().map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+            for (k, v) in
+                [("provider", &p.provider), ("model", &p.model), ("quality", &p.quality), ("style_pack", &p.style_pack), ("made_by", &made_by)]
+            {
                 if let Some(v) = v {
                     req[k] = json!(v);
                 }

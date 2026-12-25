@@ -61,6 +61,9 @@ pub enum Command {
         /// With --apply-picks: confirm regenerations above the per-call cost limit.
         #[arg(long)]
         approve_cost: bool,
+        /// With --apply-picks: your own name, needed when the file asks for a regeneration.
+        #[arg(long)]
+        made_by: Option<String>,
     },
     /// Run the deterministic checks on artifacts, files or folders.
     Validate(ValidateArgs),
@@ -431,7 +434,7 @@ pub fn dispatch(engine: &Engine, tool: &str, params: Value) -> Result<Value, Eng
             group(engine, params, bad, |p: imagegen_mcp::api::AnimationRequest| (imagegen_mcp::api::AnimationRequest::GROUP, p.into_parts()))
         }
         "hoi4.image_references" => engine.references(serde_json::from_value(params).map_err(bad)?),
-        "hoi4.image_generate" => engine.generate(serde_json::from_value(params).map_err(bad)?),
+        "hoi4.image_generate" => engine.generate_planned(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_edit" => engine.edit(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_process" => engine.process(serde_json::from_value(params).map_err(bad)?),
         "hoi4.image_validate" => engine.validate(serde_json::from_value(params).map_err(bad)?),
@@ -563,11 +566,11 @@ pub fn execute(engine: &Engine, cli: &Cli, out: &mut dyn Write) -> i32 {
             let text = validate_text(&v);
             Ok((v, code, Some(text)))
         }
-        Command::Batch { name, apply_picks, approve_cost } => {
+        Command::Batch { name, apply_picks, approve_cost, made_by } => {
             let v = dispatch(
                 engine,
                 "hoi4.image_batch",
-                json!({"batch": name, "apply_picks": apply_picks.then_some(true), "approve_cost": approve_cost.then_some(true)}),
+                json!({"batch": name, "apply_picks": apply_picks.then_some(true), "approve_cost": approve_cost.then_some(true), "made_by": made_by}),
             )?;
             let text = batch_text(&v);
             Ok((v, 0, Some(text)))

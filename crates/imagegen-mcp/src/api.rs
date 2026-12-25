@@ -121,7 +121,7 @@ macro_rules! group_request {
             /// Style pack to apply (`.hoi4-imagegen/packs/<name>/pack.toml`): its references for this family are sent as style anchors, its look line and form override go into the prompt, and its canvas and processing switches apply. Without it the project's default pack applies; `none` turns that off. A family the pack does not cover uses the normal style tiers.
             #[serde(default)]
             pub style_pack: Option<String>,
-            /// Who makes the asset (an agent's or a person's name, at most 80 characters). hoi4.image_review refuses an approval whose reviewer has the same name, so give the review to another agent or a person.
+            /// Who makes the asset (an agent's or a person's name, at most 80 characters). Required with approve. hoi4.image_review refuses an approval whose reviewer has the same name, so give the review to another agent or a person.
             #[serde(default)]
             pub made_by: Option<String>,
             /// Candidates to produce in one go (1 to 4); each is a separate provider call.
@@ -358,6 +358,9 @@ pub struct BatchParams {
     /// With `apply_picks`: confirm calls above the per-call cost limit for the regenerations.
     #[serde(default)]
     pub approve_cost: Option<bool>,
+    /// With `apply_picks`: your own name. Required when the file asks for a regeneration: you are recorded as the maker of the new candidate, never the picker.
+    #[serde(default)]
+    pub made_by: Option<String>,
 }
 
 /// `hoi4.image_pick`
@@ -387,7 +390,7 @@ pub struct RegenerateParams {
     pub reason: String,
     /// Your own key for this request. Repeating it returns the stored candidate instead of paying again.
     pub idempotency_key: String,
-    /// Who or what asked for the new candidate (a name), recorded in the ledger.
+    /// Who makes the new candidate: your own name. Required. It is recorded as the maker, so another agent or a person reviews it.
     #[serde(default)]
     pub made_by: Option<String>,
     /// Confirm that a call costing more than the project's per-call limit is intended.
@@ -661,6 +664,9 @@ pub struct SetParams {
     /// Generate every planned icon (one paid call each). Needs `idempotency_key`.
     #[serde(default)]
     pub generate: Option<bool>,
+    /// Who makes the icons (your name). Required with generate. The reviewer of an icon has another name.
+    #[serde(default)]
+    pub made_by: Option<String>,
     /// Key prefix: each icon is generated under `<idempotency_key>-<asset>`, so a rerun repeats nothing that finished.
     #[serde(default)]
     pub idempotency_key: Option<String>,
@@ -703,6 +709,9 @@ pub struct ReskinParams {
     /// Generate every planned piece (one paid call each). Needs `idempotency_key`.
     #[serde(default)]
     pub generate: Option<bool>,
+    /// Who makes the pieces (your name). Required with generate. The reviewer of a piece has another name.
+    #[serde(default)]
+    pub made_by: Option<String>,
     /// Key prefix: each piece is generated under `<idempotency_key>-<piece>`, so a rerun repeats nothing that finished.
     #[serde(default)]
     pub idempotency_key: Option<String>,

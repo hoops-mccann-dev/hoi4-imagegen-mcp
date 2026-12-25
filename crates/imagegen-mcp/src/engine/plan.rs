@@ -614,24 +614,31 @@ impl Engine {
         if let Some(b) = follow.batch.as_deref() {
             super::batch::valid_batch_name(b)?;
         }
+        // a call that pays names its maker and its key before anything is planned
+        let key = if follow.approve {
+            let key = follow
+                .idempotency_key
+                .clone()
+                .filter(|k| !k.trim().is_empty())
+                .ok_or_else(|| EngineError::invalid("approve = true needs an idempotency_key"))?;
+            require_maker(req.made_by.as_deref())?;
+            Some(key)
+        } else {
+            None
+        };
         let plan = self.plan(req)?;
         let plan_json = serde_json::to_value(&plan).map_err(|e| EngineError::new("internal", e.to_string(), RetryClass::Terminal))?;
         if let Some(b) = follow.batch.as_deref() {
             self.batch_join(b, &plan)?;
         }
-        if !follow.approve {
+        let Some(key) = key else {
             return Ok(json!({
                 "generated": false,
                 "plan_id": plan.plan_id,
                 "plan": plan_json,
                 "next": "Nothing was spent. Call this tool again with approve = true and an idempotency_key to generate, or pass the plan_id to hoi4.image_generate."
             }));
-        }
-        let key = follow
-            .idempotency_key
-            .clone()
-            .filter(|k| !k.trim().is_empty())
-            .ok_or_else(|| EngineError::invalid("approve = true needs an idempotency_key"))?;
+        };
         let generation = self.generate(GenerateParams {
             plan_id: plan.plan_id.clone(),
             idempotency_key: key,
@@ -639,6 +646,12 @@ impl Engine {
             batch: follow.batch.clone(),
         })?;
         Ok(json!({"generated": true, "plan_id": plan.plan_id, "plan": plan_json, "generation": generation}))
+    }
+
+    /// `hoi4.image_generate`: [`Engine::generate`] for a caller's stored plan, which must name who makes the asset.
+    pub fn generate_planned(&self, p: GenerateParams) -> EResult<serde_json::Value> {
+        require_maker(self.load_plan(&p.plan_id)?.request.made_by.as_deref())?;
+        self.generate(p)
     }
 
     fn store_plan(&self, plan: &Plan) -> EResult<()> {
@@ -679,6 +692,18 @@ impl Engine {
             ));
         }
         Ok(plan)
+    }
+}
+
+/// A paid generation names its maker, or the review could not tell the maker from the reviewer.
+pub(crate) fn require_maker(made_by: Option<&str>) -> EResult<()> {
+    match made_by.map(str::trim) {
+        Some(m) if !m.is_empty() => Ok(()),
+        _ => Err(EngineError::refused(
+            "made_by_required",
+            "a generation needs made_by: your own name (an agent's or a person's). hoi4.image_review uses it so that nobody approves their own picture. Nothing was generated",
+            RetryClass::Terminal,
+        )),
     }
 }
 

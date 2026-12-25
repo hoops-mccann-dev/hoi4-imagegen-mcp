@@ -87,7 +87,7 @@ pub struct RunArgs {
     /// The GPU card (default NVIDIA RTX A5000).
     #[arg(long)]
     pub card: Option<String>,
-    /// The most USD this run may cost (default: the spend cap, 1.00).
+    /// The most USD this run may cost. The saved spend cap (`comfy cap`, 1.00) also applies, to all RunPod spending together.
     #[arg(long)]
     pub max_usd: Option<f64>,
     /// The watchdog inside the Pod deletes it after this many minutes, even with this computer off.
@@ -849,20 +849,29 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
     let Some(mut price) = card.usd else {
         return failure(err("card_unknown", format!("RunPod's catalogue gives no price for the card '{}'", card.id)));
     };
-    let global_cap = comfy_route::spend_cap(&route, ctx.env);
-    let cap = a.max_usd.filter(|c| c.is_finite() && *c >= 0.0).unwrap_or(if l.example { 0.25 } else { global_cap });
+    // two separate limits: the cap of this run, and the saved cap on everything spent through this tool
+    let saved_cap = comfy_route::spend_cap(&route, ctx.env);
+    let run_cap = a.max_usd.filter(|c| c.is_finite() && *c >= 0.0).or(l.example.then_some(0.25));
     let log = JobLog::in_dir(&d);
     let spent_before = log.spent_usd();
     let mut worst = price * a.max_minutes as f64 / 60.0;
-    if spent_before + worst > cap + 1e-9 {
+    let this_run = format!("the worst case of this run is USD {worst:.2} ({} minutes at USD {price:.2} an hour)", a.max_minutes);
+    if let Some(cap) = run_cap.filter(|cap| worst > cap + 1e-9) {
+        return failure(err(
+            "spend_cap_reached",
+            format!("{this_run} and the cap of this run is USD {cap:.2}. Lower --max-minutes, or raise --max-usd"),
+        ));
+    }
+    if spent_before + worst > saved_cap + 1e-9 {
         return failure(err(
             "spend_cap_reached",
             format!(
-                "the worst case of this run is USD {worst:.2} ({} minutes at USD {price:.2} an hour), USD {spent_before:.2} is already spent and the cap is USD {cap:.2}. Lower --max-minutes, or raise the cap",
-                a.max_minutes
+                "{this_run}, USD {spent_before:.2} is already spent and the saved spend cap (`comfy cap`) is USD {saved_cap:.2}. Lower --max-minutes, or raise the saved cap"
             ),
         ));
     }
+    // what this run may spend: its own cap, and never past what is left of the saved one
+    let allowance = (saved_cap - spent_before).min(run_cap.unwrap_or(f64::INFINITY)).max(0.0);
     if let Err(e) = ensure_baseline(&client, &d) {
         return failure(err_of(&e, true));
     }
@@ -907,7 +916,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
             let mut next = None;
             for c in cards.by_ref() {
                 match c.usd {
-                    Some(p) if spent_before + p * a.max_minutes as f64 / 60.0 <= cap + 1e-9 => {
+                    Some(p) if p * a.max_minutes as f64 / 60.0 <= allowance + 1e-9 => {
                         next = Some(c);
                         break;
                     }
@@ -934,7 +943,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
                 format!("RunPod has no free machine with CUDA {} or newer among the cards tried: {}.", pod::POD_MIN_CUDA, names.join(", "));
             if !over_cap.is_empty() {
                 message.push_str(&format!(
-                    " Not tried, because their worst case would pass the cap of USD {cap:.2} (USD {spent_before:.2} already spent): {}. Raise --max-usd or lower --max-minutes to allow them.",
+                    " Not tried, because their worst case would pass the cap of USD {allowance:.2} for this run: {}. Raise --max-usd or the saved cap, or lower --max-minutes to allow them.",
                     over_cap.join(", ")
                 ));
             }
@@ -973,7 +982,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
     let proxy = match PodProxy::new(&pod_id, &password, ctx.transport.clone()) {
         Ok(p) => p,
         Err(m) => {
-            let mut run = bare_run(ctx, &d, &client, &progress, &pod_id, price, cap - spent_before, a.max_minutes);
+            let mut run = bare_run(ctx, &d, &client, &progress, &pod_id, price, allowance, a.max_minutes);
             return finish(&mut run, &l, &log, &key, &card, price, Vec::new(), Vec::new(), Err(err("pod_create_failed", m)), json!({}));
         }
     };
@@ -985,7 +994,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
         timer: Timer { start: t_create, sim: 0.0, simulated: ctx.sleeper.simulated() },
         pod_id: pod_id.clone(),
         price,
-        allowance: (cap - spent_before).max(0.0),
+        allowance,
         max_secs: (a.max_minutes * 60).saturating_sub(90).max(30) as f64,
         proxy,
         status: String::new(),

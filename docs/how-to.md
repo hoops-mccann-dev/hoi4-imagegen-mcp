@@ -57,7 +57,8 @@ The example is one focus icon. An AI client calls the tools below. Each is also 
      "family": "focus",
      "feature_slug": "iron_pact",
      "asset": "steel_gate",
-     "brief": "A heavy steel gate in a mountain pass, dramatic side light, painted style"
+     "brief": "A heavy steel gate in a mountain pass, dramatic side light, painted style",
+     "made_by": "your name"
    }
    ```
 
@@ -65,7 +66,7 @@ The example is one focus icon. An AI client calls the tools below. Each is also 
 
    The style references depend on the brief. They come from the family's sub-family the brief points to (here none matches, so the whole focus family), leave out nation-specific art such as `focus_JAP_*` unless the brief names that country, and mix files whose names match the brief's theme with style-typical ones. The same brief always gets the same set. To pick the kind yourself, add `"subfamily": "army"` (`hoi4.image_families` lists each family's sub-families). To use only your own style images, pass them as `references` with the role `style_anchor`: they replace every automatic reference. Add `"style_mode": "add"` to keep the automatic ones beside them.
 
-3. **Approve.** Send the same request again with approval, or run the stored plan.
+3. **Approve.** Send the same request again with approval, or run the stored plan. Both need the `made_by` of step 2, the name of whoever generates, and the review takes another name.
 
    ```json
    hoi4.image_icon { ...the same request..., "approve": true, "idempotency_key": "iron_pact-steel_gate-1" }
@@ -301,9 +302,9 @@ Give every call of one round the same `batch` name, for example `"batch": "gate_
 
 1. Make two or three candidates per asset (call the group tool or `hoi4.image_generate` again with a new `idempotency_key`).
 2. Process, validate and preview the candidates as usual. Each step shows in the manifest.
-3. A review page shows each candidate beside its vanilla references and writes `gate_set.picks.json` with the picks and the regenerations. Apply it with `hoi4-imagegen batch gate_set --apply-picks`.
+3. A review page shows each candidate beside its vanilla references and writes `gate_set.picks.json` with the picks and the regenerations. Apply it with `hoi4-imagegen batch gate_set --apply-picks --made-by "your name"`. A regeneration needs the name of whoever runs it.
 4. A pick returns the next steps and approves nothing. Run the review for the picked candidate yourself, with a verdict of its own, then install it.
-5. For a candidate that is not right, `hoi4.image_regenerate` with a reason (`hoi4-imagegen call hoi4.image_regenerate '{"candidate_id": "...", "reason": "the banner is too pale", "idempotency_key": "..."}'`). The reason goes into the brief as a correction, and the manifest keeps it.
+5. For a candidate that is not right, `hoi4.image_regenerate` with a reason (`hoi4-imagegen call hoi4.image_regenerate '{"candidate_id": "...", "reason": "the banner is too pale", "idempotency_key": "...", "made_by": "your name"}'`). The reason goes into the brief as a correction, and the manifest keeps it.
 
 `hoi4-imagegen batch` lists the batches, and `hoi4-imagegen batch gate_set` shows one. If a call is refused with `duplicate_in_flight`, the same request is still running: wait for it instead of paying twice.
 
@@ -322,7 +323,7 @@ There are two ComfyUI routes.
 
 A RunPod failure is reported with its reason and never falls back to a local server.
 
-**Spend cap.** RunPod work may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. `comfy batch run --max-usd` sets the cap for one run. Before paid work the tool adds its worst case to what it has already spent. It refuses with `spend_cap_reached` when the sum passes the cap. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>`.
+**Spend cap.** RunPod work may cost USD 1.00 in total by default. Change it with `hoi4-imagegen comfy cap <usd>`, or with the variable `HOI4_IMAGEGEN_RUNPOD_MAX_USD`, which wins. `comfy batch run --max-usd` caps one run and does not raise the saved cap. Before paid work the tool refuses with `spend_cap_reached` when the worst case of the run passes its own cap, or when it passes the saved cap together with what was already spent. When a job ends, its worst case is replaced by the cost from the times RunPod reports. Requests go to RunPod with the header `Authorization: Bearer <key>`.
 
 ### Your RunPod key
 

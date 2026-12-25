@@ -254,7 +254,7 @@ fn a_picks_file_is_applied_once_and_a_stale_entry_refuses_it() {
         {"asset_id": "iron_pact.red_banner", "candidate_id": null, "action": "regenerate", "reason": "fold the cloth, add a pole", "picker": "page user"}
     ]));
     h.queue_generation(&synthetic_icon_png());
-    let out = h.engine.batch(serde_json::from_value(json!({"batch": BATCH, "apply_picks": true})).unwrap()).unwrap();
+    let out = h.engine.batch(serde_json::from_value(json!({"batch": BATCH, "apply_picks": true, "made_by": "test maker"})).unwrap()).unwrap();
     assert_eq!(out["failed"], json!([]), "{out:#}");
     assert_eq!(out["applied"].as_array().unwrap().len(), 2);
     let applied = out["applied_file"].as_str().unwrap();
@@ -274,6 +274,69 @@ fn a_picks_file_is_applied_once_and_a_stale_entry_refuses_it() {
     assert_eq!(e.code, "no_picks_file");
     let e = h.engine.batch(serde_json::from_value(json!({"apply_picks": true})).unwrap()).unwrap_err();
     assert_eq!(e.code, "invalid_argument");
+}
+
+/// Process and validate a candidate, then try to approve it as `reviewer`.
+fn approve_as(h: &Harness, candidate: &str, reviewer: &str) -> Result<Value, imagegen_mcp::EngineError> {
+    let id = h.engine.process(serde_json::from_value(json!({"candidate_id": candidate})).unwrap()).unwrap()["artifact_id"].clone();
+    h.validate(id.as_str().unwrap());
+    h.preview(id.as_str().unwrap());
+    let answers: serde_json::Map<String, Value> =
+        imagegen_core::rubric::questions("icon_v3").iter().map(|(k, _)| (k.to_string(), json!(true))).collect();
+    h.engine.review(
+        serde_json::from_value(json!({
+            "target": id, "verdict": "approved", "reviewer": reviewer, "answers": answers,
+            "override_vanilla_check": true, "override_reason": "synthetic test art, no installed game"
+        }))
+        .unwrap(),
+    )
+}
+
+#[test]
+fn a_regeneration_without_made_by_is_refused_before_paying() {
+    let h = openai_harness();
+    two_by_two(&h);
+    let (sent, recorded) = (h.fixture.requests().len(), h.engine.ledger.entries().unwrap().len());
+    let call = json!({"candidate_id": "iron_pact.steel_gate-v2", "reason": "make the banner red", "idempotency_key": "k-nameless"});
+    let e = h.engine.regenerate(serde_json::from_value(call).unwrap()).unwrap_err();
+    assert_eq!(e.code, "made_by_required", "{}", e.message);
+    assert_eq!(h.fixture.requests().len(), sent);
+    assert_eq!(h.engine.ledger.entries().unwrap().len(), recorded);
+}
+
+#[test]
+fn whoever_runs_a_regeneration_is_its_maker() {
+    let h = openai_harness();
+    two_by_two(&h);
+    h.queue_generation(&synthetic_icon_png());
+    // the first candidates were made by "test maker"
+    let call =
+        json!({"candidate_id": "iron_pact.steel_gate-v2", "reason": "make the banner red", "idempotency_key": "k-mine", "made_by": "second agent"});
+    let out = h.engine.regenerate(serde_json::from_value(call).unwrap()).unwrap();
+    let e = approve_as(&h, out["replacement"].as_str().unwrap(), "second agent").unwrap_err();
+    assert_eq!(e.code, "review_not_independent", "{}", e.message);
+}
+
+#[test]
+fn a_picks_file_records_the_agent_that_applies_it_never_the_picker() {
+    let h = openai_harness();
+    two_by_two(&h);
+    let picks = ".hoi4-imagegen/batches/gate_set.picks.json";
+    let entry =
+        json!([{"asset_id": "iron_pact.red_banner", "candidate_id": null, "action": "regenerate", "reason": "add a pole", "picker": "page user"}]);
+    std::fs::write(h.root().join(picks), serde_json::to_vec(&entry).unwrap()).unwrap();
+    let sent = h.fixture.requests().len();
+    let e = h.engine.batch(serde_json::from_value(json!({"batch": BATCH, "apply_picks": true})).unwrap()).unwrap_err();
+    assert_eq!(e.code, "made_by_required", "{}", e.message);
+    assert_eq!(h.fixture.requests().len(), sent);
+    assert!(h.exists(picks), "nothing was applied, so the file stays");
+
+    h.queue_generation(&synthetic_icon_png());
+    h.engine.batch(serde_json::from_value(json!({"batch": BATCH, "apply_picks": true, "made_by": "applying agent"})).unwrap()).unwrap();
+    let re = h.engine.ledger.entries().unwrap().into_iter().rev().find(|e| e.kind == kind::REGENERATED).unwrap();
+    assert_eq!(re.data["made_by"], "applying agent");
+    // the person who picked on the page did not make it, so may approve it
+    approve_as(&h, re.data["replacement"].as_str().unwrap(), "page user").unwrap();
 }
 
 #[test]

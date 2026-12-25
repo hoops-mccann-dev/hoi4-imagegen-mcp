@@ -19,8 +19,7 @@ use serde_json::{json, Value};
 fn generate(h: &Harness, family: &str, asset: &str, png: &[u8], key: &str, canvas: Option<[u32; 2]>) -> (Value, String) {
     h.queue_generation(png);
     let fam: Family = family.parse().unwrap();
-    let mut req =
-        json!({"family": family, "feature_slug": "iron_pact", "asset": asset, "brief": "a test subject", "provider": "openai", "quality": "low"});
+    let mut req = json!({"family": family, "feature_slug": "iron_pact", "asset": asset, "brief": "a test subject", "provider": "openai", "quality": "low", "made_by": "test maker"});
     if let Some(c) = canvas {
         req["canvas"] = json!(c);
     }

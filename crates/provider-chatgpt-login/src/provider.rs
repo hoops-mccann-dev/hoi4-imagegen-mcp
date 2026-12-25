@@ -261,11 +261,7 @@ impl ChatGptLoginProvider {
         self.refuse_if_revoked(&self.route.state())?;
         let guard = self.route.acquire(&ctx.cancel, &*ctx.sleeper)?;
         self.refuse_if_revoked(&guard.state())?;
-        let creds = self
-            .store
-            .load()
-            .map_err(|e| ProviderError::new(ErrorKind::NotConfigured, RetryClass::RequiresAuthorization, e))?
-            .ok_or_else(|| ProviderError::not_configured("not signed in: run `hoi4-imagegen login`"))?;
+        let creds = self.read_credentials()?;
         if !self.near_expiry(&creds) {
             return Ok(CheckOutcome::NotChecked(
                 "the access token is not near expiry, so no request was made; the only other endpoint this route calls is the image backend, and every call to it is a generation that costs plan quota"
@@ -281,13 +277,19 @@ impl ChatGptLoginProvider {
         creds.expires_ms.map(|e| now_ms + EXPIRY_MARGIN_MS >= e).unwrap_or(false)
     }
 
-    /// A valid access token and account id, refreshing and saving when needed. The caller holds the route lock.
-    fn credentials(&self, guard: &RouteGuard, during: &str) -> Result<Credentials, ProviderError> {
-        let creds = self
-            .store
+    /// The stored sign-in, read while nobody renews or replaces it: the Windows store is several entries written one by one.
+    fn read_credentials(&self) -> Result<Credentials, ProviderError> {
+        // a turn that does not come within its bound still lets the read try
+        let _turn = self.route.hold_refresh_lock().ok();
+        self.store
             .load()
             .map_err(|e| ProviderError::new(ErrorKind::NotConfigured, RetryClass::RequiresAuthorization, e))?
-            .ok_or_else(|| ProviderError::not_configured("not signed in: run `hoi4-imagegen login`"))?;
+            .ok_or_else(|| ProviderError::not_configured("not signed in: run `hoi4-imagegen login`"))
+    }
+
+    /// A valid access token and account id, refreshing and saving when needed. The caller holds the route lock.
+    fn credentials(&self, guard: &RouteGuard, during: &str) -> Result<Credentials, ProviderError> {
+        let creds = self.read_credentials()?;
         if !self.near_expiry(&creds) {
             return Ok(creds);
         }
@@ -297,7 +299,9 @@ impl ChatGptLoginProvider {
     /// New tokens in place of `stale`. One caller on the machine renews at a time: a refresh token works once, and a
     /// second use of it can end the sign-in. Who comes second finds the new tokens saved and takes them.
     fn renew(&self, guard: &RouteGuard, stale: &str, during: &str) -> Result<Credentials, ProviderError> {
-        let _turn = self.route.hold_refresh_lock();
+        let _turn = self.route.hold_refresh_lock()?;
+        // whoever had the turn before may have found the refresh token dead
+        self.refuse_if_revoked(&self.route.state())?;
         let creds = self
             .store
             .load()
@@ -316,7 +320,7 @@ impl ChatGptLoginProvider {
         })?;
         let resp = send(&*self.transport, &self.policy, &refresh_request(&refresh))?;
         if resp.status != 200 {
-            if route::is_revocation(resp.status, &resp.body) {
+            if route::is_dead_refresh(resp.status, &resp.body) {
                 let revoked = guard.record_revoked(self.now_secs(), resp.status, &resp.body, during);
                 self.answer_revocation();
                 return Err(route::revoked_error(&revoked));

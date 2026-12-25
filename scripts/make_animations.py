@@ -95,7 +95,7 @@ def gen(family):
     asset, brief, extra, edits = JOBS[family]
     rec = {"family": family, "tool": "hoi4.image_animation", "asset": asset, "brief": brief, "extra": extra, "edits": edits}
     rec["generated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    r = call("hoi4.image_animation", {"family": family, "feature_slug": SLUG, "asset": asset, "brief": brief, "approve": True, "idempotency_key": f"{SLUG}-{family}-1", **extra})
+    r = call("hoi4.image_animation", {"family": family, "feature_slug": SLUG, "asset": asset, "brief": brief, "approve": True, "made_by": "make_animations.py", "idempotency_key": f"{SLUG}-{family}-1", **extra})
     rec["generate"] = r
     cand = candidates(r)
     if not cand:

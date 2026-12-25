@@ -8,6 +8,8 @@ mod common;
 use common::{openai_harness, synthetic_icon_png, Harness};
 use imagegen_core::records::{kind, ValidatedRecord};
 use imagegen_core::validate::{Finding, Level};
+use imagegen_core::Group;
+use imagegen_mcp::api::IconRequest;
 use serde_json::{json, Value};
 
 const REASON: &str = "synthetic test art, no installed game";
@@ -100,4 +102,59 @@ fn a_style_drift_blocks_an_approval_unless_overridden() {
     let ok = review(&h, &id, "fresh reviewer").unwrap();
     assert!(ok["approval_id"].is_string());
     assert_eq!(ok["vanilla_override"]["reason"], REASON);
+}
+
+#[test]
+fn a_group_call_that_generates_needs_made_by() {
+    let h = openai_harness();
+    h.queue_generation(&synthetic_icon_png());
+    for made_by in [None, Some("   ")] {
+        let mut params = json!({
+            "family": "focus", "feature_slug": "iron_pact", "asset": "steel_gate", "brief": "a riveted steel gate",
+            "provider": "openai", "quality": "low", "approve": true, "idempotency_key": "k-nameless"
+        });
+        if let Some(m) = made_by {
+            params["made_by"] = json!(m);
+        }
+        let (req, follow) = serde_json::from_value::<IconRequest>(params).unwrap().into_parts();
+        let err = h.engine.group_request(Group::Icon, req, follow).unwrap_err();
+        assert_eq!(err.code, "made_by_required", "{}", err.message);
+        assert!(err.message.contains("made_by"), "{}", err.message);
+    }
+    assert!(h.fixture.requests().is_empty(), "nothing was spent");
+}
+
+#[test]
+fn an_unknown_maker_cannot_be_approved_without_an_override_reason() {
+    let h = openai_harness();
+    let id = made(&h, None, "k-nameless-review");
+    let err = h
+        .engine
+        .review(serde_json::from_value(json!({"target": id, "verdict": "approved", "reviewer": "fresh reviewer", "answers": answers()})).unwrap())
+        .unwrap_err();
+    assert_eq!(err.code, "review_maker_unknown", "{}", err.message);
+    assert!(err.message.contains("made_by") && err.message.contains("override_reason"), "{}", err.message);
+}
+
+#[test]
+fn a_stored_plan_without_made_by_and_a_set_without_it_generate_nothing() {
+    let h = openai_harness();
+    h.queue_generation(&synthetic_icon_png());
+    let plan = serde_json::to_value(
+        h.engine
+            .plan(
+                serde_json::from_value(json!({
+                    "family": "focus", "feature_slug": "iron_pact", "asset": "steel_gate", "brief": "a gate",
+                    "provider": "openai", "quality": "low"
+                }))
+                .unwrap(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let call = serde_json::from_value(json!({"plan_id": plan["plan_id"], "idempotency_key": "k-stored"})).unwrap();
+    assert_eq!(h.engine.generate_planned(call).unwrap_err().code, "made_by_required");
+    let skin = serde_json::from_value(json!({"style_brief": "dark walnut plates", "generate": true, "idempotency_key": "k-skin"})).unwrap();
+    assert_eq!(h.engine.reskin(skin).unwrap_err().code, "made_by_required");
+    assert!(h.fixture.requests().is_empty(), "nothing was spent");
 }

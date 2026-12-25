@@ -433,7 +433,7 @@ impl Engine {
         };
         valid_batch_name(batch)?;
         if p.apply_picks.unwrap_or(false) {
-            return self.apply_picks(batch, p.approve_cost.unwrap_or(false));
+            return self.apply_picks(batch, p.approve_cost.unwrap_or(false), p.made_by.as_deref());
         }
         // read: write the manifest again so it matches the ledger exactly, then return it
         let m = self.ledger.with_lock(|| -> EResult<Manifest> {
@@ -582,6 +582,7 @@ impl Engine {
             }
             return Ok(json!({"status": "already_regenerated", "replaced": replaced, "replacement": done.data.get("replacement"), "reason": reason}));
         }
+        super::plan::require_maker(p.made_by.as_deref())?;
         let (plan_id, _) = self.root_plan(&replaced)?;
         let plan_id = plan_id.ok_or_else(|| {
             EngineError::refused(
@@ -592,6 +593,8 @@ impl Engine {
         })?;
         let old = self.load_plan(&plan_id)?;
         let mut req = old.request.clone();
+        // whoever runs the regeneration makes the new candidate, whoever made the old one
+        req.made_by = p.made_by.as_deref().map(|m| m.trim().to_string());
         let brief = format!("{}\n\nCorrection after {replaced}: {reason}", req.brief.trim());
         if brief.chars().count() > BRIEF_MAX {
             return Err(EngineError::invalid(format!(
@@ -651,7 +654,7 @@ impl Engine {
     }
 
     /// Apply `<batch>.picks.json` once.
-    fn apply_picks(&self, batch: &str, approve_cost: bool) -> EResult<Value> {
+    fn apply_picks(&self, batch: &str, approve_cost: bool, made_by: Option<&str>) -> EResult<Value> {
         let rel = picks_path(batch);
         let bytes = self.fs.read(&rel, 4 * 1024 * 1024).map_err(|e| match e {
             imagegen_core::Error::NotFound(_) => EngineError::new(
@@ -709,6 +712,10 @@ impl Engine {
             )
             .with_details(json!({"problems": problems})));
         }
+        // before anything is applied or paid: whoever runs the regenerations is their maker
+        if entries.iter().any(|e| e.action == PickAction::Regenerate) {
+            super::plan::require_maker(made_by)?;
+        }
         let seed = imagegen_core::hashing::sha256_hex(&bytes);
         let mut applied: Vec<Value> = Vec::new();
         let mut failed: Vec<Value> = Vec::new();
@@ -738,7 +745,7 @@ impl Engine {
                         candidate_id: target,
                         reason: e.reason.clone().unwrap_or_default(),
                         idempotency_key: format!("picks-{}-{i}", &seed[..16]),
-                        made_by: Some(e.picker.clone()),
+                        made_by: made_by.map(str::to_string),
                         approve_cost: Some(approve_cost),
                     })
                 }

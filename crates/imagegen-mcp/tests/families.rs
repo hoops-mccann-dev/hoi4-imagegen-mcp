@@ -23,7 +23,7 @@ fn code(e: &EngineError) -> &str {
 /// Plan through a group tool, generate through it with approve, and process the candidate.
 fn make(h: &Harness, group_tool: &str, family: &str, asset: &str, key: &str) -> String {
     h.queue_generation(&synthetic_icon_png());
-    let params = json!({"family": family, "feature_slug": "f", "asset": asset, "brief": "an iron wall", "provider": "openai", "quality": "low", "approve": true, "idempotency_key": key});
+    let params = json!({"family": family, "feature_slug": "f", "asset": asset, "brief": "an iron wall", "provider": "openai", "quality": "low", "approve": true, "idempotency_key": key, "made_by": "test maker"});
     let out = match group_tool {
         "icon" => {
             let (req, follow) = serde_json::from_value::<IconRequest>(params).unwrap().into_parts();
@@ -173,7 +173,7 @@ fn a_provider_that_echoes_another_familys_art_is_refused_before_it_is_stored() {
     let (img, _) = decode(&h.read(installed), Some(installed), DecodeLimits::default()).unwrap();
     h.queue_generation(&encode_png(&img).unwrap());
     let (req, follow) = serde_json::from_value::<IconRequest>(
-        json!({"family": "decision", "feature_slug": "f", "asset": "echo", "brief": "x", "provider": "openai", "quality": "low", "approve": true, "idempotency_key": "k-echo"}),
+        json!({"family": "decision", "feature_slug": "f", "asset": "echo", "brief": "x", "provider": "openai", "quality": "low", "approve": true, "idempotency_key": "k-echo", "made_by": "test maker"}),
     )
     .unwrap()
     .into_parts();

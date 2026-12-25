@@ -171,7 +171,7 @@ impl ImageServer {
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
     )]
     async fn generate(&self, Parameters(p): Parameters<GenerateParams>) -> Result<CallToolResult, ErrorData> {
-        self.run(move |e| e.generate(p)).await
+        self.run(move |e| e.generate_planned(p)).await
     }
 
     #[tool(
@@ -278,7 +278,7 @@ impl ImageServer {
 
     #[tool(
         name = "hoi4.image_batch",
-        description = "List the batches, read one, or apply the review page's picks file. Every generation call (the group tools, hoi4.image_generate, hoi4.image_edit, hoi4.image_set, hoi4.image_reskin) may carry a batch name: the tool then keeps .hoi4-imagegen/batches/<batch>.json up to date after every event of each asset in it (schema 1: per asset its family, canvas, brief, every candidate with its processed id, PNG path, status generated, processed, validated, failed_validation, approved, rejected or installed, validation finding codes and time, the vanilla reference images the plan used or the preview's vanilla sheet, the picked candidate and the regenerations with their reasons). A review page shows each candidate beside its vanilla references, and writes .hoi4-imagegen/batches/<batch>.picks.json: a list of {asset_id, candidate_id or null, action pick or regenerate, reason, picker}. With apply_picks = true each entry becomes a hoi4.image_pick or a hoi4.image_regenerate, one stale entry (its candidate is not in the manifest any more) refuses the whole file, and the file is renamed to <batch>.picks.applied-<timestamp>.json so it cannot be applied twice.",
+        description = "List the batches, read one, or apply the review page's picks file. Every generation call (the group tools, hoi4.image_generate, hoi4.image_edit, hoi4.image_set, hoi4.image_reskin) may carry a batch name: the tool then keeps .hoi4-imagegen/batches/<batch>.json up to date after every event of each asset in it (schema 1: per asset its family, canvas, brief, every candidate with its processed id, PNG path, status generated, processed, validated, failed_validation, approved, rejected or installed, validation finding codes and time, the vanilla reference images the plan used or the preview's vanilla sheet, the picked candidate and the regenerations with their reasons). A review page shows each candidate beside its vanilla references, and writes .hoi4-imagegen/batches/<batch>.picks.json: a list of {asset_id, candidate_id or null, action pick or regenerate, reason, picker}. With apply_picks = true (and made_by, your own name, when an entry asks for a regeneration) each entry becomes a hoi4.image_pick or a hoi4.image_regenerate, one stale entry (its candidate is not in the manifest any more) refuses the whole file, and the file is renamed to <batch>.picks.applied-<timestamp>.json so it cannot be applied twice.",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = true)
     )]
     async fn batch(&self, Parameters(p): Parameters<BatchParams>) -> Result<CallToolResult, ErrorData> {
@@ -296,7 +296,7 @@ impl ImageServer {
 
     #[tool(
         name = "hoi4.image_regenerate",
-        description = "Make a candidate again: plans and generates once more from the candidate's own plan, with your reason added to the brief as a correction (what was wrong, what to do differently). A reason is required and a call without one is refused. Same idempotency, cost and in-flight rules as hoi4.image_generate. The replaced candidate stays in the ledger; the ledger records regenerated with replaces and reason, and the asset's batches list the regeneration. A candidate that was imported has no plan and is refused.",
+        description = "Make a candidate again: plans and generates once more from the candidate's own plan, with your reason added to the brief as a correction (what was wrong, what to do differently). A reason is required and a call without one is refused, and so is a call without made_by (your own name): you are the maker of the new candidate. Same idempotency, cost and in-flight rules as hoi4.image_generate. The replaced candidate stays in the ledger; the ledger records regenerated with replaces and reason, and the asset's batches list the regeneration. A candidate that was imported has no plan and is refused.",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
     )]
     async fn regenerate(&self, Parameters(p): Parameters<RegenerateParams>) -> Result<CallToolResult, ErrorData> {

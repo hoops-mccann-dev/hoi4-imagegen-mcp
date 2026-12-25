@@ -134,6 +134,14 @@ impl Engine {
                     ));
                 }
             }
+            // without a maker's name the check above cannot run (a plan from before made_by was required). Imported art has no plan
+            if made_by.is_none() && !override_on && self.artifact_plan(&artifact).is_some() {
+                return Err(EngineError::refused(
+                    "review_maker_unknown",
+                    "the plan of this asset has no made_by, so nobody can tell whether the reviewer made it. Generate it again with made_by, or approve it on purpose with override_vanilla_check and an override_reason",
+                    RetryClass::Terminal,
+                ));
+            }
             // a picture far from its family's style needs a reason, like a vanilla mismatch. A failed vanilla check says
             // more, so it is left to that refusal below
             let drift = latest_validation.as_ref().and_then(|v| v.findings.iter().find(|f| f.code == "GFX-STYLE-DRIFT"));

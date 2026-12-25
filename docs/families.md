@@ -121,7 +121,7 @@ Planned with `hoi4.image_icon`.
 | Image SHA-256 | `e90ab600e468446d0773d4d4c55b8393ce8e60a5e0f86eb711f56df5e332e90b` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "agency_upgrade", "feature_slug": "gallery", "asset": "chemistry_bench_flasks", "brief": "A lab bench with glass flasks, a dropper and a vial of colourless liquid beside a sheet being warmed, secret writing chemistry. Slate and steel-blue tones.", "approve": true, "idempotency_key": "gallery-agency_upgrade-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "agency_upgrade", "feature_slug": "gallery", "asset": "chemistry_bench_flasks", "brief": "A lab bench with glass flasks, a dropper and a vial of colourless liquid beside a sheet being warmed, secret writing chemistry. Slate and steel-blue tones.", "approve": true, "made_by": "your name", "idempotency_key": "gallery-agency_upgrade-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -149,7 +149,7 @@ common/intelligence_agency_upgrades/intelligence_agency_upgrades.txt:73 picture 
 | Image SHA-256 | `eb81888aa292702ebd82f462786d6d96ed1b9933d5b90778578ad32ceb04e0b8` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "bop_side", "feature_slug": "gallery", "asset": "anchor_and_rope_standard", "brief": "A tall standard bearing a large anchor wrapped in thick rope, the navy side in a rivalry between navy and army for budget.", "approve": true, "idempotency_key": "gallery-bop_side-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "bop_side", "feature_slug": "gallery", "asset": "anchor_and_rope_standard", "brief": "A tall standard bearing a large anchor wrapped in thick rope, the navy side in a rivalry between navy and army for budget.", "approve": true, "made_by": "your name", "idempotency_key": "gallery-bop_side-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -177,7 +177,7 @@ common/bop/DEN.txt:275 icon = GFX_bop_DEN_annexation_side, and :361 gfx = GFX_bo
 | Image SHA-256 | `0c11a7aebad3f8f38d7d13922d63e9ec799a7c65b8bbfe60005445e86d492dff` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "commander_trait", "feature_slug": "gallery", "asset": "armour_expert", "brief": "A side view of a tank, bold silhouette, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-commander_trait-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "commander_trait", "feature_slug": "gallery", "asset": "armour_expert", "brief": "A side view of a tank, bold silhouette, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-commander_trait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -204,7 +204,7 @@ common/unit_leader/*.txt: 189 of 196 leader traits have GFX_trait_<key>; traits 
 | Image SHA-256 | `35202affd784404d0cd652b722dea356747b304328d847cf8cd1073c88c8decc` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "decision", "feature_slug": "gallery", "asset": "mobilise_reserves", "brief": "A rolled call-up poster tied with a cord, one bold simple object, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-decision-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "decision", "feature_slug": "gallery", "asset": "mobilise_reserves", "brief": "A rolled call-up poster tied with a cord, one bold simple object, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-decision-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -230,7 +230,7 @@ common/decisions/ARG.txt:764 icon = oil -> interface/decisions.gfx:723 GFX_decis
 | Image SHA-256 | `66b25d76ad95ab811dca0c26caa4dce0c1a2d28a49585031b41d1e373b75f108` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "decision_category_icon", "feature_slug": "gallery", "asset": "military_reforms", "brief": "A crossed sabre and rifle inside a laurel wreath, bold emblem, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-decision_category_icon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "decision_category_icon", "feature_slug": "gallery", "asset": "military_reforms", "brief": "A crossed sabre and rifle inside a laurel wreath, bold emblem, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-decision_category_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -258,7 +258,7 @@ common/decisions/categories/00_decision_categories.txt:16 icon = generic_propaga
 | Image SHA-256 | `2de5222740189b16b20dc9d4a510482ea93309d56b199d3ba7858db5d3cb2aea` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "doctrine", "feature_slug": "gallery", "asset": "battleship_chevrons", "brief": "A large battleship in side view with two thick orange chevrons rising above it.", "approve": true, "idempotency_key": "gallery-doctrine-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "doctrine", "feature_slug": "gallery", "asset": "battleship_chevrons", "brief": "A large battleship in side view with two thick orange chevrons rising above it.", "approve": true, "made_by": "your name", "idempotency_key": "gallery-doctrine-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -286,7 +286,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "equipment_module_icon", "feature_slug": "iron_pact", "asset": "iron_pact_heavy_cannon", "brief": "a long tank cannon with its mantlet and recoil cylinders, seen from the side", "approve": true, "idempotency_key": "iron_pact-equipment_module_icon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "equipment_module_icon", "feature_slug": "iron_pact", "asset": "iron_pact_heavy_cannon", "brief": "a long tank cannon with its mantlet and recoil cylinders, seen from the side", "approve": true, "made_by": "your name", "idempotency_key": "iron_pact-equipment_module_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -313,7 +313,7 @@ interface/equipmentdesignermoduleicons.gfx:6 naming rule "GFX_EMI_" MODULE_KEY, 
 | Image SHA-256 | `42cd960afb33b1ebc8eb20ebc2b3830b94aa0c78e6eea211485e5a45a1ae8580` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "focus", "feature_slug": "gallery", "asset": "steel_gate", "brief": "A heavy riveted steel gate set in a stone fortress wall in a mountain pass, dramatic side light, painted style, 1940s", "approve": true, "idempotency_key": "gallery-focus-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "focus", "feature_slug": "gallery", "asset": "steel_gate", "brief": "A heavy riveted steel gate set in a stone fortress wall in a mountain pass, dramatic side light, painted style, 1940s", "approve": true, "made_by": "your name", "idempotency_key": "gallery-focus-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -339,7 +339,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `small_detail`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "game_rule_icon", "feature_slug": "gallery", "asset": "open_borders", "brief": "A raised border barrier in grey metal on a dark olive disc", "approve": true, "idempotency_key": "gallery-game_rule_icon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "game_rule_icon", "feature_slug": "gallery", "asset": "open_borders", "brief": "A raised border barrier in grey metal on a dark olive disc", "approve": true, "made_by": "your name", "idempotency_key": "gallery-game_rule_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -365,7 +365,7 @@ common/game_rules/00_game_rules.txt:305 icon = "GFX_coups" -> interface/game_rul
 | Image SHA-256 | `4b7e5819f5e67a4fac8b55c8682f4ea0ac98d3704c0deaa4bcef58c940f59391` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "idea_concern", "feature_slug": "gallery", "asset": "ration_crisis", "brief": "An empty bread basket with a single cracked loaf and a ration card, a national hardship, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-idea_concern-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "idea_concern", "feature_slug": "gallery", "asset": "ration_crisis", "brief": "An empty bread basket with a single cracked loaf and a ration card, a national hardship, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-idea_concern-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -392,7 +392,7 @@ common/ideas/CSA.txt:8 picture = generic_air_manufacturer_2 -> interface/ideas.g
 | Image SHA-256 | `91553bc9284c86cc04bd1ad6e738904827f3a88559efcf63afe558b6d4e73499` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "idea_spirit", "feature_slug": "gallery", "asset": "war_economy", "brief": "Artillery shells beside a smoking factory chimney, a war economy national spirit, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-idea_spirit-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "idea_spirit", "feature_slug": "gallery", "asset": "war_economy", "brief": "Artillery shells beside a smoking factory chimney, a war economy national spirit, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-idea_spirit-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -418,7 +418,7 @@ common/ideas/CSA.txt:8 picture = generic_air_manufacturer_2 -> interface/ideas.g
 | Image SHA-256 | `c52bd6e0f99b79d2154836626e55558877751a4b8123e6a50b1e3c7c22a03b73` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "medal", "feature_slug": "gallery", "asset": "star_of_valor", "brief": "A bronze star medal hanging from a red and white ribbon, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-medal-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "medal", "feature_slug": "gallery", "asset": "star_of_valor", "brief": "A bronze star medal hanging from a red and white ribbon, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-medal-1"}'
 ```
 
 **Frame strips.** The game picks a medal by `icon = GFX_medal_icon_<name>` and `frame = N`, and each frame of a strip is a different medal. Install 2 to 12 approved medals as one strip with the `strip` field of `hoi4.image_install` (frame 1 is the call's `target`, the members follow in order). The install writes `medal_icon_<name>_strip.dds` (28x42 frames) and `medal_icon_<name>_strip_large.dds` (56x84 frames) and the sprites `GFX_medal_icon_<name>` and `GFX_medal_icon_<name>_large` with `noOfFrames` set, so the mod only adds the `unit_medals` entries, each with `frame = k`. Every frame passes the single-install gate, and a medal whose art touches its frame's left or right edge is refused with `GFX-STRIP-BLEED`. See the install section of the [reference](reference.md).
@@ -446,7 +446,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "ideology_icon", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A gold and enamel star with a laurel wreath around a torch", "approve": true, "idempotency_key": "gallery-ideology_icon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "ideology_icon", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A gold and enamel star with a laurel wreath around a torch", "approve": true, "made_by": "your name", "idempotency_key": "gallery-ideology_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -474,7 +474,7 @@ interface/countrypoliticsview.gfx:503 GFX_ideology_communism_group, :498 GFX_ide
 | Image SHA-256 | `5230e3bf8a5ec3bf8810dbe3403ac86688469ce6d59fd4d96f1159b4d7596ae3` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "mio_department", "feature_slug": "gallery", "asset": "tank_design_bureau", "brief": "A blueprint of a tank with a drafting compass lying on it, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-mio_department-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "mio_department", "feature_slug": "gallery", "asset": "tank_design_bureau", "brief": "A blueprint of a tank with a drafting compass lying on it, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-mio_department-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -502,7 +502,7 @@ common/military_industrial_organization/organizations/00_generic_organization.tx
 | Image SHA-256 | `20fe3e36c09a762ae217c907b42f50b4986124c68abf7c03533854b37b34a863` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "mio_policy", "feature_slug": "gallery", "asset": "mass_production", "brief": "Wooden crates riding a factory conveyor belt, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-mio_policy-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "mio_policy", "feature_slug": "gallery", "asset": "mass_production", "brief": "Wooden crates riding a factory conveyor belt, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-mio_policy-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -530,7 +530,7 @@ common/military_industrial_organization/policies/_general_policies.txt:77 icon =
 | Image SHA-256 | `1e7571824ff43e2e3fb124734a10d398b0293eceea35d921cf8fce99abe76214` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "mio_trait", "feature_slug": "gallery", "asset": "improved_armour", "brief": "A thick steel armour plate with welding sparks, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-mio_trait-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "mio_trait", "feature_slug": "gallery", "asset": "improved_armour", "brief": "A thick steel armour plate with welding sparks, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-mio_trait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -556,7 +556,7 @@ interface/military_industrial_organization/industrial_organization_policies_and_
 | Image SHA-256 | `1282237d73c7a0d9849ce75282efb7021b5d806f6c51178ed712ed2fb6860018` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "officer_corps_spirit", "feature_slug": "gallery", "asset": "professional_officers", "brief": "A peaked officer's cap and a sabre resting on a staff map table, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-officer_corps_spirit-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "officer_corps_spirit", "feature_slug": "gallery", "asset": "professional_officers", "brief": "A peaked officer's cap and a sabre resting on a staff map table, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-officer_corps_spirit-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -585,7 +585,7 @@ common/ideas/army_spirits.txt:4 bold_attack_spirit has no picture -> interface/o
 | Image SHA-256 | `08b4245bf49fd13a7e8b6c4b84d89b846f8e5a69fe5c1b8b98076e360d0259e4` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "operation_icon", "feature_slug": "gallery", "asset": "blueprint_unrolled", "brief": "Hands unrolling a large pale blueprint on a table, a pencil resting on it.", "approve": true, "idempotency_key": "gallery-operation_icon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "operation_icon", "feature_slug": "gallery", "asset": "blueprint_unrolled", "brief": "Hands unrolling a large pale blueprint on a table, a pencil resting on it.", "approve": true, "made_by": "your name", "idempotency_key": "gallery-operation_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -611,7 +611,7 @@ common/operations/00_operations.txt:1915 icon = GFX_operations_steal_blueprints 
 | Image SHA-256 | `d8536ed0eee78d0e8c64d3a2dbde6d0b716e73e7c9fbad3fb45bef7859f9ebee` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "personal_trait", "feature_slug": "gallery", "asset": "iron_will", "brief": "A clenched gloved fist, bold silhouette, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-personal_trait-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "personal_trait", "feature_slug": "gallery", "asset": "iron_will", "brief": "A clenched gloved fist, bold silhouette, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-personal_trait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -639,7 +639,7 @@ common/unit_leader/*.txt: 189 of 196 leader traits have GFX_trait_<key>; traits 
 | Image SHA-256 | `e894087cc0cb9a6a69ae7590678a63102b3252caed27ec910a725d1a58cd76da` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "raid", "feature_slug": "gallery", "asset": "sabotage", "brief": "A single lit stick of dynamite with a short fuse and a spark, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-raid-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "raid", "feature_slug": "gallery", "asset": "sabotage", "brief": "A single lit stick of dynamite with a short fuse and a spark, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-raid-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -665,7 +665,7 @@ common/raids/_documentation.md:22 and :232 (automatic lookup GFX_raid_type_icon_
 | Image SHA-256 | `9cab582a691a83190615a0dc50405453a1f3a52b1c9553eae4eb7a6ab4fb33c6` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "special_project_icon", "feature_slug": "gallery", "asset": "rocket_programme", "brief": "A tall liquid-fuel rocket on a steel launch gantry at dusk, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-special_project_icon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "special_project_icon", "feature_slug": "gallery", "asset": "rocket_programme", "brief": "A tall liquid-fuel rocket on a steel launch gantry at dusk, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-special_project_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -693,7 +693,7 @@ common/special_projects/projects/air_projects.txt:1071 icon = GFX_sp_air_axial_j
 | Image SHA-256 | `426a8f55572e29b993d513365eacdb32c1be158c478e6517e78f9b98f4b0e87b` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "state_modifier", "feature_slug": "gallery", "asset": "fortified_region", "brief": "A low concrete bunker with a gun slit, bold simple silhouette, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-state_modifier-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "state_modifier", "feature_slug": "gallery", "asset": "fortified_region", "brief": "A low concrete bunker with a gun slit, bold simple silhouette, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-state_modifier-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -720,7 +720,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `small_detail`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_icon '{"family": "texticon", "feature_slug": "gallery", "asset": "supply_hub", "brief": "A small wooden crate with a green arrow", "approve": true, "idempotency_key": "gallery-texticon-1"}'
+hoi4-imagegen call hoi4.image_icon '{"family": "texticon", "feature_slug": "gallery", "asset": "supply_hub", "brief": "A small wooden crate with a green arrow", "approve": true, "made_by": "your name", "idempotency_key": "gallery-texticon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -750,7 +750,7 @@ Planned with `hoi4.image_picture`.
 | Image SHA-256 | `bf60a8e2ca10ee2d797fc051df0707934d72f02ff7ef73399ca6ba5f979f2d96` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "achievement", "feature_slug": "gallery", "asset": "hold_the_line", "brief": "A tattered battle flag planted on a pile of sandbags, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-achievement-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "achievement", "feature_slug": "gallery", "asset": "hold_the_line", "brief": "A tattered battle flag planted on a pile of sandbags, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-achievement-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -776,7 +776,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `margin`, `fill`, `checker`, `style`, `dds`. There is no `fringe` check, because the lines are white |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "airframe_blueprint", "feature_slug": "iron_pact", "asset": "iron_pact_fighter_airframe", "brief": "a single-engine fighter with a closed canopy and a tail wheel, as a technical side view", "approve": true, "idempotency_key": "iron_pact-airframe_blueprint-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "airframe_blueprint", "feature_slug": "iron_pact", "asset": "iron_pact_fighter_airframe", "brief": "a single-engine fighter with a closed canopy and a tail wheel, as a technical side view", "approve": true, "made_by": "your name", "idempotency_key": "iron_pact-airframe_blueprint-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -802,7 +802,7 @@ interface/equipmentdesigner/planes/plane_blueprints_generic.gui:6 equipment_desi
 | Image SHA-256 | `c62c1a437ca3bb801a77793539171e9b4beca1ac55f35befe72330faa0d2e169` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "decision_category_picture", "feature_slug": "gallery", "asset": "war_industry", "brief": "Workers assembling military trucks on a busy factory floor, warm light through high windows, a painted illustration", "approve": true, "idempotency_key": "gallery-decision_category_picture-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "decision_category_picture", "feature_slug": "gallery", "asset": "war_industry", "brief": "Workers assembling military trucks on a busy factory floor, warm light through high windows, a painted illustration", "approve": true, "made_by": "your name", "idempotency_key": "gallery-decision_category_picture-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -828,7 +828,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "equipment_archetype", "feature_slug": "gallery", "asset": "armored_car_equipment", "brief": "An armoured car in a flat side view", "approve": true, "idempotency_key": "gallery-equipment_archetype-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "equipment_archetype", "feature_slug": "gallery", "asset": "armored_car_equipment", "brief": "An armoured car in a flat side view", "approve": true, "made_by": "your name", "idempotency_key": "gallery-equipment_archetype-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -854,7 +854,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `checker`, `opaque`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "loading_screen", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A column of tanks crossing a frozen plain under a stormy sky", "approve": true, "idempotency_key": "gallery-loading_screen-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "loading_screen", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A column of tanks crossing a frozen plain under a stormy sky", "approve": true, "made_by": "your name", "idempotency_key": "gallery-loading_screen-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -881,7 +881,7 @@ common/frontend/backgrounds/base_backgrounds.txt:83 load_1 = {} and its header: 
 | Image SHA-256 | `7e8133683872362d424ee3f40eb7270b768c50470436d3643ec4d218bb48bfd4` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "news_event", "feature_slug": "gallery", "asset": "peace_conference", "brief": "Delegates seated around a long conference table in an ornate hall with chandeliers, a wide 1930s press photograph", "approve": true, "idempotency_key": "gallery-news_event-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "news_event", "feature_slug": "gallery", "asset": "peace_conference", "brief": "Delegates seated around a long conference table in an ornate hall with chandeliers, a wide 1930s press photograph", "approve": true, "made_by": "your name", "idempotency_key": "gallery-news_event-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -909,7 +909,7 @@ events/*.txt: 830 of 833 picture values are full GFX_ names (interface/eventpict
 | Image SHA-256 | `3cfae2e3c893cb4f8fee0a1ff91ed6b05b218b7c0eca2a14ea1ece8e65551261` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "operation_picture", "feature_slug": "gallery", "asset": "night_infiltration", "brief": "Saboteurs rowing a small boat across a harbour at night toward a dockside crane, a painted illustration", "approve": true, "idempotency_key": "gallery-operation_picture-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "operation_picture", "feature_slug": "gallery", "asset": "night_infiltration", "brief": "Saboteurs rowing a small boat across a harbour at night toward a dockside crane, a painted illustration", "approve": true, "made_by": "your name", "idempotency_key": "gallery-operation_picture-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -936,7 +936,7 @@ common/operation_phases/lar_historical_operations.txt:47 picture = GFX_phase_bru
 | Image SHA-256 | `ac56596dd99e1cb31b8a8648046adb77b60b33cfc883e1a435dba4d2d46e1f28` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "report_event", "feature_slug": "gallery", "asset": "winter_border", "brief": "Two soldiers in greatcoats at a snowy border checkpoint with a striped barrier, an old photograph", "approve": true, "idempotency_key": "gallery-report_event-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "report_event", "feature_slug": "gallery", "asset": "winter_border", "brief": "Two soldiers in greatcoats at a snowy border checkpoint with a striped barrier, an old photograph", "approve": true, "made_by": "your name", "idempotency_key": "gallery-report_event-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -962,7 +962,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "ship_hull_topview", "feature_slug": "iron_pact", "asset": "iron_pact_hull", "brief": "a light cruiser seen from straight above, bow to the right, grey deck, two funnels and a bare deck where the mounts go", "approve": true, "idempotency_key": "iron_pact-ship_hull_topview-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "ship_hull_topview", "feature_slug": "iron_pact", "asset": "iron_pact_hull", "brief": "a light cruiser seen from straight above, bow to the right, grey deck, two funnels and a bare deck where the mounts go", "approve": true, "made_by": "your name", "idempotency_key": "iron_pact-ship_hull_topview-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -990,7 +990,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "ship_module_piece", "feature_slug": "iron_pact", "asset": "iron_pact_hull_light_battery", "canvas": [21, 248], "brief": "a small twin gun turret seen from straight above, barrels to the right", "approve": true, "idempotency_key": "iron_pact-ship_module_piece-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "ship_module_piece", "feature_slug": "iron_pact", "asset": "iron_pact_hull_light_battery", "canvas": [21, 248], "brief": "a small twin gun turret seen from straight above, barrels to the right", "approve": true, "made_by": "your name", "idempotency_key": "iron_pact-ship_module_piece-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1020,7 +1020,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 **Tank designer pictures.** The 131x52 tank pictures of the tank designer (1,269 files in `gfx/interface/equipmentdesigner/tanks/designer`, registered in `interface/tank_profiles.gfx`) are side views like the technology pictures. The designer takes them from the `icons` pools of `gfx/interface/equipmentdesigner/graphic_db`, which list any sprite by name, vanilla's technology pictures too. Make one with the `technology` family and `canvas` `[131, 52]`, and list its sprite in a pool.
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "tank_blueprint", "feature_slug": "iron_pact", "asset": "iron_pact_tank_chassis", "brief": "a heavy tank with a long main armament, a wide turret, seven road wheels and side skirts, as a technical side view", "approve": true, "idempotency_key": "iron_pact-tank_blueprint-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "tank_blueprint", "feature_slug": "iron_pact", "asset": "iron_pact_tank_chassis", "brief": "a heavy tank with a long main armament, a wide turret, seven road wheels and side skirts, as a technical side view", "approve": true, "made_by": "your name", "idempotency_key": "iron_pact-tank_blueprint-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1051,7 +1051,7 @@ interface/equipmentdesigner/_documentation.info:7 window lookup order, and inter
 | Image SHA-256 | `b26d66320ab1d7ce19452e8f7092f133cfba7ec18f280bae99b7c46518236e81` |
 
 ```sh
-hoi4-imagegen call hoi4.image_picture '{"family": "technology", "feature_slug": "gallery", "asset": "heavy_tank", "brief": "A heavy tank seen from the side, long gun, wide tracks, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-technology-1"}'
+hoi4-imagegen call hoi4.image_picture '{"family": "technology", "feature_slug": "gallery", "asset": "heavy_tank", "brief": "A heavy tank seen from the side, long gun, wide tracks, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-technology-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1081,7 +1081,7 @@ No gallery image yet: this family was added after the gallery was made, and its 
 | Checks | `size`, `alpha`, `opaque_canvas`, `fringe`, `margin`, `fill`, `checker`, `style`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_portrait '{"family": "ace_portrait", "feature_slug": "gallery", "asset": "GER_ace_Karl_Varga", "brief": "A fictional fighter pilot in a leather flying helmet and goggles, a calm look, 1940", "approve": true, "idempotency_key": "gallery-ace_portrait-1"}'
+hoi4-imagegen call hoi4.image_portrait '{"family": "ace_portrait", "feature_slug": "gallery", "asset": "GER_ace_Karl_Varga", "brief": "A fictional fighter pilot in a leather flying helmet and goggles, a calm look, 1940", "approve": true, "made_by": "your name", "idempotency_key": "gallery-ace_portrait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1107,7 +1107,7 @@ interface/aces.gfx:1-10 (the file's own rules: a sprite that matches the ace's n
 | Image SHA-256 | `63ab4b0eb0979f3e52ba5d5936668985c24f41ba5c74807fe8d36448cd3cfe2e` |
 
 ```sh
-hoi4-imagegen call hoi4.image_portrait '{"family": "advisor_card", "feature_slug": "gallery", "asset": "minister", "brief": "A fictional government minister in a grey uniform jacket, neutral expression, 1930s portrait", "approve": true, "idempotency_key": "gallery-advisor_card-1"}'
+hoi4-imagegen call hoi4.image_portrait '{"family": "advisor_card", "feature_slug": "gallery", "asset": "minister", "brief": "A fictional government minister in a grey uniform jacket, neutral expression, 1930s portrait", "approve": true, "made_by": "your name", "idempotency_key": "gallery-advisor_card-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1135,7 +1135,7 @@ common/characters/*.txt: all 2,887 small values are full GFX_ names (interface/i
 | Image SHA-256 | `66ee237772221ecb0ae01815f930038f59bbafdc71fec6c3970d989590a0aeea` |
 
 ```sh
-hoi4-imagegen call hoi4.image_portrait '{"family": "commander_portrait", "feature_slug": "gallery", "asset": "general", "brief": "A fictional general in a peaked cap and a dark greatcoat, stern expression, 1940s painted portrait", "approve": true, "idempotency_key": "gallery-commander_portrait-1"}'
+hoi4-imagegen call hoi4.image_portrait '{"family": "commander_portrait", "feature_slug": "gallery", "asset": "general", "brief": "A fictional general in a peaked cap and a dark greatcoat, stern expression, 1940s painted portrait", "approve": true, "made_by": "your name", "idempotency_key": "gallery-commander_portrait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1163,7 +1163,7 @@ common/characters/*.txt: 2,045 of 2,047 large values are full GFX_ names (interf
 | Image SHA-256 | `48bb1b8e3cefb95a54ecf2e534543aff8be2e6556ccc4a67f62988ad9cf3afa1` |
 
 ```sh
-hoi4-imagegen call hoi4.image_portrait '{"family": "leader_portrait", "feature_slug": "gallery", "asset": "statesman", "brief": "A fictional statesman in his fifties, dark double-breasted suit, serious expression, 1930s painted portrait", "approve": true, "idempotency_key": "gallery-leader_portrait-1"}'
+hoi4-imagegen call hoi4.image_portrait '{"family": "leader_portrait", "feature_slug": "gallery", "asset": "statesman", "brief": "A fictional statesman in his fifties, dark double-breasted suit, serious expression, 1930s painted portrait", "approve": true, "made_by": "your name", "idempotency_key": "gallery-leader_portrait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1191,7 +1191,7 @@ common/characters/*.txt: 2,045 of 2,047 large values are full GFX_ names (interf
 | Image SHA-256 | `8dd94ed960638e22888d233cce17ded5bcb3794ad1eba157b51fce40f89990b6` |
 
 ```sh
-hoi4-imagegen call hoi4.image_portrait '{"family": "operative_portrait", "feature_slug": "gallery", "asset": "agent", "brief": "A fictional woman agent in a beret and a brown trench coat, calm expression, 1940s painted portrait", "approve": true, "idempotency_key": "gallery-operative_portrait-1"}'
+hoi4-imagegen call hoi4.image_portrait '{"family": "operative_portrait", "feature_slug": "gallery", "asset": "agent", "brief": "A fictional woman agent in a beret and a brown trench coat, calm expression, 1940s painted portrait", "approve": true, "made_by": "your name", "idempotency_key": "gallery-operative_portrait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1219,7 +1219,7 @@ common/characters/*.txt: 2,045 of 2,047 large values are full GFX_ names (interf
 | Image SHA-256 | `bc45e7d8ad4ab3c2e9023eb997e687df87a2bfb67da927b10ad666913965ebb1` |
 
 ```sh
-hoi4-imagegen call hoi4.image_portrait '{"family": "scientist_portrait", "feature_slug": "gallery", "asset": "physicist", "brief": "A fictional physicist in a white lab coat and tie, grey hair, thoughtful expression, 1940s painted portrait", "approve": true, "idempotency_key": "gallery-scientist_portrait-1"}'
+hoi4-imagegen call hoi4.image_portrait '{"family": "scientist_portrait", "feature_slug": "gallery", "asset": "physicist", "brief": "A fictional physicist in a white lab coat and tie, grey hair, thoughtful expression, 1940s painted portrait", "approve": true, "made_by": "your name", "idempotency_key": "gallery-scientist_portrait-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1249,7 +1249,7 @@ Planned with `hoi4.image_flag`.
 | Image SHA-256 | `1e19bb6d9cbeaba443d6aa7a1ea8c36c0f4e353977be428499218e1bc1b1201e` |
 
 ```sh
-hoi4-imagegen call hoi4.image_flag '{"family": "flag", "feature_slug": "gallery", "asset": "IRP_fascism", "brief": "A flag with three horizontal bands, green, white and green, and a golden gear in the centre", "approve": true, "idempotency_key": "gallery-flag-1"}'
+hoi4-imagegen call hoi4.image_flag '{"family": "flag", "feature_slug": "gallery", "asset": "IRP_fascism", "brief": "A flag with three horizontal bands, green, white and green, and a golden gear in the centre", "approve": true, "made_by": "your name", "idempotency_key": "gallery-flag-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1279,7 +1279,7 @@ Planned with `hoi4.image_unit`.
 | Image SHA-256 | `a626d96d3bb1474d850fd4bb1e495faeedcae3a3fafbf40b9d77c17bca897afd` |
 
 ```sh
-hoi4-imagegen call hoi4.image_unit '{"family": "agency_logo", "feature_slug": "gallery", "asset": "state_security", "brief": "A round emblem with a five-pointed star containing a watching eye inside a laurel wreath, red and white, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-agency_logo-1"}'
+hoi4-imagegen call hoi4.image_unit '{"family": "agency_logo", "feature_slug": "gallery", "asset": "state_security", "brief": "A round emblem with a five-pointed star containing a watching eye inside a laurel wreath, red and white, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-agency_logo-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1310,7 +1310,7 @@ common/intelligence_agencies/00_intelligence_agencies.txt:719 picture = GFX_inte
 | Image SHA-256 | `0b9ecf6eadef8a403a3851a6681cb54ab9de0d905aaf93fa43d4610afa06f872` |
 
 ```sh
-hoi4-imagegen call hoi4.image_unit '{"family": "building", "feature_slug": "gallery", "asset": "citadel", "brief": "A walled citadel with towers on a hilltop, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-building-1"}'
+hoi4-imagegen call hoi4.image_unit '{"family": "building", "feature_slug": "gallery", "asset": "citadel", "brief": "A walled citadel with towers on a hilltop, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-building-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1434,7 +1434,7 @@ interface/subuniticons.gfx:318 GFX_div_templ_0_large to :418 GFX_div_templ_121_l
 | Image SHA-256 | `0e3f931d1d6374ac6ced405f669ecf3e04c5c323b3bd16439dcc87b75dda89c6` |
 
 ```sh
-hoi4-imagegen call hoi4.image_unit '{"family": "faction_logo", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A round emblem with two crossed swords inside a laurel wreath, red and gold, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-faction_logo-1"}'
+hoi4-imagegen call hoi4.image_unit '{"family": "faction_logo", "feature_slug": "gallery", "asset": "iron_pact", "brief": "A round emblem with two crossed swords inside a laurel wreath, red and gold, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-faction_logo-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1466,7 +1466,7 @@ Planned with `hoi4.image_interface`.
 | Image SHA-256 | `9a6f50e0af8383ae10b83ec5ee773ebcb2ce7be1117cd684319739079b5cb6be` |
 
 ```sh
-hoi4-imagegen call hoi4.image_interface '{"family": "gui_texture", "feature_slug": "gallery", "asset": "panel_leather", "brief": "A dark brown leather panel with brass corner studs and a thin gold border line, flat front view, no scene, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-gui_texture-1", "canvas": [300, 200]}'
+hoi4-imagegen call hoi4.image_interface '{"family": "gui_texture", "feature_slug": "gallery", "asset": "panel_leather", "brief": "A dark brown leather panel with brass corner studs and a thin gold border line, flat front view, no scene, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-gui_texture-1", "canvas": [300, 200]}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1492,7 +1492,7 @@ interface/*.gui name sprites in full
 | Image SHA-256 | `288ecc4ac784c4990e39c5e275e9ce645d6facf69f9590d30fcb8914d9c9d54e` |
 
 ```sh
-hoi4-imagegen call hoi4.image_interface '{"family": "modifier_stat_icon", "feature_slug": "gallery", "asset": "supply_bonus", "brief": "A small crate with a green upward arrow, painted in the dark, muted Hearts of Iron IV style", "approve": true, "idempotency_key": "gallery-modifier_stat_icon-1"}'
+hoi4-imagegen call hoi4.image_interface '{"family": "modifier_stat_icon", "feature_slug": "gallery", "asset": "supply_bonus", "brief": "A small crate with a green upward arrow, painted in the dark, muted Hearts of Iron IV style", "approve": true, "made_by": "your name", "idempotency_key": "gallery-modifier_stat_icon-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1518,7 +1518,7 @@ interface/unitleaderwindow.gui:468 spriteType = "GFX_MODIFIER_SUPPLY_CONSUMPTION
 | Image SHA-256 | `c0a192a2853eaad3a69a2db6ca29cb37a6ed1afcb7708cf12628d59dd005584d` |
 
 ```sh
-hoi4-imagegen call hoi4.image_interface '{"family": "super_event", "feature_slug": "gallery", "asset": "armistice", "brief": "An armistice signed at a polished table inside a railway carriage, officers in dress uniform, evening light through the windows, a painted illustration", "approve": true, "idempotency_key": "gallery-super_event-1", "canvas": [457, 328]}'
+hoi4-imagegen call hoi4.image_interface '{"family": "super_event", "feature_slug": "gallery", "asset": "armistice", "brief": "An armistice signed at a polished table inside a railway carriage, officers in dress uniform, evening light through the windows, a painted illustration", "approve": true, "made_by": "your name", "idempotency_key": "gallery-super_event-1", "canvas": [457, 328]}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>
@@ -1573,7 +1573,7 @@ A text button has one frame: the game darkens or lights the whole plate for hove
 | Checks | `size`, `frames`, `checker`, `nine_slice`, `dds` |
 
 ```sh
-hoi4-imagegen call hoi4.image_interface '{"family": "interface_skin", "feature_slug": "house_skin", "asset": "tiled_window", "brief": "Dark walnut plates with a thin brass line and small brass rivets", "approve": true, "idempotency_key": "house-skin-window-1"}'
+hoi4-imagegen call hoi4.image_interface '{"family": "interface_skin", "feature_slug": "house_skin", "asset": "tiled_window", "brief": "Dark walnut plates with a thin brass line and small brass rivets", "approve": true, "made_by": "your name", "idempotency_key": "house-skin-window-1"}'
 ```
 
 <details><summary>Vanilla evidence for the name</summary>

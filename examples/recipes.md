@@ -10,7 +10,7 @@ Each recipe is the sequence of tool calls (or `hoi4-imagegen call <tool> '<json>
 hoi4.image_references  {action: add, path: references/oil_a.png, role: style_anchor, note: "own work"}
 hoi4.image_references  {action: style_save, style: {name: iron_oil, description: "aged oil painting", prompt_fragments: ["visible brush strokes"], references: [{path: references/oil_a.png, sha256: "", note: ""}], approved_by: "me"}}
 for each focus:
-  hoi4.image_icon      {family: focus, feature_slug: iron_pact, asset: steel_gate, brief: "...", style: iron_oil}      # free plan
+  hoi4.image_icon      {family: focus, feature_slug: iron_pact, asset: steel_gate, brief: "...", style: iron_oil, made_by: "art agent"}      # free plan
   hoi4.image_icon      {same request, approve: true, idempotency_key: "iron_pact-steel_gate-1"}                          # or plan + generate in one call
   hoi4.image_generate  {plan_id, idempotency_key: "iron_pact-steel_gate-1"}                                              # runs a stored plan
   hoi4.image_process   {candidate_id: "iron_pact.steel_gate-v1"}

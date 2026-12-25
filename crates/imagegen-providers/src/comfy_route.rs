@@ -523,7 +523,7 @@ pub fn next_step(code: &str) -> &'static str {
         }
         "cancelled" => "The job was cancelled. Nothing more runs for it.",
         "spend_cap_reached" => {
-            "The RunPod spend cap is used up. Raise it with `hoi4-imagegen comfy cap <usd>` or set HOI4_IMAGEGEN_RUNPOD_MAX_USD, then try again."
+            "The RunPod spend cap does not cover this job. Raise the cap the message names (`--max-usd` for one run, `hoi4-imagegen comfy cap <usd>` or HOI4_IMAGEGEN_RUNPOD_MAX_USD for all spending), then try again."
         }
         "workflow_rejected" => "ComfyUI refused the workflow. Read the message and fix the template.",
         "bad_output" => "The answer could not be read. Try again, and report it if it repeats.",
