@@ -46,6 +46,21 @@ Ask your coding agent for a focus icon, an event picture, a portrait, a flag or 
 > * **[Agentic HOI4 Modding](https://github.com/hoopsmc/Agentic-HOI4-Modding)**, the kit of skills, agents and an offline wiki, drives it: its art skills and agents plan the assets and call the `hoi4.image_*` tools.
 > * **[HOI4 Agent Tools](https://github.com/hoopsmc/hoi4-agent-tools)** works beside it: the same agent writes focus trees, events and maps there, and HOI4 Imagegen's audit uses its engine to trace every sprite.
 
+Two newer tools of the same family:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3><a href="https://github.com/hoopsmc/hoi4-script-extender">HOI4 Script Extender</a></h3>
+      Lets mods react to battles, close borders and change the ground with ordinary script. Windows, open beta 1.20.3.
+    </td>
+    <td width="50%" valign="top">
+      <h3><a href="https://github.com/hoopsmc/hoi4-blender-tools">HOI4 Blender Tools</a></h3>
+      Open, edit, check and export the game's models and animations in Blender.
+    </td>
+  </tr>
+</table>
+
 ## What it does
 
 You ask your agent for an asset. HOI4 Imagegen plans the job, shows the cost, calls an image provider, fits the result to the exact HOI4 canvas, runs the family's own processing, checks the file, lets a reviewer approve it and installs a real DDS or TGA file with a sprite snippet and a provenance record.
