@@ -1508,3 +1508,37 @@ fn a_sheet_with_the_values_of_a_real_run_wraps_between_values_and_never_inside_o
         std::fs::copy(rig.dir.path().join(v["sheet"].as_str().unwrap()), out).unwrap();
     }
 }
+
+#[test]
+fn max_usd_caps_this_run_and_the_saved_cap_caps_all_spending() {
+    let rig = Rig::new(true);
+    account_routes(&rig, 0.16);
+    proxy_routes(&rig, &["gen_marshal"]);
+    rig.log().reserve("old", 1.11);
+    let mut route = comfy_route::load(rig.dir.path()).unwrap();
+    route.remote.max_usd = Some(2.0);
+    comfy_route::save(rig.dir.path(), &route).unwrap();
+    let list = write_list(&rig, json!([item("gen_marshal", "country_leader")]));
+    // 48 minutes at 0.16 an hour is a worst case of 0.13
+    let mut a = run_args(Some(list));
+    a.max_minutes = 48;
+    a.max_usd = Some(0.05);
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "0.13 passes the run's own 0.05: {v}");
+    assert!(sent(&rig, Method::Post).is_empty(), "no Pod was created");
+
+    // a saved cap that the earlier spending has used up refuses, and names what was spent and the cap
+    route.remote.max_usd = Some(1.20);
+    comfy_route::save(rig.dir.path(), &route).unwrap();
+    a.max_usd = Some(0.30);
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["error"]["code"], "spend_cap_reached", "{v}");
+    let message = v["error"]["message"].as_str().unwrap();
+    assert!(message.contains("comfy cap") && message.contains("1.11") && message.contains("1.20"), "{message}");
+    assert!(sent(&rig, Method::Post).is_empty());
+
+    route.remote.max_usd = Some(2.0);
+    comfy_route::save(rig.dir.path(), &route).unwrap();
+    let v = batch::run_batch(&rig.ctx(), &a);
+    assert_eq!(v["ok"], json!(true), "1.11 spent earlier does not count against this run's 0.30: {v}");
+}

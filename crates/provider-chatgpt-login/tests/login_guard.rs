@@ -652,3 +652,112 @@ fn three_processes_hold_the_three_slots_and_a_fourth_caller_waits() {
     assert!(busy.unwrap_err().message.contains("every ChatGPT-login slot on this machine is in use"));
     assert_eq!(route.acquire(&CancelToken::new(), &imagegen_providers::types::RealSleeper).unwrap().slot(), 0, "released when the processes ended");
 }
+
+/// Long enough for a thread to reach a lock or to get past it. A slow machine can only make these tests pass.
+fn settle() {
+    std::thread::sleep(Duration::from_millis(600));
+}
+
+#[test]
+fn a_dead_refresh_token_answered_400_invalid_grant_is_a_sign_out_and_is_asked_once() {
+    let rig = Rig::new(Some(0));
+    rig.fixture.respond(Method::Post, "/oauth/token", 400, &[], r#"{"error":"invalid_grant"}"#);
+    for _ in 0..3 {
+        let e = rig.generate().unwrap_err();
+        assert_eq!(e.retry, RetryClass::RequiresAuthorization, "{}", e.message);
+        assert!(e.message.contains("signed out by the server"), "{}", e.message);
+    }
+    assert_eq!(rig.fixture.requests().len(), 1, "the refused renewal is remembered");
+}
+
+#[test]
+fn a_call_that_waited_for_its_turn_does_not_renew_after_a_recorded_sign_out() {
+    let rig = Rig::new(Some(0));
+    rig.fixture.respond(Method::Post, "/oauth/token", 401, &[], REVOKED_BODY);
+    let route = rig.route();
+    std::thread::scope(|s| {
+        let turn = route.hold_refresh_lock();
+        let call = s.spawn(|| rig.generate());
+        settle();
+        // the holder of the turn finds the refresh token dead
+        route
+            .update(|st| {
+                st.revoked =
+                    Some(route::Revoked { at: "t".into(), at_epoch: NOW, code: "token_revoked".into(), status: 401, during: "token refresh".into() });
+            })
+            .unwrap();
+        drop(turn);
+        assert!(call.join().unwrap().is_err());
+    });
+    assert!(rig.fixture.requests().is_empty(), "the dead token is not sent again");
+}
+
+#[test]
+fn the_sign_in_is_not_read_while_a_renewal_holds_the_refresh_lock() {
+    let rig = Rig::new(None);
+    rig.fixture.respond(Method::Post, BACKEND_PATH, 200, &[], RECORDED);
+    let route = rig.route();
+    std::thread::scope(|s| {
+        let turn = route.hold_refresh_lock();
+        let call = s.spawn(|| rig.generate());
+        settle();
+        assert_eq!(rig.backend_calls(), 0, "a half-written sign-in must not be read");
+        drop(turn);
+        call.join().unwrap().unwrap();
+    });
+    assert_eq!(rig.backend_calls(), 1);
+}
+
+#[test]
+fn a_forced_sign_in_waits_for_a_running_renewal_so_it_is_not_overwritten() {
+    use std::io::{Read, Write};
+    let rig = Rig::new(Some(0));
+    rig.fixture.respond(Method::Post, "/oauth/token", 200, &[], r#"{"access_token":"access-new-sign-in","refresh_token":"r2","expires_in":3600}"#);
+    let route = rig.route();
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let r = &rig;
+    std::thread::scope(|s| {
+        // a renewal is running: it will save its own tokens before it gives its turn up
+        let turn = route.hold_refresh_lock();
+        let browser = s.spawn(move || {
+            let url = rx.recv().unwrap();
+            let get = |name: &str| url.split(&['?', '&'][..]).find_map(|kv| kv.strip_prefix(&format!("{name}="))).unwrap().to_string();
+            let redirect = get("redirect_uri");
+            let port: u16 = redirect.rsplit("%3A").next().unwrap().split('%').next().unwrap().parse().unwrap();
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(c, "GET /auth/callback?code=synthetic-code&state={} HTTP/1.1\r\n\r\n", get("state")).unwrap();
+            let mut page = String::new();
+            c.read_to_string(&mut page).ok();
+        });
+        // the sender moves in, so a sign-in that fails early ends the browser's wait too
+        let login = s.spawn(move || {
+            provider_chatgpt_login::cli::login(&r.store(), &*r.fixture, &*r.clock, 0, Duration::from_secs(20), &mut |u| {
+                tx.send(u.to_string()).unwrap();
+            })
+        });
+        settle();
+        assert_eq!(rig.store().load().unwrap().unwrap().access, "access-synthetic", "the sign-in must not be saved in the middle of a renewal");
+        rig.store().save(&synthetic(Some(1))).unwrap();
+        drop(turn);
+        login.join().unwrap().unwrap();
+        browser.join().unwrap();
+    });
+    assert_eq!(rig.store().load().unwrap().unwrap().access, "access-new-sign-in");
+}
+
+#[test]
+fn a_logout_waits_for_a_running_renewal_so_the_sign_in_does_not_come_back() {
+    let rig = Rig::new(None);
+    let auth = rig.dir.path().join("auth.json");
+    let env = imagegen_core::config::MapEnv::from_pairs(&[(provider_chatgpt_login::store::PATH_ENV, auth.to_str().unwrap())]);
+    let route = rig.route();
+    std::thread::scope(|s| {
+        let turn = route.hold_refresh_lock();
+        let logout = s.spawn(|| provider_chatgpt_login::cli::run_with("logout", &env, &*rig.clock));
+        settle();
+        assert!(auth.exists(), "signed out in the middle of a renewal, which would save the tokens again");
+        drop(turn);
+        logout.join().unwrap().unwrap();
+    });
+    assert!(!auth.exists());
+}
