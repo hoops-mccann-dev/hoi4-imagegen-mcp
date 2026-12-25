@@ -451,7 +451,7 @@ Every failure has a code and a next step:
 | `auth_failed` | Check the key |
 | `rate_limited` | Wait the time RunPod named |
 | `pod_create_failed` | RunPod refused to create the Pod. The message says why |
-| `card_unavailable` | No card tried had a free machine. Raise `--max-usd`, lower `--max-minutes` or try later |
+| `card_unavailable` | No card tried had a free machine with the CUDA version the image needs. Raise `--max-usd`, lower `--max-minutes` or try later |
 | `job_failed` | The workflow failed on your ComfyUI server. The message says why |
 | `runpod_unavailable` | RunPod had a server error. Try again later |
 | `removal_pending` | RunPod still lists something this tool made. The next `comfy` command finishes the removal |

@@ -1152,7 +1152,7 @@ dependencies = [
 
 [[package]]
 name = "imagegen-cli"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -1168,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "imagegen-core"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "gif",
  "hoi4-engine",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "imagegen-mcp"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "imagegen-providers"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -1937,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "provider-chatgpt-login"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
