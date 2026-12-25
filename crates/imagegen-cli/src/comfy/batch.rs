@@ -943,7 +943,7 @@ pub fn run_batch(ctx: &Ctx<'_>, a: &RunArgs) -> Value {
                 format!("RunPod has no free machine with CUDA {} or newer among the cards tried: {}.", pod::POD_MIN_CUDA, names.join(", "));
             if !over_cap.is_empty() {
                 message.push_str(&format!(
-                    " Not tried, because their worst case would pass the USD {allowance:.2} this run may spend: {}. Raise --max-usd or the saved cap, or lower --max-minutes to allow them.",
+                    " Not tried, because their worst case would pass the cap of USD {allowance:.2} for this run: {}. Raise --max-usd or the saved cap, or lower --max-minutes to allow them.",
                     over_cap.join(", ")
                 ));
             }
